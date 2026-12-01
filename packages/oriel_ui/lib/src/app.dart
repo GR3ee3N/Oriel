@@ -1,0 +1,227 @@
+// The app frame: routes keys, picks the focus scope
+// for the sign-in, profile and library phases, and shows the splash,
+// notices, the exit question, the player controls and the screensaver.
+
+import 'dart:async';
+
+import 'player/view.dart';
+import 'screens/address.dart';
+import 'screens/osd.dart';
+import 'screens/screens.dart';
+import 'screens/screensaver.dart';
+import 'screens/signin.dart';
+import 'screens/splash.dart';
+import 'screens/users.dart';
+import 'ui.dart';
+
+class OrielApp extends StatefulWidget {
+  const OrielApp({super.key});
+
+  @override
+  State<OrielApp> createState() => _OrielAppState();
+}
+
+class _OrielAppState extends State<OrielApp> {
+  final _view = GlobalKey<PlaybackViewState>();
+  late final Listenable _watched = Listenable.merge([appSteady, session, stack]);
+
+  @override
+  void initState() {
+    super.initState();
+    watchState();
+    _watched.addListener(_adopt);
+    _watched.addListener(_saverFollows);
+    watchFonts();
+    listenKeys(_onKey);
+    bridge.connect();
+    startPlayer();
+    start();
+    // Tell the add-on once the first frame is drawn.
+    afterFrame(() => bridge.ready());
+  }
+
+  @override
+  void dispose() {
+    _watched.removeListener(_adopt);
+    _watched.removeListener(_saverFollows);
+    _idle?.cancel();
+    super.dispose();
+  }
+
+  // Pick up the playing item after the app restarts during playback.
+  String? _adopted;
+  void _adopt() {
+    final k = appState.value.player;
+    final key = '${session.phase}/${k.session}';
+    if (key == _adopted) return;
+    _adopted = key;
+    final meta = k.meta, id = k.session;
+    if (session.phase != Phase.ready || k.state == PlayerState.idle || meta == null || id == null || player.current != null) return;
+    adoptPlayback(meta, id).catchError((Object e) => log('adopt: $e'));
+  }
+
+  // The browsing screensaver starts after Kodi's idle delay.
+  final _saver = ValueNotifier(false);
+  Timer? _idle;
+  Object? _saverKey;
+
+  void _arm() {
+    _idle?.cancel();
+    final minutes = appState.value.screensaver;
+    if (minutes != null && minutes > 0 && appState.value.mode == Mode.browse && session.phase == Phase.ready) {
+      _idle = Timer(Duration(milliseconds: (minutes * 60000).round()), () => _saver.value = true);
+    }
+  }
+
+  void _saverFollows() {
+    final s = appState.value;
+    final key = (s.mode, s.screensaver, session.phase);
+    if (key == _saverKey) return;
+    _saverKey = key;
+    if (s.mode != Mode.browse) _saver.value = false;
+    _arm();
+  }
+
+  void _onKey(String a) {
+    debugInput('key: $a');
+    final mode = appState.value.mode;
+    if (mode == Mode.video || _view.currentState?.inputMode != mode) return;
+    _arm();
+    // The key that wakes the screensaver does nothing else.
+    if (_saver.value) {
+      _saver.value = false;
+      return;
+    }
+    if (hooked(a)) return;
+    final osd = mode == Mode.osd;
+    final ready = session.phase == Phase.ready;
+    switch (a) {
+      case 'left':
+        // Rows and grids can extend below the rail's items; Left at a page's
+        // left edge still reaches the rail.
+        if (!nav.move(Direction.left) && !osd && ready) openRail();
+      case 'right':
+        nav.move(Direction.right);
+      case 'up':
+        nav.move(Direction.up);
+      case 'down':
+        nav.move(Direction.down);
+      case 'select':
+        nav.select();
+      case 'back':
+        if (nav.back()) break;
+        if (osd) {
+          osdBack();
+        } else if (ready && pop()) {
+          break;
+        } else if (ready && openRail()) {
+          // Back on a root page moves to the rail; Back in the rail is handled there.
+          break;
+        } else {
+          askExit();
+        }
+      // Kodi handles Play/Pause and Stop during playback; forwarded Play keys
+      // activate the focused item while browsing.
+      case 'playpause':
+        nav.playFocused();
+    }
+  }
+
+  Widget _body() => ListenableBuilder(
+        listenable: _watched,
+        builder: (context, _) {
+          final mode = appState.value.mode;
+          final browse = mode == Mode.browse;
+          return Stack(children: [
+            Positioned.fill(
+              child: PlaybackView(
+                key: _view,
+                mode: mode,
+                page: session.phase == Phase.ready ? top().scope : 'main',
+                controls: const Osd(),
+                browse: Splash(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: session.phase == Phase.ready ? null : const RadialGradient(center: Alignment(-0.4, -0.6), radius: 1.2, colors: [Color(0xff2b3350), Color(0xff11141d), C.bg], stops: [0, 0.55, 1]),
+                    ),
+                    child: Scope(
+                      name: 'main',
+                      child: switch (session.phase) {
+                        Phase.address => const Address(),
+                        Phase.signin => const SignIn(),
+                        Phase.users => const Users(),
+                        Phase.ready => const Screens(),
+                        _ => const SizedBox.expand(),
+                      },
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            ValueListenableBuilder(
+              valueListenable: noticeMessage,
+              builder: (_, m, _) => m == null
+                  ? const SizedBox.shrink()
+                  : Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 80,
+                      child: Center(
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 1400),
+                          padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 32),
+                          decoration: BoxDecoration(color: C.bgRaise2, borderRadius: BorderRadius.circular(D.radius)),
+                          child: Text(m, style: inter(T.fsMeta, color: C.text, height: 1.35)),
+                        ),
+                      ),
+                    ),
+            ),
+            ValueListenableBuilder(
+              valueListenable: exitAsked,
+              builder: (_, asked, _) => asked && browse
+                  ? Dialog(
+                      title: t('exit.title'),
+                      body: t('exit.body'),
+                      choices: [DialogChoice(t('action.stay'), () => answerExit(false)), DialogChoice(t('action.exit'), () => answerExit(true))],
+                      onCancel: () => answerExit(false),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            // Offered once Home has appeared: the dialog takes focus, and Home's
+            // backdrop and the end of the splash wait for a focused tile.
+            ListenableBuilder(
+              listenable: Listenable.merge([fontsOfferChanged, homeReady, exitAsked]),
+              builder: (_, _) => fontsOffered && session.phase == Phase.ready && homeReady.value && browse && !exitAsked.value
+                  ? Dialog(
+                      title: t('fonts.offerTitle'),
+                      body: t('fonts.offerBody', {'size': fontsSize()}),
+                      choices: [DialogChoice(t('action.notNow'), () => answerFonts(false)), DialogChoice(t('action.download'), () => answerFonts(true))],
+                      onCancel: () => answerFonts(false),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            ValueListenableBuilder(
+              valueListenable: _saver,
+              builder: (_, on, _) => on ? const Positioned.fill(child: Screensaver()) : const SizedBox.shrink(),
+            ),
+          ]);
+        },
+      );
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.ltr,
+        child: DefaultTextStyle(
+          style: inter(T.body, color: C.text, height: 1.35),
+          // The page is laid out at 1920×1080 and scaled to the output. GL
+          // renders bottom-up into the buffers the display add-on reads
+          // top-down, and Impeller can't flip its output, so the app does.
+          child: Transform.flip(
+            flipY: true,
+            child: FittedBox(
+              child: SizedBox(key: pageKey, width: 1920, height: 1080, child: TextFonts(child: Overlay.wrap(child: _body()))),
+            ),
+          ),
+        ),
+      );
+}

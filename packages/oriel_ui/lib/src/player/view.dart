@@ -1,0 +1,58 @@
+import '../ui.dart';
+
+/// Keep the page, its dialogs and the player controls in separate overlays.
+/// Kodi draws the video underneath both.
+class PlaybackView extends StatefulWidget {
+  const PlaybackView({super.key, required this.mode, required this.page, required this.browse, required this.controls});
+  final Mode mode;
+  final String page;
+  final Widget browse, controls;
+
+  @override
+  State<PlaybackView> createState() => PlaybackViewState();
+}
+
+class PlaybackViewState extends State<PlaybackView> {
+  Mode? inputMode;
+  String? _returnTo;
+
+  @override
+  void initState() {
+    super.initState();
+    _switchScope();
+  }
+
+  @override
+  void didUpdateWidget(PlaybackView old) {
+    super.didUpdateWidget(old);
+    if (old.mode == widget.mode && old.page == widget.page) return;
+    if (old.mode == Mode.browse) _returnTo = nav.activeScope.value;
+    if (old.page != widget.page) _returnTo = null;
+    _switchScope();
+  }
+
+  void _switchScope() {
+    final mode = widget.mode, page = widget.page;
+    inputMode = null;
+    afterFrame(() {
+      if (!mounted || widget.mode != mode || widget.page != page) return;
+      switch (mode) {
+        case Mode.browse:
+          final remembered = _returnTo;
+          nav.setScope(remembered != null && nav.hasTargets(remembered) ? remembered : page);
+          _returnTo = null;
+        case Mode.osd:
+          nav.setScope('osd', fresh: true);
+        case Mode.video:
+          nav.setScope('video');
+      }
+      inputMode = mode;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+        Visibility(visible: widget.mode == Mode.browse, maintainState: true, child: Overlay.wrap(child: widget.browse)),
+        Visibility(visible: widget.mode == Mode.osd, maintainState: true, child: Overlay.wrap(child: Scope(name: 'osd', child: widget.controls))),
+      ]);
+}

@@ -1,0 +1,22 @@
+# One Dart workspace: shared packages, one backend per media server and one
+# app per Kodi add-on. `flutter pub get` here resolves all of them together.
+name: oriel_workspace
+publish_to: none
+# Oriel, Dormer & Cupola's version: every add-on carries it, and every
+# release holds all three.
+version: 0.7.0
+environment:
+  sdk: ^3.14.0
+workspace:
+  - packages/oriel_media
+  - packages/oriel_kodi
+  - packages/oriel_ui
+  - backends/plex
+  - backends/jellyfin
+  - backends/silo
+  - apps/oriel
+  - apps/dormer
+  - apps/cupola
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

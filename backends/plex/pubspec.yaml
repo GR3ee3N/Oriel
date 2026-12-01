@@ -1,0 +1,14 @@
+name: oriel_plex
+description: Plex Media Server and plex.tv as an Oriel media backend.
+publish_to: none
+version: 0.1.0
+resolution: workspace
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  oriel_media:
+    path: ../../packages/oriel_media
+  oriel_kodi:
+    path: ../../packages/oriel_kodi

@@ -1,0 +1,19 @@
+name: oriel_dormer
+description: Dormer, the Jellyfin app.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  oriel_ui:
+    path: ../../packages/oriel_ui
+  oriel_kodi:
+    path: ../../packages/oriel_kodi
+  oriel_jellyfin:
+    path: ../../backends/jellyfin
+
+flutter:
+  assets:
+    - addon/resources/mark.png

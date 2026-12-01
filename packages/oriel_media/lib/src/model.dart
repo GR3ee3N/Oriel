@@ -1,0 +1,495 @@
+// Titles, versions and tracks as the interface uses them, whichever media
+// server they come from. Each server's adapter converts its replies into
+// these types. Times are milliseconds; ids are the server's own, as strings.
+
+enum Kind { movie, show, season, episode, collection, playlist, clip, other }
+
+/// A server image the adapter turns into a URL at a requested size.
+typedef ArtRef = String;
+
+/// Four artwork corner colours as hex values without '#'.
+class Corners {
+  const Corners(this.topLeft, this.topRight, this.bottomRight, this.bottomLeft);
+  final String topLeft, topRight, bottomRight, bottomLeft;
+}
+
+class Artwork {
+  const Artwork({this.image, this.backdrop, this.logo, this.showImage, this.showBackdrop, this.seasonImage, this.colors});
+
+  /// The item's own poster; a still for episodes.
+  final ArtRef? image;
+  final ArtRef? backdrop;
+  final ArtRef? logo;
+
+  /// The show's poster & backdrop, for seasons and episodes.
+  final ArtRef? showImage;
+  final ArtRef? showBackdrop;
+
+  /// The season's poster, for episodes.
+  final ArtRef? seasonImage;
+  final Corners? colors;
+
+  Artwork copyWith({ArtRef? image, ArtRef? backdrop, ArtRef? showImage, ArtRef? showBackdrop}) => Artwork(
+        image: image ?? this.image,
+        backdrop: backdrop ?? this.backdrop,
+        logo: logo,
+        showImage: showImage ?? this.showImage,
+        showBackdrop: showBackdrop ?? this.showBackdrop,
+        seasonImage: seasonImage,
+        colors: colors,
+      );
+}
+
+class Tag {
+  const Tag(this.title, [this.id]);
+
+  /// Null when the server gives none; the tag then can't list its titles.
+  final String? id;
+  final String title;
+}
+
+class Person {
+  const Person({required this.name, this.id, this.role, this.photo});
+
+  /// Null when the server gives none; the person then can't list their titles.
+  final String? id;
+  final String name;
+
+  /// The character played.
+  final String? role;
+  final ArtRef? photo;
+}
+
+class AgeRating {
+  const AgeRating(this.value, [this.country]);
+
+  /// e.g. 'de' for FSK ratings; null for ratings such as 'PG-13'.
+  final String? country;
+  final String value;
+}
+
+class Ref {
+  const Ref(this.id, {this.title, this.number});
+  final String id;
+  final String? title;
+  final int? number;
+}
+
+class Episodes {
+  const Episodes(this.total, this.watched);
+  final int total, watched;
+}
+
+class Item {
+  Item({
+    required this.id,
+    required this.kind,
+    required this.title,
+    this.art = const Artwork(),
+    this.show,
+    this.season,
+    this.number,
+    this.year,
+    this.showYear,
+    this.released,
+    this.summary,
+    this.tagline,
+    this.studio,
+    this.ageRating,
+    this.audienceRating,
+    this.duration,
+    this.position,
+    this.plays,
+    this.episodes,
+    this.count,
+    this.library,
+    this.genres,
+    this.directors,
+    this.cast,
+    this.collections,
+    this.guid,
+    this.versions,
+    this.markers,
+    this.chapters,
+    this.extras,
+    this.next,
+  });
+
+  final String id;
+  final Kind kind;
+  final String title;
+
+  /// The show of a season or episode.
+  final Ref? show;
+
+  /// The season of an episode.
+  final Ref? season;
+
+  /// Episode number, or season number for seasons.
+  final int? number;
+  final int? year;
+
+  /// The show's first year, for seasons.
+  final int? showYear;
+
+  /// Release date as YYYY-MM-DD.
+  final String? released;
+  final String? summary;
+  final String? tagline;
+  final String? studio;
+  final AgeRating? ageRating;
+
+  /// Audience score out of 10.
+  final double? audienceRating;
+  final int? duration;
+
+  /// Resume position.
+  final int? position;
+
+  /// Times played to the end.
+  final int? plays;
+
+  /// Episode counts for shows and seasons.
+  final Episodes? episodes;
+
+  /// Seasons of a show; items of a collection or playlist.
+  final int? count;
+
+  /// The library holding the item.
+  final String? library;
+  final Artwork art;
+  final List<String>? genres;
+  final List<String>? directors;
+  final List<Person>? cast;
+  final List<Tag>? collections;
+
+  /// Server-wide identity, e.g. 'plex://movie/5d77…', for the Plex Watchlist.
+  final String? guid;
+
+  /// Files of a movie or episode; detailed replies add their tracks.
+  final List<Version>? versions;
+  final List<Marker>? markers;
+  final List<Chapter>? chapters;
+
+  /// Trailers and other extras.
+  final List<Item>? extras;
+
+  /// The episode to watch next, for shows.
+  final Item? next;
+
+  /// This item with what a backend learns after converting it: chosen
+  /// tracks, markers and the next episode.
+  Item copyWith({List<Version>? versions, List<Marker>? markers, Item? next}) => Item(
+        id: id,
+        kind: kind,
+        title: title,
+        art: art,
+        show: show,
+        season: season,
+        number: number,
+        year: year,
+        showYear: showYear,
+        released: released,
+        summary: summary,
+        tagline: tagline,
+        studio: studio,
+        ageRating: ageRating,
+        audienceRating: audienceRating,
+        duration: duration,
+        position: position,
+        plays: plays,
+        episodes: episodes,
+        count: count,
+        library: library,
+        genres: genres,
+        directors: directors,
+        cast: cast,
+        collections: collections,
+        guid: guid,
+        versions: versions ?? this.versions,
+        markers: markers ?? this.markers,
+        chapters: chapters,
+        extras: extras,
+        next: next ?? this.next,
+      );
+}
+
+enum Range { sdr, hdr10, hdr10plus, hlg, dv }
+
+class VideoStream {
+  const VideoStream({required this.range, this.codec, this.dvProfile, this.dvCompat});
+  final String? codec;
+  final Range range;
+
+  /// Dolby Vision profile, e.g. 5, 7, 8 or 10, and the base layer's
+  /// compatibility ID, e.g. 1 for HDR10 in profile 8.1.
+  final int? dvProfile;
+  final int? dvCompat;
+}
+
+enum DtsHd { ma, hra }
+
+/// What an audio track sounds like, for labels such as "TrueHD Atmos 7.1".
+class Sound {
+  const Sound({this.codec, this.channels, this.atmos = false, this.dtsx = false, this.dtsHd});
+
+  /// FFmpeg codec name, e.g. 'truehd', 'eac3' or 'dca'.
+  final String? codec;
+
+  /// Layout such as '5.1' or '2.0'.
+  final String? channels;
+  final bool atmos;
+  final bool dtsx;
+
+  /// DTS-HD Master Audio or High Resolution Audio.
+  final DtsHd? dtsHd;
+}
+
+class AudioStream extends Sound {
+  const AudioStream({
+    required this.id,
+    required this.selected,
+    super.codec,
+    super.channels,
+    super.atmos,
+    super.dtsx,
+    super.dtsHd,
+    this.index,
+    this.language,
+    this.name,
+    this.title,
+    this.format,
+  });
+
+  final int id;
+
+  /// Position among all the file's streams; orders tracks as Kodi lists them.
+  final int? index;
+
+  /// BCP 47 tag such as 'de' or 'pt-BR'.
+  final String? language;
+
+  /// The server's name for the track, used when the language is unknown.
+  final String? name;
+
+  /// The track's own title from the file.
+  final String? title;
+
+  /// The server's format summary, e.g. 'EAC3 5.1'.
+  final String? format;
+  final bool selected;
+
+  AudioStream withSelected(bool on) => AudioStream(
+        id: id,
+        selected: on,
+        codec: codec,
+        channels: channels,
+        atmos: atmos,
+        dtsx: dtsx,
+        dtsHd: dtsHd,
+        index: index,
+        language: language,
+        name: name,
+        title: title,
+        format: format,
+      );
+}
+
+class SubtitleStream {
+  const SubtitleStream({
+    required this.id,
+    required this.forced,
+    required this.hearingImpaired,
+    required this.selected,
+    this.index,
+    this.language,
+    this.name,
+    this.title,
+    this.codec,
+    this.file,
+  });
+
+  final int id;
+  final int? index;
+  final String? language;
+  final String? name;
+  final String? title;
+  final String? codec;
+  final bool forced;
+  final bool hearingImpaired;
+
+  /// Server path of a subtitle file next to the video.
+  final String? file;
+  final bool selected;
+
+  SubtitleStream withSelected(bool on) => SubtitleStream(
+        id: id,
+        forced: forced,
+        hearingImpaired: hearingImpaired,
+        selected: on,
+        index: index,
+        language: language,
+        name: name,
+        title: title,
+        codec: codec,
+        file: file,
+      );
+}
+
+class FileRef {
+  const FileRef(this.id, this.path);
+  final String id;
+
+  /// The server path Kodi plays the file from.
+  final String path;
+}
+
+class Version {
+  const Version({
+    required this.id,
+    required this.thumbs,
+    this.container,
+    this.bitrate,
+    this.resolution,
+    this.videoCodec,
+    this.size,
+    this.duration,
+    this.file,
+    this.sound,
+    this.video,
+    this.audio,
+    this.subtitles,
+  });
+
+  final String id;
+  final String? container;
+
+  /// kbps.
+  final int? bitrate;
+
+  /// '4k', '1080', '720', 'sd' or another height.
+  final String? resolution;
+  final String? videoCodec;
+
+  /// Bytes.
+  final int? size;
+  final int? duration;
+
+  /// Seek previews are available.
+  final bool thumbs;
+  final FileRef? file;
+
+  /// The main audio, from summaries that list no tracks.
+  final Sound? sound;
+
+  /// Tracks, present in detailed replies only.
+  final VideoStream? video;
+  final List<AudioStream>? audio;
+  final List<SubtitleStream>? subtitles;
+
+  Version copyWith({bool? thumbs, List<AudioStream>? audio, List<SubtitleStream>? subtitles}) => Version(
+        id: id,
+        thumbs: thumbs ?? this.thumbs,
+        container: container,
+        bitrate: bitrate,
+        resolution: resolution,
+        videoCodec: videoCodec,
+        size: size,
+        duration: duration,
+        file: file,
+        sound: sound,
+        video: video,
+        audio: audio ?? this.audio,
+        subtitles: subtitles ?? this.subtitles,
+      );
+}
+
+enum MarkerKind { intro, credits }
+
+class Marker {
+  const Marker(this.kind, this.start, this.end, {this.isFinal = false});
+  final MarkerKind kind;
+  final int start, end;
+
+  /// Credits that run to the end, with nothing after them.
+  final bool isFinal;
+}
+
+class Chapter {
+  const Chapter({required this.start, this.title, this.end, this.image, this.version});
+
+  /// The server's title, generic ones such as "Chapter 3" included.
+  final String? title;
+  final int start;
+  final int? end;
+  final ArtRef? image;
+
+  /// The version whose times these are, when the server says.
+  final String? version;
+}
+
+enum LibraryKind { movie, show }
+
+class Library {
+  const Library({required this.id, required this.title, required this.kind});
+  final String id;
+  final String title;
+  final LibraryKind kind;
+}
+
+/// Orders for a library's titles; each server has its own name for them.
+enum Sort { title, added, released, rating, watched, duration }
+
+/// Fields a library's titles can be filtered by.
+enum FilterField { genre, year, resolution, hdr, contentRating }
+
+/// A library listing: its order, and which titles it keeps. Filter values
+/// are the keys `filterValues` lists; HDR's only value is 'on'.
+class TitleQuery {
+  const TitleQuery({this.sort = Sort.title, this.unwatched = false, this.filters = const {}, this.person, this.collection});
+  final Sort sort;
+  final bool unwatched;
+  final Map<FilterField, String> filters;
+
+  /// Only titles featuring this person (a Person id).
+  final String? person;
+
+  /// Only titles in this collection (a collection Tag id).
+  final String? collection;
+
+  TitleQuery copyWith({Sort? sort, bool? unwatched, Map<FilterField, String>? filters}) =>
+      TitleQuery(sort: sort ?? this.sort, unwatched: unwatched ?? this.unwatched, filters: filters ?? this.filters, person: person, collection: collection);
+}
+
+/// A value to filter by, with its label.
+class Choice {
+  const Choice(this.key, this.title);
+  final String key, title;
+}
+
+/// Which part of a longer list to load.
+class Page {
+  const Page(this.start, this.size);
+  final int start, size;
+}
+
+/// A page of a longer list, such as a library or a collection's items.
+class Paged<T> {
+  const Paged(this.total, this.items);
+  final int total;
+  final List<T> items;
+}
+
+/// A row of titles, such as Continue Watching or Recently Added.
+class Row {
+  const Row({required this.id, required this.title, required this.type, required this.items});
+
+  /// Plex hub identifiers, e.g. 'home.continue'; other servers use the same
+  /// ids for the same rows, so they share their translated titles.
+  final String id;
+  final String title;
+
+  /// The row's item type, e.g. 'movie', 'episode' or 'mixed'.
+  final String type;
+  final List<Item> items;
+}

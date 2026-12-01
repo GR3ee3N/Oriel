@@ -1,0 +1,6 @@
+name: oriel_media
+description: The interface every media server backend implements.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.0

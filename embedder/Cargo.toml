@@ -1,0 +1,17 @@
+[package]
+name = "oriel-app"
+description = "Runs a Flutter app inside Kodi on CoreELEC through vfs.oriel.display"
+version = "0.0.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+publish = false
+
+[dependencies]
+libc = "0.2"
+# tools/build.sh unpacks the protocol crate from the display add-on release
+# that DISPLAY_VERSION names.
+oriel-display-protocol = { path = "../.cache/display/protocol" }
+
+[profile.release]
+lto = "thin"
+strip = true

@@ -1,0 +1,38 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oriel_plex/src/client.dart';
+import 'package:oriel_plex/src/playback.dart';
+
+void main() {
+  test('Plex previews use the indexed JPEG and handle incomplete files', () async {
+    final data = Uint8List(94);
+    final header = ByteData.sublistView(data)
+      ..setUint32(0, 0x89424946)
+      ..setUint32(12, 2, Endian.little)
+      ..setUint32(16, 500, Endian.little)
+      ..setUint32(68, 88, Endian.little)
+      ..setUint32(72, 8, Endian.little)
+      ..setUint32(76, 90, Endian.little)
+      ..setUint32(80, 0xffffffff, Endian.little)
+      ..setUint32(84, 94, Endian.little);
+    data.setAll(88, [1, 2, 3, 4, 5, 6]);
+    final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => http.close(force: true));
+    http.listen((r) {
+      r.response.add(data);
+      r.response.close();
+    });
+    final server = Server('Test', 'test', 'http://127.0.0.1:${http.port}', '', true);
+    final bif = (await Bif.load(server, '1'))!;
+    expect(bif.frameAt(3.99)?.bytes, [1, 2]);
+    expect(bif.frameAt(4)?.bytes, [3, 4, 5, 6]);
+    final jpeg = bif.frameAt(5)!.bytes!;
+    expect(jpeg.buffer.lengthInBytes, jpeg.length);
+    header.setUint32(84, 95, Endian.little);
+    expect((await Bif.load(server, '1'))?.frameAt(4), isNull);
+    header.setUint32(12, 100, Endian.little);
+    expect(await Bif.load(server, '1'), isNull);
+  });
+}

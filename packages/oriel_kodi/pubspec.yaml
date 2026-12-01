@@ -1,0 +1,6 @@
+name: oriel_kodi
+description: "The app's link to Kodi and the box: commands, state, logging and network setup."
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.0

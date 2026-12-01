@@ -1,0 +1,36 @@
+{
+  "name": "oriel-continuous-home",
+  "app": "script.oriel.oriel",
+  "startup": {
+    "log": "session: ",
+    "quiet": 1.0,
+    "timeout": 40
+  },
+  "require": {"profile": true},
+  "steps": [
+    {
+      "name": "vertical",
+      "keys": [
+        "down", "down", "down", "up", "up", "up",
+        "down", "down", "down", "up", "up", "up",
+        "down", "down", "down", "up", "up", "up",
+        "down", "down", "down", "up", "up", "up",
+        "down", "down", "down", "up", "up", "up",
+        "down", "down", "down", "up", "up", "up"
+      ],
+      "interval": 0.15
+    },
+    {
+      "name": "horizontal",
+      "keys": [
+        "right", "right", "right", "right", "right", "right",
+        "left", "left", "left", "left", "left", "left",
+        "right", "right", "right", "right", "right", "right",
+        "left", "left", "left", "left", "left", "left",
+        "right", "right", "right", "right", "right", "right",
+        "left", "left", "left", "left", "left", "left"
+      ],
+      "interval": 0.15
+    }
+  ]
+}

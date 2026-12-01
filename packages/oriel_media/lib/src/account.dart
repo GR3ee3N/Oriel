@@ -1,0 +1,140 @@
+// Signing in to a server's account, choosing a profile and connecting to a
+// server it can use. Each server kind's adapter implements Account.
+
+import 'dart:async';
+
+import 'provider.dart' show Provider;
+
+/// A code the user enters on another device to sign in.
+class SignInCode {
+  const SignInCode({required this.code, required this.title, required this.hint});
+
+  /// Empty when the server takes no codes, leaving only the password.
+  final String code;
+
+  /// The sign-in screen's heading, e.g. "Sign in to Plex".
+  final String title;
+
+  /// Where to enter the code, as a sentence.
+  final String hint;
+}
+
+/// A person who watches with their own progress and settings.
+class Profile {
+  const Profile({required this.id, required this.name, this.photo, this.protected = false});
+  final String id;
+  final String name;
+  final String? photo;
+
+  /// Switching to it asks for a PIN; signing in as it asks for a password.
+  final bool protected;
+}
+
+/// A server that answered discovery on the box's network.
+class FoundServer {
+  const FoundServer({required this.id, required this.name, required this.addresses});
+  final String id;
+  final String name;
+
+  /// Addresses to try in order.
+  final List<String> addresses;
+}
+
+class ServerChoice {
+  const ServerChoice({required this.id, required this.name, this.owner});
+  final String id;
+  final String name;
+
+  /// Owner name for a server someone else shares.
+  final String? owner;
+}
+
+/// Lets a caller stop a running sign-in.
+class Cancel {
+  final _done = Completer<void>();
+  bool get cancelled => _done.isCompleted;
+
+  /// Completes once cancelled.
+  Future<void> get whenCancelled => _done.future;
+  void cancel() {
+    if (!_done.isCompleted) _done.complete();
+  }
+
+  /// Wait [d], or less when cancelled.
+  Future<void> wait(Duration d) => Future.any([Future<void>.delayed(d), whenCancelled]);
+}
+
+/// For accounts that live on one server, which the user names first.
+abstract interface class AddressStep {
+  /// Whether a server is saved.
+  bool known();
+
+  /// Check that [text] reaches a server and keep it; throws a sentence when
+  /// it doesn't.
+  Future<void> set(String text);
+
+  /// Keep a server found on the network, at the first of its addresses that
+  /// answers as that server; throws a sentence when none does.
+  Future<void> choose(FoundServer server);
+
+  /// Search the box's network once, giving each server as it answers.
+  Stream<FoundServer> find();
+}
+
+/// For accounts that also sign in with a user name and password.
+abstract interface class PasswordStep {
+  /// Users the server lists for its sign-in screen; servers can hide them.
+  Future<List<Profile>> users();
+
+  /// Sign in and add the profile; a wrong name or password throws ServerError 401.
+  Future<void> signIn(String name, String password);
+}
+
+abstract interface class Account {
+  /// The server's address, for accounts that live on one server.
+  AddressStep? get address;
+
+  /// Sign-in by name and password beside the code.
+  PasswordStep? get password;
+
+  /// [signIn] adds a profile beside the saved ones, so the picker offers it.
+  bool get addsProfiles;
+
+  /// Whether the saved sign-in still holds.
+  Future<bool> restore();
+
+  /// Show codes until the user enters one, renewing expired codes; completes
+  /// once signed in.
+  Future<void> signIn(void Function(SignInCode code) show, Cancel cancel);
+
+  /// Forget the sign-in and its profile.
+  Future<void> signOut();
+
+  /// Profiles to choose or unlock. An empty list uses the account directly.
+  Future<List<Profile>> profiles();
+
+  /// The profile last picked, for the picker's focus.
+  String? lastProfile();
+
+  /// Use the account's own profile, for accounts with nothing to pick.
+  Future<Profile> useAccount();
+
+  /// The last profile, when it can be used without asking: within the same
+  /// run of the add-on, or always with [auto].
+  Future<Profile?> resume(bool auto);
+
+  /// Switch to [profile]; a wrong PIN throws ServerError 401 or 403.
+  Future<Profile> pick(Profile profile, [String? pin]);
+
+  /// Servers the current profile can use, in the account service's order;
+  /// a server without an owner is the account's own.
+  Future<List<ServerChoice>> servers();
+
+  /// The server last chosen by the current profile.
+  String? savedServer();
+  Future<void> saveServer(String id);
+
+  /// Connect the current profile to a server; throws Unreachable when none
+  /// of its addresses answer.
+  Future<Provider> connect(String id);
+}

@@ -1,0 +1,30 @@
+// Cupola, the Silo app.
+
+import 'dart:io';
+
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_silo/oriel_silo.dart';
+import 'package:oriel_ui/oriel_ui.dart';
+
+const _version = String.fromEnvironment('ORIEL_VERSION', defaultValue: '0.1.0');
+
+/// Image loads use the same certificates as the server's API.
+class _Http extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => super.createHttpClient(context ?? securityContext());
+}
+
+void main() {
+  HttpOverrides.global = _Http();
+  WidgetsFlutterBinding.ensureInitialized();
+  // Posters and stills at their shown size; backdrops are painted by the page itself.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 200
+    ..maximumSizeBytes = 80 << 20;
+  product = 'Cupola';
+  serverKind = ServerKind.silo;
+  version = _version;
+  openAccount = (id) => siloAccount(clientId: id, productName: product, appVersion: _version, text: t);
+  runApp(const OrielApp());
+}

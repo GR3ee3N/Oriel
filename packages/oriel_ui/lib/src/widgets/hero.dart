@@ -1,0 +1,105 @@
+// Focused-item information above rows on Home and a library's Recommended
+// view. Changes wait for focus to settle, the title logo and the backdrop,
+// so the information and backdrop change together and stay out of row
+// animation.
+
+import 'dart:async';
+
+import '../ui.dart';
+
+// Longest wait for slow artwork; the backdrop follows when it arrives.
+const _backdropWait = 1000;
+
+class HeroState {
+  const HeroState({required this.item, this.logo, this.full, this.late = false});
+  final Item item;
+  final String? logo;
+
+  /// Full item with streams, for HDR and audio badges.
+  final Item? full;
+
+  /// Badges arrived after the rest and fade in.
+  final bool late;
+}
+
+String? backdropOf(Item? item) => item?.kind == Kind.episode ? (item!.art.showBackdrop ?? item.art.backdrop) : item?.art.backdrop;
+
+/// [onFirst] runs once the first item is shown, e.g. to release the splash.
+class HeroModel extends ValueNotifier<HeroState?> {
+  HeroModel([this.onFirst]) : super(null);
+  final void Function(Item item)? onFirst;
+  Item? _wanted;
+  Timer? _timer;
+
+  // A season's own metadata rarely has a summary, so seasons use their show's.
+  Future<Item?> _fullOf(Item item) => provider().item(item.kind == Kind.season ? item.show!.id : item.id).then<Item?>((v) => v).catchError((Object _) => null);
+
+  /// Show [item] after focus settles; [around] are neighbours to fetch ahead.
+  void show(Item item, [List<Item> around = const []]) {
+    _wanted = item;
+    _timer?.cancel();
+    _timer = Timer(Duration(milliseconds: value != null ? 300 : 0), () async {
+      final first = value == null;
+      final pending = _fullOf(item);
+      final (logo, full, _) = await (
+        logoReady(item),
+        within(pending, 350),
+        within(prepareBackdrop(backdropOf(item), item.art.colors), _backdropWait),
+      ).wait;
+      if (_wanted != item) return;
+      value = HeroState(item: item, logo: logo, full: full);
+      if (full == null) {
+        pending.then((f) {
+          final h = value;
+          if (f != null && h?.item == item) value = HeroState(item: item, logo: h!.logo, full: f, late: true);
+        });
+      }
+      // Cache neighbouring metadata for the next focus move; entries last one minute.
+      for (final m in around) {
+        _fullOf(m);
+      }
+      if (first) onFirst?.call(item);
+    });
+  }
+
+  String? get art => backdropOf(value?.item);
+  Corners? get colors => value?.item.art.colors ?? value?.full?.art.colors;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+/// The hero's item information uses the show's title for episodes and seasons.
+class HeroInfo extends StatelessWidget {
+  const HeroInfo({super.key, required this.hero, this.compact = false});
+  final HeroModel hero;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder(
+        valueListenable: hero,
+        builder: (context, h, _) {
+          if (h == null) return const SizedBox.shrink();
+          return Info(
+            item: h.item,
+            logo: h.logo,
+            title: tileTitle(h.item),
+            meta: metaFor(h.item),
+            badges: h.full != null ? badges(h.full) : const [],
+            badgesLate: h.late,
+            summary: episodeText(h.item, (h.item.summary?.isNotEmpty ?? false) ? h.item.summary : h.full?.summary),
+            hero: true,
+            compact: compact,
+          );
+        },
+      );
+}
+
+/// Neighbours of [item] in [items] worth fetching before focus reaches them.
+List<Item> neighbours(List<Item> items, Item item) {
+  final at = items.indexOf(item);
+  return [...items.skip(at + 1).take(2), ...items.sublist(at - 2 < 0 ? 0 : at - 2, at < 0 ? 0 : at)];
+}

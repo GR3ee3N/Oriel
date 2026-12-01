@@ -1,0 +1,42 @@
+name: oriel_ui
+description: Screens and widgets shared by every Oriel app.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  oriel_media:
+    path: ../oriel_media
+  oriel_kodi:
+    path: ../oriel_kodi
+flutter:
+  # Inter Variable in the subsets Oriel's page loads (@fontsource-variable/inter),
+  # one family each; theme.dart sets their weight axis. Static Inter Regular
+  # draws the symbols the subsets leave out.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: fonts/Inter-latin.ttf
+    - family: InterLatinExt
+      fonts:
+        - asset: fonts/Inter-latin-ext.ttf
+    - family: InterCyrillic
+      fonts:
+        - asset: fonts/Inter-cyrillic.ttf
+    - family: InterCyrillicExt
+      fonts:
+        - asset: fonts/Inter-cyrillic-ext.ttf
+    - family: InterGreek
+      fonts:
+        - asset: fonts/Inter-greek.ttf
+    - family: InterGreekExt
+      fonts:
+        - asset: fonts/Inter-greek-ext.ttf
+    - family: InterVietnamese
+      fonts:
+        - asset: fonts/Inter-vietnamese.ttf
+    - family: InterSymbols
+      fonts:
+        - asset: fonts/Inter-Regular.otf

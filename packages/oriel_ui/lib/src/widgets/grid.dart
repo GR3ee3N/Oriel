@@ -1,0 +1,309 @@
+// A poster grid that loads pages as focus approaches them. Only the rows around the focused one are built;
+// rows scroll to the grid's top edge. The focused row and its neighbours are
+// built at once; the rows further out are built a tile per frame, so no frame
+// builds a whole row.
+
+import 'dart:async';
+
+import '../ui.dart';
+
+const _cols = 6;
+const _gap = 24.0;
+// Poster, caption and row gap.
+const _pitch = 436.0;
+const _page = 72;
+// Rows built above and below focus, so tiles load their posters in advance.
+const _before = 2;
+const _after = 3;
+// Tiles built per frame outside the focused row and its neighbours.
+const _perFrame = 1;
+
+/// A jump to an item from the A–Z strip; a new [n] repeats the same index.
+typedef GridJump = ({int index, int n});
+
+class Grid extends StatefulWidget {
+  const Grid({
+    super.key,
+    required this.load,
+    required this.listKey,
+    required this.onSelect,
+    this.onTotal,
+    this.onPending,
+    this.jump,
+    this.empty,
+    this.dim,
+    this.lines,
+  });
+
+  /// Load `size` items at offset `start`.
+  final Future<Paged<Item>> Function(int start, int size) load;
+
+  /// A new key reloads from the first page; the old items stay until it arrives.
+  final String listKey;
+  final void Function(Item item) onSelect;
+  final void Function(int total)? onTotal;
+
+  /// True while a new key's first page is loading.
+  final void Function(bool pending)? onPending;
+  final GridJump? jump;
+
+  /// Shown when the server returns no items.
+  final Widget? empty;
+
+  /// Dim an item's poster, e.g. a Watchlist title missing from the server.
+  final bool Function(Item item)? dim;
+
+  /// Caption override, as for Tile.
+  final (String, String)? Function(Item item)? lines;
+
+  @override
+  State<Grid> createState() => _GridState();
+}
+
+class _GridState extends State<Grid> {
+  Map<int, Item> items = {};
+  int? total;
+  int row = 0, last = 0;
+  bool failed = false;
+  Set<int> pages = {};
+  int generation = 0;
+  // A new key's first page replaces the previous items in one step.
+  bool replacing = false;
+  bool _more = false;
+  Timer? _settle;
+  bool _defer = false;
+  final _tiles = <int, FocusEntry>{};
+  // Built tiles by index, with the item each shows: moving focus and building
+  // new rows leave the other tiles as they are.
+  final _cells = <int, (Item?, Widget)>{};
+
+  @override
+  void initState() {
+    super.initState();
+    dataVersion.addListener(_refresh);
+    spoilerVersion.addListener(_restyle);
+    _loadPage(0);
+  }
+
+  void _restyle() => setState(_cells.clear);
+
+  @override
+  void didUpdateWidget(Grid old) {
+    super.didUpdateWidget(old);
+    if (old.listKey != widget.listKey || old.dim != widget.dim || old.lines != widget.lines) _cells.clear();
+    if (old.listKey != widget.listKey) {
+      generation++;
+      pages = {};
+      failed = false;
+      replacing = true;
+      widget.onPending?.call(true);
+      _loadPage(0);
+    }
+    final jump = widget.jump;
+    if (jump != null && jump != old.jump) _jump(jump.index);
+  }
+
+  @override
+  void dispose() {
+    _settle?.cancel();
+    dataVersion.removeListener(_refresh);
+    spoilerVersion.removeListener(_restyle);
+    super.dispose();
+  }
+
+  void _loadPage(int page) {
+    if (pages.contains(page)) return;
+    pages.add(page);
+    final gen = generation;
+    widget.load(page * _page, _page).then((paged) {
+      if (gen != generation || !mounted) return;
+      final fresh = replacing;
+      setState(() {
+        if (fresh) {
+          replacing = false;
+          row = 0;
+          items = {};
+        }
+        for (final (i, m) in paged.items.indexed) {
+          items[page * _page + i] = m;
+        }
+        failed = false;
+      });
+      if (fresh) widget.onPending?.call(false);
+      if (fresh || paged.total != total) {
+        setState(() {
+          total = paged.total;
+          final end = paged.total > 0 ? paged.total - 1 : 0;
+          last = last.clamp(0, end);
+          row = row.clamp(0, end ~/ _cols);
+        });
+        widget.onTotal?.call(paged.total);
+      }
+      _loadAround();
+    }).catchError((Object e) {
+      if (gen != generation || !mounted) return;
+      log('grid: $e');
+      pages.remove(page);
+      setState(() => failed = true);
+    });
+  }
+
+  // Load pages covering built rows and the next rows ahead.
+  void _loadAround() {
+    final n = total;
+    if (n == null || replacing) return;
+    final first = (row - _before).clamp(0, 1 << 30) * _cols;
+    final last = (n - 1).clamp(0, (row + _after + 2) * _cols);
+    for (var p = first ~/ _page; p <= last ~/ _page; p++) {
+      _loadPage(p);
+    }
+  }
+
+  // Reload watched state in place after playback; tiles stay, and so does focus.
+  void _refresh() {
+    generation++;
+    pages = {};
+    if (total == null || replacing) {
+      _loadPage(0);
+    } else {
+      _loadAround();
+    }
+  }
+
+  void _retry() {
+    setState(() => failed = false);
+    _refresh();
+  }
+
+  // Build the target's row, then focus its tile after the frame.
+  void _jump(int index) {
+    final n = total ?? 0;
+    final at = index.clamp(0, (n - 1).clamp(0, 1 << 30));
+    setState(() => row = at ~/ _cols);
+    _loadAround();
+    afterFrame(() {
+      final e = _tiles[at];
+      if (e != null && e.connected) nav.focusOn(e);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = total ?? 0;
+    final from = (row - _before).clamp(0, 1 << 30) * _cols;
+    final to = n.clamp(0, (row + _after + 1) * _cols);
+    _tiles.removeWhere((i, _) => i < from || i >= to);
+    _cells.removeWhere((i, _) => i < from || i >= to);
+    // Tiles in these rows are built now; focus can reach them with one key.
+    final near = ((row - 1).clamp(0, 1 << 30) * _cols, (row + 2) * _cols);
+    var budget = _perFrame;
+    var waiting = false;
+    final cells = <int, Widget>{};
+    // Nearest rows first, the row below before the row above.
+    int rank(int i) {
+      final d = i ~/ _cols - row;
+      return (d > 0 ? 2 * d : 1 - 2 * d) * _cols + i % _cols;
+    }
+
+    for (final i in [for (var i = from; i < to; i++) i]..sort((a, b) => rank(a).compareTo(rank(b)))) {
+      final item = items[i];
+      final built = _cells[i];
+      if (built != null && identical(built.$1, item)) {
+        cells[i] = built.$2;
+      } else if ((i >= near.$1 && i < near.$2) || (!_defer && budget-- > 0)) {
+        cells[i] = _cell(i, item);
+      } else {
+        // Keep the tile it had until its turn.
+        if (built != null) cells[i] = built.$2;
+        waiting = true;
+      }
+    }
+    if (waiting && !_defer) _later();
+    final w = tileSizes[TileShape.poster]!.width;
+    return ClipRect(
+      child: Stack(clipBehavior: Clip.none, children: [
+        if (failed && items.isEmpty)
+          Positioned(
+            left: 24,
+            top: 48,
+            child: Message(icon: 'warning', title: t('error.page'), children: [
+              Button(icon: 'restart', label: t('action.retry'), autofocus: true, onSelect: _retry),
+            ]),
+          ),
+        if (total == 0 && !replacing && widget.empty != null) Positioned(left: 24, top: 48, child: widget.empty!),
+        Positioned(
+          left: 24,
+          right: 0,
+          top: 24,
+          bottom: 0,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: -row * _pitch),
+            duration: move,
+            curve: ease,
+            builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
+            // Scrolling moves the painted tiles without painting them again.
+            child: RepaintBoundary(
+              child: Stack(clipBehavior: Clip.none, children: [
+                for (final MapEntry(key: i, value: cell) in cells.entries)
+                  Positioned(
+                    key: ValueKey(i),
+                    left: (i % _cols) * (w + _gap),
+                    top: (i ~/ _cols) * _pitch,
+                    child: cell,
+                  ),
+              ]),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _cell(int index, Item? item) {
+    final cell = RepaintBoundary(child: _tile(index, item));
+    _cells[index] = (item, cell);
+    return cell;
+  }
+
+  // Build the next tiles in the following frame.
+  void _later() {
+    if (_more) return;
+    _more = true;
+    afterFrame(() {
+      _more = false;
+      if (mounted) setState(() {});
+    });
+  }
+
+  Widget _tile(int index, Item? item) {
+    return Tile(
+      item: item,
+      group: 'grid',
+      // Arrows from outside the grid return to the tile focused last.
+      entry: () => index == last,
+      autofocus: index == 0,
+      dim: item != null && (widget.dim?.call(item) ?? false),
+      lines: widget.lines,
+      onEntry: (e) => _tiles[index] = e,
+      onFocus: () {
+        last = index;
+        final r = index ~/ _cols;
+        if (r != row) {
+          // Prepare distant posters after a single slide. A held key needs the
+          // next rows while the grid is still moving.
+          _defer = move > Duration.zero && !(_settle?.isActive ?? false);
+          _settle?.cancel();
+          _settle = Timer(move, () {
+            if (_defer) setState(() => _defer = false);
+          });
+          setState(() => row = r);
+          _loadAround();
+        }
+        if (failed) _retry();
+      },
+      onSelect: () {
+        if (item != null) widget.onSelect(item);
+      },
+    );
+  }
+}

@@ -1,0 +1,28 @@
+/// A short-lived cache for a server's replies, so returning to a screen
+/// reuses them. A failed request is not kept.
+class ReplyCache {
+  /// Replies are reused for a minute.
+  static const maxAge = Duration(minutes: 1);
+
+  // Entries stay in the order they were stored, oldest first.
+  final _entries = <String, ({DateTime at, Future<Object?> value})>{};
+
+  /// The reply stored under [key] if it is fresh, else [load]'s.
+  Future<T> cached<T>(String key, Future<T> Function() load) {
+    final now = DateTime.now();
+    final hit = _entries[key];
+    if (hit != null && now.difference(hit.at) < maxAge) return hit.value.then((v) => v as T);
+    _entries.removeWhere((_, e) => now.difference(e.at) >= maxAge);
+    final value = load();
+    _entries.remove(key);
+    _entries[key] = (at: now, value: value);
+    // Only this request's own entry goes: a newer one under the key stays.
+    value.then((_) {}, onError: (_) {
+      if (identical(_entries[key]?.value, value)) _entries.remove(key);
+    });
+    return value;
+  }
+
+  /// Drop every reply, after changes such as playback or watched state.
+  void clear() => _entries.clear();
+}
