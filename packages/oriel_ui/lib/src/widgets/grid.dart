@@ -1,7 +1,6 @@
 // A poster grid that loads pages as focus approaches them. Only the rows around the focused one are built;
-// rows scroll to the grid's top edge. The focused row and its neighbours are
-// built at once; the rows further out are built a tile per frame, so no frame
-// builds a whole row.
+// rows scroll to the grid's top edge. The focused row is built at once; other
+// visible rows & placeholder updates are paced at _perFrame tiles per frame.
 
 import 'dart:async';
 
@@ -15,8 +14,8 @@ const _page = 72;
 // Rows built above and below focus, so tiles load their posters in advance.
 const _before = 2;
 const _after = 3;
-// Tiles built per frame outside the focused row and its neighbours.
-const _perFrame = 1;
+// Tiles built per frame outside the focused row & when upgrading placeholders.
+const _perFrame = 3;
 
 /// A jump to an item from the A–Z strip; a new [n] repeats the same index.
 typedef GridJump = ({int index, int n});
@@ -194,31 +193,52 @@ class _GridState extends State<Grid> {
     final to = n.clamp(0, (row + _after + 1) * _cols);
     _tiles.removeWhere((i, _) => i < from || i >= to);
     _cells.removeWhere((i, _) => i < from || i >= to);
-    // Tiles in these rows are built now; focus can reach them with one key.
-    final near = ((row - 1).clamp(0, 1 << 30) * _cols, (row + 2) * _cols);
-    var budget = _perFrame;
-    var waiting = false;
-    final cells = <int, Widget>{};
-    // Nearest rows first, the row below before the row above.
-    int rank(int i) {
-      final d = i ~/ _cols - row;
-      return (d > 0 ? 2 * d : 1 - 2 * d) * _cols + i % _cols;
-    }
-
-    for (final i in [for (var i = from; i < to; i++) i]..sort((a, b) => rank(a).compareTo(rank(b)))) {
-      final item = items[i];
+    // Fast path when every visible tile is already built with its current item.
+    var dirty = false;
+    for (var i = from; i < to; i++) {
       final built = _cells[i];
-      if (built != null && identical(built.$1, item)) {
-        cells[i] = built.$2;
-      } else if ((i >= near.$1 && i < near.$2) || (!_defer && budget-- > 0)) {
-        cells[i] = _cell(i, item);
-      } else {
-        // Keep the tile it had until its turn.
-        if (built != null) cells[i] = built.$2;
-        waiting = true;
+      if (built == null || !identical(built.$1, items[i])) {
+        dirty = true;
+        break;
       }
     }
-    if (waiting && !_defer) _later();
+    final cells = <int, Widget>{};
+    if (!dirty) {
+      for (var i = from; i < to; i++) {
+        cells[i] = _cells[i]!.$2;
+      }
+    } else {
+      // Tiles in the focused row are always built immediately so focus lands
+      // right away; all other tiles (neighbour rows, farther rows and
+      // placeholder->item upgrades) pace at _perFrame per frame.
+      final focusedRow = (row * _cols, (row + 1) * _cols);
+      var budget = _perFrame;
+      var waiting = false;
+      // Nearest rows first, the row below before the row above.
+      int rank(int i) {
+        final d = i ~/ _cols - row;
+        return (d > 0 ? 2 * d : 1 - 2 * d) * _cols + i % _cols;
+      }
+
+      for (final i in [for (var i = from; i < to; i++) i]..sort((a, b) => rank(a).compareTo(rank(b)))) {
+        final item = items[i];
+        final built = _cells[i];
+        if (built != null && identical(built.$1, item)) {
+          cells[i] = built.$2;
+        } else if (i >= focusedRow.$1 && i < focusedRow.$2) {
+          cells[i] = _cell(i, item);
+          if (budget > 0) budget--;
+        } else if (!_defer && budget > 0) {
+          budget--;
+          cells[i] = _cell(i, item);
+        } else {
+          // Keep the tile it had until its turn.
+          if (built != null) cells[i] = built.$2;
+          waiting = true;
+        }
+      }
+      if (waiting && !_defer) _later();
+    }
     final w = tileSizes[TileShape.poster]!.width;
     return ClipRect(
       child: Stack(clipBehavior: Clip.none, children: [
