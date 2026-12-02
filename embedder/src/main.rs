@@ -712,14 +712,6 @@ fn run_tasks(a: &App) -> Option<i32> {
 unsafe extern "C" fn on_platform_message(msg: *const fl::FlutterPlatformMessage, _: *mut c_void) {
     let a = app();
     let msg = unsafe { &*msg };
-    let channel = unsafe { CStr::from_ptr(msg.channel) };
-    if channel == c"flutter/platform" && msg.message_size > 0 {
-        let body = unsafe { std::slice::from_raw_parts(msg.message, msg.message_size) };
-        if body.windows(19).any(|w| w == b"SystemNavigator.pop") {
-            say!("app asked to exit");
-            QUIT.store(true, SeqCst);
-        }
-    }
     if !msg.response_handle.is_null() {
         unsafe { fl::FlutterEngineSendPlatformMessageResponse(a.engine(), msg.response_handle, null(), 0) };
     }
