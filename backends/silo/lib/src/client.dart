@@ -47,7 +47,7 @@ Map<String, String> _headers(Credentials? auth) => {
       'X-Profile-Token': ?auth?.profileToken,
     };
 
-final HttpClient _http = newHttpClient();
+final HttpClient _http = newHttpClient(userAgent: product);
 
 /// One request to [address]; [path] is relative to /api/v2. List values
 /// repeat their parameter. Network failures throw [Offline], HTTP errors
@@ -60,15 +60,16 @@ Future<dynamic> request(String address, String path,
   };
   final url = Uri.parse('$address/api/v2$path').replace(queryParameters: query.isEmpty ? null : query);
   try {
-    final req = await _http.openUrl(method, url).timeout(timeout);
-    _headers(auth).forEach(req.headers.set);
-    if (body != null) {
-      req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode(body)));
-    }
-    final r = await req.close().timeout(timeout);
-    final text = await r.transform(utf8.decoder).join().timeout(timeout);
-    if (r.statusCode >= 400) {
+    final (status, text) = await runHttp(_http, method, url, timeout, (req) async {
+      _headers(auth).forEach(req.headers.set);
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode(body)));
+      }
+      final r = await req.close();
+      return (r.statusCode, await r.transform(utf8.decoder).join());
+    });
+    if (status >= 400) {
       var type = '';
       try {
         // Problem types are URLs ending in the name, such as …/problems/invalid_token.
@@ -76,7 +77,7 @@ Future<dynamic> request(String address, String path,
       } catch (_) {
         // Not a problem document.
       }
-      throw SiloError(r.statusCode, '$method $path: HTTP ${r.statusCode}${type.isEmpty ? '' : ' $type'}', type);
+      throw SiloError(status, '$method $path: HTTP $status${type.isEmpty ? '' : ' $type'}', type);
     }
     return await decodeServerJson(text);
   } on SiloError {

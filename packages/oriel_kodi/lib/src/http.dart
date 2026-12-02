@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 /// CoreELEC keeps its CA bundle in one file, which Dart doesn't look for;
@@ -16,8 +17,51 @@ SecurityContext securityContext() {
   return _context = SecurityContext.defaultContext;
 }
 
+/// Default User-Agent for [newHttpClient], set by each app at startup.
+String httpUserAgent = 'Oriel';
+
 /// An HTTP client for media servers and their web services.
-HttpClient newHttpClient() => HttpClient(context: securityContext())
+HttpClient newHttpClient({String? userAgent}) => HttpClient(context: securityContext())
   ..connectionTimeout = const Duration(seconds: 10)
   ..idleTimeout = const Duration(seconds: 30)
-  ..userAgent = 'Oriel';
+  ..maxConnectionsPerHost = 6
+  ..userAgent = userAgent ?? httpUserAgent;
+
+/// Run one HTTP request under a single [timeout], aborting the socket if it expires.
+Future<T> runHttp<T>(
+  HttpClient client,
+  String method,
+  Uri url,
+  Duration timeout,
+  Future<T> Function(HttpClientRequest req) run,
+) async {
+  HttpClientRequest? req;
+  var timedOut = false;
+  final timer = Timer(timeout, () {
+    timedOut = true;
+    req?.abort(TimeoutException(null, timeout));
+  });
+  try {
+    final opening = client.openUrl(method, url);
+    opening.then(
+      (r) {
+        if (timedOut) r.abort(TimeoutException(null, timeout));
+      },
+      onError: (_) {},
+    );
+    req = await opening.timeout(timeout);
+    if (timedOut) {
+      req.abort(TimeoutException(null, timeout));
+      throw TimeoutException(null, timeout);
+    }
+    return await run(req);
+  } on TimeoutException {
+    req?.abort(TimeoutException(null, timeout));
+    rethrow;
+  } catch (_) {
+    if (timedOut) throw TimeoutException(null, timeout);
+    rethrow;
+  } finally {
+    timer.cancel();
+  }
+}

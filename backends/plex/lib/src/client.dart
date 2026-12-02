@@ -38,7 +38,7 @@ class PlexError extends ServerError {
 
 typedef Params = Map<String, Object?>;
 
-final HttpClient _http = newHttpClient();
+final HttpClient _http = newHttpClient(userAgent: product);
 
 Uri withParams(String url, Params params) {
   final u = Uri.parse(url);
@@ -46,7 +46,7 @@ Uri withParams(String url, Params params) {
   params.forEach((k, v) {
     if (v != null) query[k] = '$v';
   });
-  return u.replace(queryParameters: query);
+  return u.replace(queryParameters: query.isEmpty ? null : query);
 }
 
 /// A plex.tv or server request; JSON replies are decoded. Network failures
@@ -55,19 +55,20 @@ Future<dynamic> request(String url, {String method = 'GET', String? token, Param
   final full = withParams(url, {...params, ...identity(token)});
   final path = Uri.parse(url).path;
   try {
-    final req = await _http.openUrl(method, full).timeout(timeout);
-    req.headers.set('Accept', 'application/json');
-    final r = await req.close().timeout(timeout);
-    if (r.statusCode >= 400) {
-      await r.drain<void>();
-      throw PlexError(r.statusCode, '$method $path: HTTP ${r.statusCode}');
-    }
-    if (!body) {
-      await r.drain<void>();
-      return null;
-    }
-    final text = await r.transform(utf8.decoder).join().timeout(timeout);
-    return await decodeServerJson(text);
+    final text = await runHttp(_http, method, full, timeout, (req) async {
+      req.headers.set('Accept', 'application/json');
+      final r = await req.close();
+      if (r.statusCode >= 400) {
+        await r.drain<void>();
+        throw PlexError(r.statusCode, '$method $path: HTTP ${r.statusCode}');
+      }
+      if (!body) {
+        await r.drain<void>();
+        return null;
+      }
+      return r.transform(utf8.decoder).join();
+    });
+    return text == null ? null : await decodeServerJson(text);
   } on PlexError {
     rethrow;
   } on TimeoutException {
@@ -82,19 +83,23 @@ Future<dynamic> request(String url, {String method = 'GET', String? token, Param
 }
 
 /// Raw bytes of a server file, such as BIF scrub previews.
-Future<Uint8List?> bytes(Uri url) async {
+Future<Uint8List?> bytes(Uri url, {Duration timeout = const Duration(seconds: 30)}) async {
   try {
-    final r = await (await _http.getUrl(url)).close();
-    if (r.statusCode != 200) {
-      await r.drain<void>();
-      return null;
-    }
-    final out = BytesBuilder(copy: false);
-    await for (final chunk in r) {
-      out.add(chunk);
-    }
-    return out.takeBytes();
+    return await runHttp(_http, 'GET', url, timeout, (req) async {
+      final r = await req.close();
+      if (r.statusCode != 200) {
+        await r.drain<void>();
+        return null;
+      }
+      final out = BytesBuilder(copy: false);
+      await for (final chunk in r) {
+        out.add(chunk);
+      }
+      return out.takeBytes();
+    });
   } on IOException {
+    return null;
+  } on TimeoutException {
     return null;
   }
 }

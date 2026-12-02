@@ -33,7 +33,7 @@ class JellyfinError extends ServerError {
   const JellyfinError(super.status, super.message);
 }
 
-final HttpClient _http = newHttpClient();
+final HttpClient _http = newHttpClient(userAgent: product);
 
 Uri withParams(String url, Params params) {
   final u = Uri.parse(url);
@@ -50,20 +50,21 @@ Future<dynamic> request(String base, String path,
     {String method = 'GET', String? token, Params params = const {}, Object? body, Duration timeout = const Duration(seconds: 15)}) async {
   final url = withParams(base + path, params);
   try {
-    final req = await _http.openUrl(method, url).timeout(timeout);
-    req.headers
-      ..set('Accept', 'application/json')
-      ..set('Authorization', authorization(token));
-    if (body != null) {
-      req.headers.contentType = ContentType.json;
-      req.add(utf8.encode(jsonEncode(body)));
-    }
-    final r = await req.close().timeout(timeout);
-    if (r.statusCode >= 400) {
-      await r.drain<void>();
-      throw JellyfinError(r.statusCode, '$method $path: HTTP ${r.statusCode}');
-    }
-    final text = await r.transform(utf8.decoder).join().timeout(timeout);
+    final text = await runHttp(_http, method, url, timeout, (req) async {
+      req.headers
+        ..set('Accept', 'application/json')
+        ..set('Authorization', authorization(token));
+      if (body != null) {
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode(body)));
+      }
+      final r = await req.close();
+      if (r.statusCode >= 400) {
+        await r.drain<void>();
+        throw JellyfinError(r.statusCode, '$method $path: HTTP ${r.statusCode}');
+      }
+      return r.transform(utf8.decoder).join();
+    });
     return await decodeServerJson(text);
   } on JellyfinError {
     rethrow;
