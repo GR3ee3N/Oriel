@@ -14,31 +14,7 @@ dependencies:
 flutter:
   shaders:
     - shaders/backdrop.frag
-  # Inter Variable in the subsets Oriel's page loads (@fontsource-variable/inter),
-  # one family each; theme.dart sets their weight axis. Static Inter Regular
-  # draws the symbols the subsets leave out.
   fonts:
     - family: Inter
       fonts:
-        - asset: fonts/Inter-latin.ttf
-    - family: InterLatinExt
-      fonts:
-        - asset: fonts/Inter-latin-ext.ttf
-    - family: InterCyrillic
-      fonts:
-        - asset: fonts/Inter-cyrillic.ttf
-    - family: InterCyrillicExt
-      fonts:
-        - asset: fonts/Inter-cyrillic-ext.ttf
-    - family: InterGreek
-      fonts:
-        - asset: fonts/Inter-greek.ttf
-    - family: InterGreekExt
-      fonts:
-        - asset: fonts/Inter-greek-ext.ttf
-    - family: InterVietnamese
-      fonts:
-        - asset: fonts/Inter-vietnamese.ttf
-    - family: InterSymbols
-      fonts:
-        - asset: fonts/Inter-Regular.otf
+        - asset: fonts/InterVariable.ttf

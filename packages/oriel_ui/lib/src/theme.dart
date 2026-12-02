@@ -61,20 +61,9 @@ Duration get move => reduceMotion.value ? Duration.zero : const Duration(millise
 Duration get fadeTime => reduceMotion.value ? const Duration(milliseconds: 80) : const Duration(milliseconds: 400);
 double get zoom => reduceMotion.value ? 1 : 1.05;
 
-const _inter = [
-  'packages/oriel_ui/InterLatinExt',
-  'packages/oriel_ui/InterCyrillic',
-  'packages/oriel_ui/InterCyrillicExt',
-  'packages/oriel_ui/InterGreek',
-  'packages/oriel_ui/InterGreekExt',
-  'packages/oriel_ui/InterVietnamese',
-  'packages/oriel_ui/InterSymbols',
-];
-
-/// Inter at the given size and weight, with its bundled script families.
+/// Inter at the given size and weight.
 TextStyle inter(double size, {FontWeight weight = w450, Color color = C.text, double? height, double? letterSpacing, List<FontFeature>? features}) => TextStyle(
     fontFamily: 'packages/oriel_ui/Inter',
-    fontFamilyFallback: _inter,
     fontSize: size,
     fontWeight: weight,
     fontVariations: [FontVariation.weight(weight.value.toDouble())],

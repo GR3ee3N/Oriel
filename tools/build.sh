@@ -92,6 +92,6 @@ cp addon/default.py "$OUT/"
 cp -R "apps/$APP/addon/resources/." "$OUT/resources/"
 find addon -maxdepth 1 -name '*.py' ! -name default.py -exec cp {} "$OUT/lib/" \;
 if [ -n "${FONTS_URL:-}" ]; then
-  tools/container.sh python3 tools/fonts.py packages/oriel_ui/fonts/Inter-Regular.otf .cache/fonts "$OUT/resources/fonts.json" "$FONTS_URL"
+  tools/container.sh python3 tools/fonts.py packages/oriel_ui/fonts/InterVariable.ttf .cache/fonts "$OUT/resources/fonts.json" "$FONTS_URL"
 fi
 du -sh "$OUT"/* | sort -h
