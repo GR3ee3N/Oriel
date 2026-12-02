@@ -36,6 +36,7 @@ class _Section extends InheritedWidget {
 
 class _ShelfState extends State<Shelf> {
   double offset = 0;
+  final _scrollY = ValueNotifier<double>(0);
   final _keys = <GlobalKey>[];
   final _inner = GlobalKey();
   final _box = GlobalKey();
@@ -49,6 +50,7 @@ class _ShelfState extends State<Shelf> {
   @override
   void dispose() {
     nav.current.removeListener(_follow);
+    _scrollY.dispose();
     super.dispose();
   }
 
@@ -117,17 +119,15 @@ class _ShelfState extends State<Shelf> {
                   tween: Tween(end: -offset),
                   duration: move,
                   curve: ease,
-                  builder: (context, y, _) {
-                    final top = -y - 22 - (widget.lead ?? 0);
-                    return Transform.translate(
-                      offset: Offset(0, y),
-                      child: Padding(
-                        key: _inner,
-                        padding: EdgeInsets.only(top: widget.lead ?? 0),
-                        child: _ShelfColumn(top: top, bottom: top + box.maxHeight, children: sections),
-                      ),
-                    );
+                  builder: (context, y, child) {
+                    _scrollY.value = y;
+                    return Transform.translate(offset: Offset(0, y), child: child);
                   },
+                  child: Padding(
+                    key: _inner,
+                    padding: EdgeInsets.only(top: widget.lead ?? 0),
+                    child: _ShelfColumn(scrollY: _scrollY, lead: widget.lead ?? 0, height: box.maxHeight, children: sections),
+                  ),
                 ),
               ),
             ]),
@@ -141,42 +141,104 @@ class _ShelfState extends State<Shelf> {
 // All sections have positions for directional focus, including the ones
 // outside the clip. Only the rows crossing the viewport contribute paint.
 class _ShelfColumn extends MultiChildRenderObjectWidget {
-  const _ShelfColumn({required this.top, required this.bottom, required super.children});
-  final double top, bottom;
+  const _ShelfColumn({required this.scrollY, required this.lead, required this.height, required super.children});
+  final ValueNotifier<double> scrollY;
+  final double lead, height;
 
   @override
-  _RenderShelfColumn createRenderObject(BuildContext context) => _RenderShelfColumn(top, bottom, Directionality.of(context));
+  _RenderShelfColumn createRenderObject(BuildContext context) => _RenderShelfColumn(scrollY, lead, height, Directionality.of(context));
 
   @override
   void updateRenderObject(BuildContext context, _RenderShelfColumn column) {
     column.textDirection = Directionality.of(context);
-    column.setViewport(top, bottom);
+    column.updateMetrics(scrollY, lead, height);
   }
 }
 
 class _RenderShelfColumn extends RenderFlex {
-  _RenderShelfColumn(this._top, this._bottom, TextDirection direction)
+  _RenderShelfColumn(this._scrollY, this._lead, this._height, TextDirection direction)
       : super(direction: Axis.vertical, mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, textDirection: direction);
-  double _top, _bottom;
 
-  void setViewport(double top, double bottom) {
-    if (top == _top && bottom == _bottom) return;
-    _top = top;
-    _bottom = bottom;
-    markNeedsPaint();
+  ValueNotifier<double> _scrollY;
+  double _lead, _height;
+  // Indices of the first and last child painted on the last pass; only repaint
+  // when a row actually enters or leaves the viewport.
+  int _visFirst = -1, _visLast = -1;
+
+  static const _overhang = 32.0;
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _scrollY.addListener(_onScroll);
   }
 
   @override
-  void paint(PaintingContext context, Offset offset) {
-    // A zoomed card and its focus ring can extend beyond the row's layout.
-    const overhang = 32.0;
+  void detach() {
+    _scrollY.removeListener(_onScroll);
+    super.detach();
+  }
+
+  void updateMetrics(ValueNotifier<double> scrollY, double lead, double height) {
+    if (!identical(_scrollY, scrollY)) {
+      if (attached) _scrollY.removeListener(_onScroll);
+      _scrollY = scrollY;
+      if (attached) _scrollY.addListener(_onScroll);
+    }
+    if (lead != _lead || height != _height) {
+      _lead = lead;
+      _height = height;
+      _visFirst = -1;
+      markNeedsPaint();
+    }
+  }
+
+  (int, int) _visibleRange() {
+    final top = -_scrollY.value - 22 - _lead;
+    final bottom = top + _height;
+    var first = -1, last = -1, i = 0;
     var child = firstChild;
     while (child != null) {
       final data = child.parentData! as FlexParentData;
       final y = data.offset.dy;
-      if (y > _bottom + overhang) break;
-      if (y + child.size.height >= _top - overhang) context.paintChild(child, offset + data.offset);
+      if (y > bottom + _overhang) break;
+      if (y + child.size.height >= top - _overhang) {
+        if (first < 0) first = i;
+        last = i;
+      }
       child = data.nextSibling;
+      i++;
     }
+    return (first, last);
+  }
+
+  void _onScroll() {
+    if (!hasSize) return;
+    final (first, last) = _visibleRange();
+    if (first != _visFirst || last != _visLast) {
+      markNeedsPaint();
+    }
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final top = -_scrollY.value - 22 - _lead;
+    final bottom = top + _height;
+    var first = -1, last = -1, i = 0;
+    var child = firstChild;
+    while (child != null) {
+      final data = child.parentData! as FlexParentData;
+      final y = data.offset.dy;
+      if (y > bottom + _overhang) break;
+      if (y + child.size.height >= top - _overhang) {
+        if (first < 0) first = i;
+        last = i;
+        context.paintChild(child, offset + data.offset);
+      }
+      child = data.nextSibling;
+      i++;
+    }
+    _visFirst = first;
+    _visLast = last;
   }
 }

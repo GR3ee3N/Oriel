@@ -32,11 +32,14 @@ class Rail extends StatefulWidget {
   State<Rail> createState() => _RailState();
 }
 
-class _RailState extends State<Rail> {
+class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   late String page;
   late String scope;
   bool menu = false;
+  bool _wasOpen = false;
   final _entries = <int, FocusEntry>{};
+  late final _fade = AnimationController(vsync: this, value: 1);
+  late final _opacity = _fade.drive(CurveTween(curve: ease));
 
   @override
   void didChangeDependencies() {
@@ -48,6 +51,7 @@ class _RailState extends State<Rail> {
 
   @override
   void dispose() {
+    _fade.dispose();
     if (_opener == _enter) _opener = null;
     super.dispose();
   }
@@ -115,6 +119,16 @@ class _RailState extends State<Rail> {
           // stays open while they still hold it.
           final current = nav.activeScope.value;
           final open = current == scope || current.startsWith('$scope-account') || menu;
+          if (open != _wasOpen) {
+            _wasOpen = open;
+            if (open && move > Duration.zero) {
+              _fade
+                ..duration = move
+                ..forward(from: 0.4);
+            } else {
+              _fade.value = 1;
+            }
+          }
           final destinations = _destinations();
           final settings = _Destination(t('nav.settings'), 'settings', const SettingsRoute());
           var index = 0;
@@ -148,12 +162,8 @@ class _RailState extends State<Rail> {
                   top: 0,
                   bottom: 0,
                   width: open ? 560 : 176,
-                  child: TweenAnimationBuilder<double>(
-                    key: ValueKey(open),
-                    tween: Tween(begin: open ? 0.4 : 1, end: 1),
-                    duration: move,
-                    curve: ease,
-                    builder: (_, o, child) => Opacity(opacity: o, child: child),
+                  child: FadeTransition(
+                    opacity: _opacity,
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(64, 64, 0, 56),
                       decoration: open
