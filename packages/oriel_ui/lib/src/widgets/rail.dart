@@ -342,7 +342,7 @@ class _AccountMenu extends StatelessWidget {
                             Icon(o.icon, size: 32, color: fg),
                             const SizedBox(width: 22),
                             Expanded(child: Text(o.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg))),
-                            if (on) Tick(color: focused ? C.accentText : a),
+                            if (on) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
                           ]),
                         );
                       },

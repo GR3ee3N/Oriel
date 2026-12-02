@@ -1,137 +1,264 @@
-// 24-unit stroke icons for the browse interface. Each
-// is SVG markup drawn with round 2-unit strokes in the current colour.
+// 24-unit vector icons for the browse and playback interfaces.
 
 import 'package:flutter/widgets.dart';
-
-const _paths = {
-  'search': '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
-  'home': '<path d="M4 11 12 4l8 7"/><path d="M6 9.5V20h12V9.5"/>',
-  'watchlist': '<path d="M7 4h10v16l-5-4-5 4z"/>',
-  'watchlistOn': '<path d="M7 4h10v16l-5-4-5 4z" fill="currentColor"/>',
-  'movie': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M8 5v4M16 5v4M8 15v4M16 15v4M3 15h18"/>',
-  'show': '<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M8 21h8M9 3l3 3 3-3"/>',
-  'playlist': '<path d="M4 6h12M4 12h12M4 18h7M17 15v6l5-3z"/>',
-  'settings':
-      '<path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.6a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.6a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
-  'play': '<path d="M7 4.5v15l12-7.5z" fill="currentColor" stroke="none"/>',
-  'plus': '<path d="M12 5v14M5 12h14"/>',
-  'check': '<path d="m5 12.5 4.5 4.5L19 7"/>',
-  'audio': '<path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/>',
-  'subtitles': '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 13h4M13 13h4M7 16h10"/>',
-  'version': '<rect x="4" y="4" width="16" height="12" rx="2"/><path d="M8 20h8"/>',
-  'more': '<circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/>',
-  'restart': '<path d="M4 12a8 8 0 1 0 2.3-5.6"/><path d="M4 4v4h4"/>',
-  'filter': '<path d="M4 6h16M7 12h10M10 18h4"/>',
-  'sort': '<path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/>',
-  'shuffle': '<path d="M3 7h4l10 10h4M3 17h4l3-3M14 10l3-3h4M18 4l3 3-3 3M18 14l3 3-3 3"/>',
-  'user': '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
-  'server': '<rect x="4" y="4" width="16" height="7" rx="2"/><rect x="4" y="13" width="16" height="7" rx="2"/><path d="M8 7.5h.01M8 16.5h.01"/>',
-  'info': '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5h.01"/>',
-  'warning': '<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>',
-  'lock': '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  'backspace': '<path d="M8 5h12v14H8l-6-7z"/><path d="m11 9 6 6M17 9l-6 6"/>',
-  'space': '<path d="M4 10v4h16v-4"/>',
-  'close': '<path d="M6 6l12 12M18 6 6 18"/>',
-};
 
 /// Library icon: film strip for movies, screen for shows.
 String libraryIcon(String type) => type == 'movie' ? 'movie' : 'show';
 
 class _Shape {
-  _Shape(this.path, {required this.stroke, required this.fill});
+  _Shape(this.path, {this.stroke = true, this.fill = false});
   final Path path;
   final bool stroke, fill;
 }
 
-final _parsed = <String, List<_Shape>>{};
+Path _rrect(double x, double y, double w, double h, double r) =>
+    Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x, y, w, h), Radius.circular(r)));
 
-List<_Shape> _shapes(String markup) => _parsed.putIfAbsent(markup, () {
-      final out = <_Shape>[];
-      for (final m in RegExp(r'<(\w+)([^>]*)/>').allMatches(markup)) {
-        final attrs = {for (final a in RegExp(r'([\w-]+)="([^"]*)"').allMatches(m[2]!)) a[1]!: a[2]!};
-        double n(String k) => double.tryParse(attrs[k] ?? '') ?? 0;
-        final path = switch (m[1]) {
-          'circle' => Path()..addOval(Rect.fromCircle(center: Offset(n('cx'), n('cy')), radius: n('r'))),
-          'rect' => Path()..addRRect(RRect.fromRectAndRadius(Rect.fromLTWH(n('x'), n('y'), n('width'), n('height')), Radius.circular(n('rx')))),
-          _ => parsePath(attrs['d'] ?? ''),
-        };
-        out.add(_Shape(path, stroke: attrs['stroke'] != 'none', fill: attrs['fill'] == 'currentColor'));
-      }
-      return out;
-    });
+Path _circle(double cx, double cy, double r) => Path()..addOval(Rect.fromCircle(center: Offset(cx, cy), radius: r));
 
-/// Path data with the commands Oriel's icons use: M L H V C S Q A Z, each
-/// absolute or relative.
-Path parsePath(String d) {
-  final path = Path();
-  final tokens = RegExp(r'[MmLlHhVvCcSsQqAaZz]|-?(?:\d+\.?\d*|\.\d+)(?:e-?\d+)?').allMatches(d).map((m) => m[0]!).toList();
-  var i = 0;
-  var cmd = '';
-  var x = 0.0, y = 0.0, sx = 0.0, sy = 0.0, cx = 0.0, cy = 0.0;
-  double num() => double.parse(tokens[i++]);
-  bool isCmd(String s) => RegExp(r'^[A-Za-z]$').hasMatch(s);
-  while (i < tokens.length) {
-    if (isCmd(tokens[i])) cmd = tokens[i++];
-    final rel = cmd == cmd.toLowerCase();
-    final ox = rel ? x : 0.0, oy = rel ? y : 0.0;
-    switch (cmd.toUpperCase()) {
-      case 'M':
-        x = ox + num();
-        y = oy + num();
-        path.moveTo(x, y);
-        sx = x;
-        sy = y;
-        cmd = rel ? 'l' : 'L';
-      case 'L':
-        x = ox + num();
-        y = oy + num();
-        path.lineTo(x, y);
-      case 'H':
-        x = ox + num();
-        path.lineTo(x, y);
-      case 'V':
-        y = oy + num();
-        path.lineTo(x, y);
-      case 'C':
-        final x1 = ox + num(), y1 = oy + num();
-        cx = ox + num();
-        cy = oy + num();
-        x = ox + num();
-        y = oy + num();
-        path.cubicTo(x1, y1, cx, cy, x, y);
-      case 'S':
-        final x1 = 2 * x - cx, y1 = 2 * y - cy;
-        cx = ox + num();
-        cy = oy + num();
-        x = ox + num();
-        y = oy + num();
-        path.cubicTo(x1, y1, cx, cy, x, y);
-      case 'Q':
-        cx = ox + num();
-        cy = oy + num();
-        x = ox + num();
-        y = oy + num();
-        path.quadraticBezierTo(cx, cy, x, y);
-      case 'A':
-        final rx = num(), ry = num(), rotation = num();
-        final large = num() != 0, sweep = num() != 0;
-        x = ox + num();
-        y = oy + num();
-        path.arcToPoint(Offset(x, y), radius: Radius.elliptical(rx, ry), rotation: rotation, largeArc: large, clockwise: sweep);
-      case 'Z':
-        path.close();
-        x = sx;
-        y = sy;
-      default:
-        i++;
-    }
-    if (!'CcSs'.contains(cmd)) {
-      cx = x;
-      cy = y;
-    }
+Path _lines(List<(double, double, double, double)> segs) {
+  final p = Path();
+  for (final (x1, y1, x2, y2) in segs) {
+    p
+      ..moveTo(x1, y1)
+      ..lineTo(x2, y2);
   }
-  return path;
+  return p;
 }
+
+Path _poly(List<(double, double)> pts, {bool close = false}) {
+  final p = Path()..moveTo(pts.first.$1, pts.first.$2);
+  for (var i = 1; i < pts.length; i++) {
+    p.lineTo(pts[i].$1, pts[i].$2);
+  }
+  if (close) p.close();
+  return p;
+}
+
+final _builders = <String, List<_Shape> Function()>{
+  'search': () => [_Shape(_circle(11, 11, 7)), _Shape(_lines([(20, 20, 16, 16)]))],
+  'home': () => [
+        _Shape(_poly([(4, 11), (12, 4), (20, 11)])),
+        _Shape(_poly([(6, 9.5), (6, 20), (18, 20), (18, 9.5)])),
+      ],
+  'watchlist': () => [_Shape(_poly([(7, 4), (17, 4), (17, 20), (12, 16), (7, 20)], close: true))],
+  'watchlistOn': () => [_Shape(_poly([(7, 4), (17, 4), (17, 20), (12, 16), (7, 20)], close: true), fill: true)],
+  'movie': () => [
+        _Shape(_rrect(3, 5, 18, 14, 2)),
+        _Shape(_lines([(3, 9, 21, 9), (8, 5, 8, 9), (16, 5, 16, 9), (8, 15, 8, 19), (16, 15, 16, 19), (3, 15, 21, 15)])),
+      ],
+  'show': () => [
+        _Shape(_rrect(3, 6, 18, 12, 2)),
+        _Shape(Path()
+          ..moveTo(8, 21)
+          ..lineTo(16, 21)
+          ..moveTo(9, 3)
+          ..lineTo(12, 6)
+          ..lineTo(15, 3)),
+      ],
+  'playlist': () => [
+        _Shape(_lines([(4, 6, 16, 6), (4, 12, 16, 12), (4, 18, 11, 18)])),
+        _Shape(_poly([(17, 15), (17, 21), (22, 18)], close: true)),
+      ],
+  'settings': () => [
+        _Shape(Path()
+          ..moveTo(12.2, 2)
+          ..lineTo(11.8, 2)
+          ..arcToPoint(const Offset(9.8, 4), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(9.8, 4.2)
+          ..arcToPoint(const Offset(8.8, 5.9), radius: const Radius.circular(2))
+          ..lineTo(8.4, 6.2)
+          ..arcToPoint(const Offset(6.4, 6.2), radius: const Radius.circular(2))
+          ..lineTo(6.2, 6.1)
+          ..arcToPoint(const Offset(3.5, 6.8), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(3.3, 7.2)
+          ..arcToPoint(const Offset(4.0, 9.9), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(4.2, 10.0)
+          ..arcToPoint(const Offset(5.2, 11.7), radius: const Radius.circular(2))
+          ..lineTo(5.2, 12.3)
+          ..arcToPoint(const Offset(4.2, 14.0), radius: const Radius.circular(2))
+          ..lineTo(4.0, 14.1)
+          ..arcToPoint(const Offset(3.3, 16.8), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(3.5, 17.2)
+          ..arcToPoint(const Offset(6.2, 17.9), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(6.4, 17.8)
+          ..arcToPoint(const Offset(8.4, 17.8), radius: const Radius.circular(2))
+          ..lineTo(8.8, 18.1)
+          ..arcToPoint(const Offset(9.8, 19.8), radius: const Radius.circular(2))
+          ..lineTo(9.8, 20.0)
+          ..arcToPoint(const Offset(11.8, 22.0), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(12.2, 22.0)
+          ..arcToPoint(const Offset(14.2, 20.0), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(14.2, 19.8)
+          ..arcToPoint(const Offset(15.2, 18.1), radius: const Radius.circular(2))
+          ..lineTo(15.6, 17.8)
+          ..arcToPoint(const Offset(17.6, 17.8), radius: const Radius.circular(2))
+          ..lineTo(17.8, 17.9)
+          ..arcToPoint(const Offset(20.5, 17.2), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(20.7, 16.8)
+          ..arcToPoint(const Offset(20.0, 14.1), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(19.8, 14.0)
+          ..arcToPoint(const Offset(18.8, 12.3), radius: const Radius.circular(2))
+          ..lineTo(18.8, 11.7)
+          ..arcToPoint(const Offset(19.8, 10.0), radius: const Radius.circular(2))
+          ..lineTo(20.0, 9.9)
+          ..arcToPoint(const Offset(20.7, 7.2), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(20.5, 6.8)
+          ..arcToPoint(const Offset(17.8, 6.1), radius: const Radius.circular(2), clockwise: false)
+          ..lineTo(17.6, 6.2)
+          ..arcToPoint(const Offset(15.6, 6.2), radius: const Radius.circular(2))
+          ..lineTo(15.2, 5.9)
+          ..arcToPoint(const Offset(14.2, 4.2), radius: const Radius.circular(2))
+          ..lineTo(14.2, 4.0)
+          ..arcToPoint(const Offset(12.2, 2.0), radius: const Radius.circular(2), clockwise: false)
+          ..close()),
+        _Shape(_circle(12, 12, 3)),
+      ],
+  'play': () => [_Shape(_poly([(7, 4.5), (7, 19.5), (19, 12)], close: true), stroke: false, fill: true)],
+  'plus': () => [_Shape(_lines([(12, 5, 12, 19), (5, 12, 19, 12)]))],
+  'check': () => [_Shape(_poly([(5, 12.5), (9.5, 17), (19, 7)]))],
+  'audio': () => [_Shape(_lines([(4, 10, 4, 14), (8, 7, 8, 17), (12, 4, 12, 20), (16, 8, 16, 16), (20, 11, 20, 13)]))],
+  'subtitles': () => [
+        _Shape(_rrect(3, 5, 18, 14, 2)),
+        _Shape(_lines([(7, 13, 11, 13), (13, 13, 17, 13), (7, 16, 17, 16)])),
+      ],
+  'version': () => [_Shape(_rrect(4, 4, 16, 12, 2)), _Shape(_lines([(8, 20, 16, 20)]))],
+  'more': () => [
+        _Shape(_circle(5, 12, 1.4), fill: true),
+        _Shape(_circle(12, 12, 1.4), fill: true),
+        _Shape(_circle(19, 12, 1.4), fill: true),
+      ],
+  'restart': () => [
+        _Shape(Path()
+          ..moveTo(4, 12)
+          ..arcToPoint(const Offset(6.3, 6.4), radius: const Radius.circular(8), largeArc: true, clockwise: false)),
+        _Shape(_poly([(4, 4), (4, 8), (8, 8)])),
+      ],
+  'filter': () => [_Shape(_lines([(4, 6, 20, 6), (7, 12, 17, 12), (10, 18, 14, 18)]))],
+  'sort': () => [
+        _Shape(_lines([(7, 4, 7, 20), (17, 20, 17, 4)])),
+        _Shape(_poly([(3, 16), (7, 20), (11, 16)])),
+        _Shape(_poly([(13, 8), (17, 4), (21, 8)])),
+      ],
+  'shuffle': () => [
+        _Shape(_poly([(3, 7), (7, 7), (17, 17), (21, 17)])),
+        _Shape(_poly([(3, 17), (7, 17), (10, 14)])),
+        _Shape(_poly([(14, 10), (17, 7), (21, 7)])),
+        _Shape(_poly([(18, 4), (21, 7), (18, 10)])),
+        _Shape(_poly([(18, 14), (21, 17), (18, 20)])),
+      ],
+  'user': () => [
+        _Shape(_circle(12, 8, 4)),
+        _Shape(Path()
+          ..moveTo(4, 21)
+          ..cubicTo(5.5, 17, 8.5, 15, 12, 15)
+          ..cubicTo(15.5, 15, 18.5, 17, 20, 21)),
+      ],
+  'server': () => [
+        _Shape(_rrect(4, 4, 16, 7, 2)),
+        _Shape(_rrect(4, 13, 16, 7, 2)),
+        _Shape(_lines([(8, 7.5, 8.01, 7.5), (8, 16.5, 8.01, 16.5)])),
+      ],
+  'info': () => [_Shape(_circle(12, 12, 9)), _Shape(_lines([(12, 11, 12, 17), (12, 7.5, 12.01, 7.5)]))],
+  'warning': () => [
+        _Shape(_poly([(12, 3), (2, 20), (22, 20)], close: true)),
+        _Shape(_lines([(12, 10, 12, 14), (12, 17, 12.01, 17)])),
+      ],
+  'lock': () => [
+        _Shape(_rrect(5, 11, 14, 10, 2)),
+        _Shape(Path()
+          ..moveTo(8, 11)
+          ..lineTo(8, 7)
+          ..arcToPoint(const Offset(16, 7), radius: const Radius.circular(4))
+          ..lineTo(16, 11)),
+      ],
+  'backspace': () => [
+        _Shape(_poly([(8, 5), (20, 5), (20, 19), (8, 19), (2, 12)], close: true)),
+        _Shape(_lines([(11, 9, 17, 15), (17, 9, 11, 15)])),
+      ],
+  'space': () => [_Shape(_poly([(4, 10), (4, 14), (20, 14), (20, 10)]))],
+  'close': () => [_Shape(_lines([(6, 6, 18, 18), (18, 6, 6, 18)]))],
+  // Player control icons.
+  'osdPlay': () => [
+        _Shape(
+          Path()
+            ..moveTo(7, 4.5)
+            ..lineTo(7, 19.5)
+            ..arcToPoint(const Offset(8.5, 20.36), radius: const Radius.circular(1), clockwise: false)
+            ..lineTo(21, 12.86)
+            ..arcToPoint(const Offset(21, 11.14), radius: const Radius.circular(1), clockwise: false)
+            ..lineTo(8.5, 3.64)
+            ..arcToPoint(const Offset(7, 4.5), radius: const Radius.circular(1), clockwise: false)
+            ..close(),
+          stroke: false,
+          fill: true,
+        ),
+      ],
+  'osdPause': () => [
+        _Shape(_rrect(5.8, 4, 4.9, 16, 1.2), stroke: false, fill: true),
+        _Shape(_rrect(13.3, 4, 4.9, 16, 1.2), stroke: false, fill: true),
+      ],
+  'osdNext': () => [
+        _Shape(
+          Path()
+            ..moveTo(5, 5.5)
+            ..lineTo(5, 18.5)
+            ..arcToPoint(const Offset(6.53, 19.35), radius: const Radius.circular(1), clockwise: false)
+            ..lineTo(16, 13.2)
+            ..lineTo(16, 18)
+            ..arcToPoint(const Offset(18, 18), radius: const Radius.circular(1), clockwise: false)
+            ..lineTo(18, 6)
+            ..arcToPoint(const Offset(16, 6), radius: const Radius.circular(1), clockwise: false)
+            ..lineTo(16, 10.8)
+            ..lineTo(6.53, 4.65)
+            ..arcToPoint(const Offset(5, 5.5), radius: const Radius.circular(1), clockwise: false)
+            ..close(),
+          stroke: false,
+          fill: true,
+        ),
+      ],
+  'osdSkip': () => [
+        _Shape(
+          Path()
+            ..moveTo(3, 6.2)
+            ..lineTo(3, 17.8)
+            ..arcToPoint(const Offset(4.25, 18.46), radius: const Radius.circular(0.8), clockwise: false)
+            ..lineTo(12, 13.1)
+            ..lineTo(12, 17.8)
+            ..arcToPoint(const Offset(13.25, 18.46), radius: const Radius.circular(0.8), clockwise: false)
+            ..lineTo(21.45, 12.66)
+            ..arcToPoint(const Offset(21.45, 11.34), radius: const Radius.circular(0.8), clockwise: false)
+            ..lineTo(13.25, 5.54)
+            ..arcToPoint(const Offset(12, 6.2), radius: const Radius.circular(0.8), clockwise: false)
+            ..lineTo(12, 10.9)
+            ..lineTo(4.25, 5.54)
+            ..arcToPoint(const Offset(3, 6.2), radius: const Radius.circular(0.8), clockwise: false)
+            ..close(),
+          stroke: false,
+          fill: true,
+        ),
+      ],
+  'osdAudio': () => [_Shape(_lines([(2.5, 10, 2.5, 14), (6.5, 6.5, 6.5, 17.5), (10.5, 3.5, 10.5, 20.5), (14.5, 8, 14.5, 16), (18.5, 5.5, 18.5, 18.5), (22, 10, 22, 14)]))],
+  'osdSubtitles': () => [
+        _Shape(_rrect(2.5, 5, 19, 14, 2)),
+        _Shape(_lines([(7, 15, 11, 15), (14, 15, 17, 15), (7, 11, 9, 11), (12, 11, 17, 11)])),
+      ],
+  'osdQuality': () => [
+        _Shape(_lines([(12, 14.5, 16, 10)])),
+        _Shape(Path()
+          ..moveTo(3.4, 19)
+          ..arcToPoint(const Offset(20.6, 19), radius: const Radius.circular(10), largeArc: true)),
+      ],
+  'chevron': () => [_Shape(_poly([(6, 9.5), (12, 14.5), (18, 9.5)]))],
+  'chevrons': () => [
+        _Shape(_poly([(7, 9), (12, 4), (17, 9)])),
+        _Shape(_poly([(7, 15), (12, 20), (17, 15)])),
+      ],
+};
+
+final _built = <String, List<_Shape>>{};
+
+List<_Shape> _shapes(String name) => _built.putIfAbsent(name, () => _builders[name]?.call() ?? const []);
 
 class Icon extends StatelessWidget {
   const Icon(this.name, {super.key, this.size = 28, this.color, this.strokeWidth = 2});
@@ -143,7 +270,7 @@ class Icon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = color ?? DefaultTextStyle.of(context).style.color ?? const Color(0xffffffff);
-    return SizedBox.square(dimension: size, child: CustomPaint(painter: _IconPainter(_shapes(_paths[name] ?? ''), c, strokeWidth)));
+    return SizedBox.square(dimension: size, child: CustomPaint(painter: _IconPainter(_shapes(name), c, strokeWidth)));
   }
 }
 
@@ -156,16 +283,21 @@ class _IconPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.scale(size.width / 24);
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..color = color
-      ..strokeWidth = strokeWidth
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    final fill = Paint()..color = color;
+    Paint? stroke, fill;
     for (final s in shapes) {
-      if (s.fill) canvas.drawPath(s.path, fill);
-      if (s.stroke) canvas.drawPath(s.path, stroke);
+      if (s.fill) {
+        fill ??= Paint()..color = color;
+        canvas.drawPath(s.path, fill);
+      }
+      if (s.stroke) {
+        stroke ??= Paint()
+          ..style = PaintingStyle.stroke
+          ..color = color
+          ..strokeWidth = strokeWidth
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round;
+        canvas.drawPath(s.path, stroke);
+      }
     }
   }
 

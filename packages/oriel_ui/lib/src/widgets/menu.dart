@@ -86,7 +86,7 @@ class Menu<V> extends StatelessWidget {
                     decoration: BoxDecoration(color: o.swatch, shape: BoxShape.circle, boxShadow: const [BoxShadow(color: C.bgRaise, spreadRadius: 3)]),
                   ),
                 Expanded(child: Text(o.label, style: inter(T.body, color: fg, height: 1.25))),
-                if (isSelected) Text('✓', style: inter(T.body, color: focused ? C.accentText : a, height: 1.25)),
+                if (isSelected) Icon('check', size: 26, strokeWidth: 2.5, color: focused ? C.accentText : a),
               ]),
             );
           },

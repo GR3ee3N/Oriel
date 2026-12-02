@@ -398,20 +398,20 @@ class _OsdState extends State<Osd> {
               ]),
               const SizedBox(height: 28),
               Row(children: [
-                _action(paused ? _play : _pause, paused ? t('player.play') : t('player.pause'), () => bridge.send('set-paused', {'paused': !paused}), autofocus: true),
-                if (prompt.value == Prompt.intro) ...[const SizedBox(width: 14), _action(_skip, t('player.skipIntro'), acceptPrompt, named: true)],
-                if (nextEntry() != null) ...[const SizedBox(width: 14), _action(_next, t('player.next'), playNextNow)],
+                _action(paused ? 'osdPlay' : 'osdPause', paused ? t('player.play') : t('player.pause'), () => bridge.send('set-paused', {'paused': !paused}), autofocus: true),
+                if (prompt.value == Prompt.intro) ...[const SizedBox(width: 14), _action('osdSkip', t('player.skipIntro'), acceptPrompt, named: true)],
+                if (nextEntry() != null) ...[const SizedBox(width: 14), _action('osdNext', t('player.next'), playNextNow)],
                 const Spacer(),
                 if (p.audio.length > 1) ...[
-                  _track(_audio, t('player.audio'), p.audio.where((a) => a.id == p.audioId).firstOrNull?.label ?? '—', () => _set(() => menu = 'audio')),
+                  _track('osdAudio', t('player.audio'), p.audio.where((a) => a.id == p.audioId).firstOrNull?.label ?? '—', () => _set(() => menu = 'audio')),
                   const SizedBox(width: 14),
                 ],
                 if (p.subtitles.isNotEmpty) ...[
-                  _track(_subtitlesIcon, t('player.subtitles'), p.subtitles.where((s) => s.id == p.subtitleId).firstOrNull?.label ?? t('settings.off'),
+                  _track('osdSubtitles', t('player.subtitles'), p.subtitles.where((s) => s.id == p.subtitleId).firstOrNull?.label ?? t('settings.off'),
                       () => _set(() => menu = 'subtitles')),
                   const SizedBox(width: 14),
                 ],
-                _track(_quality, t('player.quality'), qualityOf(p.quality).label, () => _set(() => menu = 'quality')),
+                _track('osdQuality', t('player.quality'), qualityOf(p.quality).label, () => _set(() => menu = 'quality')),
               ]),
               if (strip != null)
                 Strip(key: ValueKey(strip), page: strip!, pages: pages, onPage: (page) => _set(() => strip = page), onClose: _closeStrip),
@@ -420,7 +420,7 @@ class _OsdState extends State<Osd> {
           // Down opens the strip; the chevron hints at it. On the strip it
           // shows while another page follows.
           if (strip == null ? pages.isNotEmpty : pages.indexOf(strip!) < pages.length - 1)
-            Positioned(left: 0, right: 0, bottom: 6, child: Center(child: OsdIcon(chevron, size: 36, color: _alpha(0.45)))),
+            Positioned(left: 0, right: 0, bottom: 6, child: Center(child: Icon('chevron', size: 36, strokeWidth: 2.2, color: _alpha(0.45)))),
         ]),
       ),
     );
@@ -497,7 +497,7 @@ class _OsdState extends State<Osd> {
                 border: Border.all(color: focused ? const Color(0x00000000) : _alpha(0.18), width: 1.5),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-                OsdIcon(icon, fill: true, size: 26, color: fg),
+                Icon(icon, size: 26, color: fg),
                 if (label) ...[
                   const SizedBox(width: 12),
                   TweenAnimationBuilder<double>(
@@ -531,7 +531,7 @@ class _OsdState extends State<Osd> {
                 border: Border.all(color: focused ? const Color(0x00000000) : _alpha(0.18), width: 1.5),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                OsdIcon(icon, size: 26, color: fg),
+                Icon(icon, size: 26, strokeWidth: 2.2, color: fg),
                 const SizedBox(width: 14),
                 Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(what.toUpperCase(),
@@ -539,7 +539,7 @@ class _OsdState extends State<Osd> {
                   Text(which, style: inter(T.fsMeta, weight: FontWeight.w600, height: 1.2, color: fg)),
                 ]),
                 const SizedBox(width: 14 + 4),
-                Opacity(opacity: 0.5, child: OsdIcon(chevrons, size: 20, color: fg)),
+                Icon('chevrons', size: 20, strokeWidth: 2.2, color: fg.withValues(alpha: 0.5)),
               ]),
             ),
           );
@@ -628,55 +628,4 @@ class _Preview extends StatelessWidget {
       ),
     );
   }
-}
-
-// The icons on the player controls.
-const _play = 'M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z';
-const _pause =
-    'M7 4h2.5a1.2 1.2 0 0 1 1.2 1.2v13.6a1.2 1.2 0 0 1-1.2 1.2H7a1.2 1.2 0 0 1-1.2-1.2V5.2A1.2 1.2 0 0 1 7 4zm7.5 0H17a1.2 1.2 0 0 1 1.2 1.2v13.6A1.2 1.2 0 0 1 17 20h-2.5a1.2 1.2 0 0 1-1.2-1.2V5.2A1.2 1.2 0 0 1 14.5 4z';
-const _next = 'M5 5.5v13a1 1 0 0 0 1.53.85L16 13.2V18a1 1 0 0 0 2 0V6a1 1 0 0 0-2 0v4.8L6.53 4.65A1 1 0 0 0 5 5.5z';
-const _skip = 'M3 6.2v11.6a.8.8 0 0 0 1.25.66L12 13.1v4.7a.8.8 0 0 0 1.25.66l8.2-5.8a.8.8 0 0 0 0-1.32l-8.2-5.8A.8.8 0 0 0 12 6.2v4.7L4.25 5.54A.8.8 0 0 0 3 6.2z';
-const _audio = 'M2.5 10v4M6.5 6.5v11M10.5 3.5v17M14.5 8v8M18.5 5.5v13M22 10v4';
-const _subtitlesIcon = 'M4.5 5h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM7 15h4M14 15h3M7 11h2M12 11h5';
-const _quality = 'M12 14.5l4-4.5M3.4 19a10 10 0 1 1 17.2 0';
-const chevron = 'M6 9.5l6 5 6-5';
-const chevrons = 'm7 9 5-5 5 5M7 15l5 5 5-5';
-
-/// A 24-unit player icon, filled for playback actions or stroked for settings.
-class OsdIcon extends StatelessWidget {
-  const OsdIcon(this.d, {super.key, this.fill = false, required this.size, required this.color});
-  final String d;
-  final bool fill;
-  final double size;
-  final Color color;
-
-  static final _paths = <String, Path>{};
-
-  @override
-  Widget build(BuildContext context) =>
-      SizedBox.square(dimension: size, child: CustomPaint(painter: _OsdIconPainter(_paths.putIfAbsent(d, () => parsePath(d)), fill, color)));
-}
-
-class _OsdIconPainter extends CustomPainter {
-  _OsdIconPainter(this.path, this.fill, this.color);
-  final Path path;
-  final bool fill;
-  final Color color;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    canvas.scale(size.width / 24);
-    final paint = Paint()..color = color;
-    if (!fill) {
-      paint
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.2
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round;
-    }
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(_OsdIconPainter old) => old.path != path || old.fill != fill || old.color != color;
 }

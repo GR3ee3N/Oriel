@@ -1,7 +1,5 @@
 // Choice list in a panel at the right, over a dimmed page.
 
-import 'dart:math' show pi;
-
 import '../ui.dart';
 
 class PanelOption<V> {
@@ -16,29 +14,6 @@ class PanelOption<V> {
   final String? current;
   final String? icon;
   final Color? swatch;
-}
-
-/// A tick at the right of a selected option.
-class Tick extends StatelessWidget {
-  const Tick({super.key, required this.color});
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(left: 16),
-        // 4px borders at the right & bottom of a 12×22 box, turned 45°.
-        child: Transform.translate(
-          offset: const Offset(-6, -3),
-          child: Transform.rotate(
-            angle: pi / 4,
-            child: Container(
-              width: 16,
-              height: 26,
-              decoration: BoxDecoration(border: Border(right: BorderSide(color: color, width: 4), bottom: BorderSide(color: color, width: 4))),
-            ),
-          ),
-        ),
-      );
 }
 
 /// Focus starts on the selected option, or on [focus] in a list without one;
@@ -135,7 +110,7 @@ class Panel<V> extends StatelessWidget {
                     ]),
                   ),
                   if (o.current != null) Text(o.current!, style: inter(T.meta, weight: FontWeight.w600, color: focused ? C.accentText : C.ink)),
-                  if (isSelected) Tick(color: focused ? C.accentText : a),
+                  if (isSelected) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
                 ]),
               );
             },
