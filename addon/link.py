@@ -5,7 +5,7 @@ The add-on sends:
 
     {"state": {…}}                     the whole state, on connecting and on each change
     {"time": 12}                       the playback position, when only that moved
-    {"key": "left", "sent": 1234.5}    a remote key, with Kodi's monotonic timestamp
+    {"key": "left"}                    a remote key
     {"reply": 3, "result": …}          a command's result
     {"reply": 3, "error": "…", "code": "invalid"}
                                        a refusal (invalid or unavailable) or a failure (failed)

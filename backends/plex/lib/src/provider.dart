@@ -51,7 +51,7 @@ class PlexProvider implements Provider {
   MediaSource mediaSource() => MediaSource(_server.uri, {'X-Plex-Token': _server.token});
 
   @override
-  Features get features => const Features(hdrFilter: true, savedTracks: true, readableImages: true);
+  Features get features => const Features(hdrFilter: true, savedTracks: true);
 
   @override
   Future<List<Library>> libraries() async => [for (final d in await api.sections(_server)) ?library(d)];

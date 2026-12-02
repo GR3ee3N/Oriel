@@ -66,7 +66,7 @@ class JellyfinProvider implements Provider {
 
   // Jellyfin has no HDR filter, and track choices stay on this box.
   @override
-  Features get features => const Features(hdrFilter: false, savedTracks: false, readableImages: true);
+  Features get features => const Features(hdrFilter: false, savedTracks: false);
 
   Future<Json> _list(String path, [Params params = const {}]) async => ((await api.get(_server, path, {'Fields': api.list, ...params})) as Map).cast();
   Future<Json> _details(String id) async => ((await api.get(_server, '/Items/$id', {'Fields': api.detail})) as Map).cast();

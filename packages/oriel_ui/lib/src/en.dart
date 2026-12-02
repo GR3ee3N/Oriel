@@ -197,8 +197,6 @@ final Map<String, Object> en = {
   'settings.autoSignInHint': 'Open the last profile without a PIN',
   'settings.profile': 'Profile',
   'settings.server': 'Server',
-  'settings.rendering': 'Rendering',
-  'settings.renderingHint': 'Changing it reloads the page and applies to every Oriel app',
   'settings.version': 'Version',
   'settings.debugLog': 'Debug logging',
   'settings.debugLogHint': 'Include more detail in the logs',

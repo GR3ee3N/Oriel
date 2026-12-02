@@ -50,9 +50,7 @@ class Embedder:
         env = {
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin",
             "HOME": "/storage",
-            "XDG_RUNTIME_DIR": "/var/run",
             "LD_LIBRARY_PATH": BIN,
-            "SSL_CERT_FILE": "/etc/ssl/cert.pem",
             "ORIEL_LINK": link,
             "ORIEL_DATA": data_dir,
             "ORIEL_STATS": "0",

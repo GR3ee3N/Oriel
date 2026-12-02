@@ -70,7 +70,7 @@ class SiloProvider implements Provider {
 
   // Silo has no playlists, and track choices stay on this box.
   @override
-  Features get features => const Features(hdrFilter: true, savedTracks: false, readableImages: false);
+  Features get features => const Features(hdrFilter: true, savedTracks: false);
 
   Future<List<_Library>> _libraries() async {
     final r = (await api.get(_server, '/user/libraries')) as Map;

@@ -55,16 +55,13 @@ class MediaSource {
 /// What a server supports beyond the Provider's calls. Screens leave out
 /// what it lacks.
 class Features {
-  const Features({required this.hdrFilter, required this.savedTracks, required this.readableImages});
+  const Features({required this.hdrFilter, required this.savedTracks});
 
   /// Titles can be filtered by HDR.
   final bool hdrFilter;
 
   /// Track choices are saved on the server, for every client that plays the title.
   final bool savedTracks;
-
-  /// Images come with CORS headers, so the page can read their pixels.
-  final bool readableImages;
 }
 
 abstract interface class Provider {

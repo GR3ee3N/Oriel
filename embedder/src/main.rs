@@ -86,7 +86,7 @@ fn write_line(line: String) {
 }
 
 fn log_line(args: fmt::Arguments) {
-    write_line(format!("[{:.3}] oriel-app: {args}\n", now_s()));
+    write_line(format!("oriel-app: {args}\n"));
 }
 
 fn die_with(args: fmt::Arguments) -> ! {
@@ -719,7 +719,7 @@ unsafe extern "C" fn on_platform_message(msg: *const fl::FlutterPlatformMessage,
 
 unsafe extern "C" fn on_log(_: *const c_char, message: *const c_char, _: *mut c_void) {
     let message = unsafe { CStr::from_ptr(message) }.to_string_lossy();
-    write_line(format!("[{:.3}] dart: {message}\n", now_s()));
+    write_line(format!("dart: {message}\n"));
 }
 
 fn report(a: &App, usage: &mut stats::Usage, last: bool) {
