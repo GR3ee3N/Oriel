@@ -45,6 +45,11 @@ class PlaybackViewState extends State<PlaybackView> {
           nav.setScope('osd', fresh: true);
         case Mode.video:
           nav.setScope('video');
+          // Wait one more frame so the blank buffer has been presented before
+          // telling the add-on it can stop drawing the overlay.
+          afterFrame(() {
+            if (mounted && widget.mode == Mode.video && bridge.connected) bridge.send('hidden');
+          });
       }
       inputMode = mode;
     });

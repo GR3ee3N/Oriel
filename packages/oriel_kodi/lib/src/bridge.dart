@@ -115,6 +115,9 @@ class Bridge {
   /// Receives each remote key's name, as the add-on's KEYS table names it.
   void Function(String key)? onKey;
 
+  /// Whether the socket to the add-on is currently open.
+  bool get connected => _socket.isCompleted;
+
   /// The latest state. Each update replaces the object rather than changing it.
   AppState get state => _state;
 

@@ -95,8 +95,8 @@ PASSIVE_DIALOGS = (9999, 10104, 10107, 10115, 10138, 10151, 10160)
 RESTARTS = 2
 RESTART_WINDOW = 300
 
-# Let the app clear before hiding it so stale content cannot flash on return.
-HIDE_DELAY = 0.2
+# Fallback before hiding the overlay if the app never confirms its cleared frame.
+HIDE_FALLBACK = 0.5
 
 TRACK_PROPERTIES = ["audiostreams", "subtitles", "currentaudiostream", "currentsubtitle", "subtitleenabled"]
 # Preserve the requested subtitle selection across audio switches in select_tracks.
@@ -257,6 +257,7 @@ class App:
         self.stream_offset = 0.0
         self.duration = None
         self.proxy = ProxyProcess(PROXY_PORT, log)
+        self.hide_timer = None
         self.media_source = False
         self.loading_since = 0.0
         self.replaced_at = -1e9
@@ -363,6 +364,7 @@ class App:
         elif kind == "tick":
             self.on_tick()
         elif kind == "hide":
+            self.hide_timer = None
             if not self.app_shown():
                 self.display.draw(False)
         elif kind == "started":
@@ -423,12 +425,21 @@ class App:
         if name == "browse" and state == "opened" and self.main_window_id is None:
             self.main_window_id = window_id
 
+    def _cancel_hide(self):
+        if self.hide_timer is not None:
+            self.hide_timer.cancel()
+            self.hide_timer = None
+
     def show_app(self):
+        self._cancel_hide()
         if self.show_by is None and not self.covered:
             self.display.draw(True)
 
     def hide_later(self):
-        threading.Timer(HIDE_DELAY, self.events.put, (("hide",),)).start()
+        self._cancel_hide()
+        timer = threading.Timer(HIDE_FALLBACK, self.events.put, (("hide",),))
+        self.hide_timer = timer
+        timer.start()
 
     def on_action(self, action_id, sent, kodi):
         key = KEY_NAMES.get(action_id)
@@ -667,6 +678,12 @@ class App:
             item.setProperty("StartOffset", f"{start:.3f}")
         self.played_url = url
         self.player.play(url, item)
+
+    @command("hidden")
+    def cmd_hidden(self):
+        self._cancel_hide()
+        if not self.app_shown():
+            self.display.draw(False)
 
     @command("osd-off")
     def cmd_osd_off(self):
