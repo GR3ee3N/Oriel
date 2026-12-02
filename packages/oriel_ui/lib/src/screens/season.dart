@@ -49,7 +49,9 @@ class _SeasonState extends State<Season> {
 
   // The still with the focus, or last had it; and the episode whose details
   // and buttons show, which follows it once focus settles.
-  int col = 0;
+  final _col = ValueNotifier<int>(0);
+  int get col => _col.value;
+  set col(int v) => _col.value = v;
   String? shownId;
   _Zone zone = _Zone.strip;
   _Panel? panel;
@@ -68,6 +70,7 @@ class _SeasonState extends State<Season> {
   final _tabKeys = <String, GlobalKey>{};
   final _tabsRow = GlobalKey();
   double tabShift = 0;
+  bool _showCast = false;
   late final String _scope = Scope.of(context);
 
   @override
@@ -85,6 +88,7 @@ class _SeasonState extends State<Season> {
   @override
   void dispose() {
     _settleTimer?.cancel();
+    _col.dispose();
     revealed.removeListener(_changed);
     nav.current.removeListener(_focusMoved);
     lastPlayed.removeListener(_played);
@@ -95,6 +99,11 @@ class _SeasonState extends State<Season> {
   }
 
   void _changed() {
+    if (!_showCast && (show.value?.item.cast?.isNotEmpty ?? false)) {
+      afterFrame(() {
+        if (mounted && !_showCast) setState(() => _showCast = true);
+      });
+    }
     if (mounted) setState(() {});
   }
 
@@ -114,7 +123,6 @@ class _SeasonState extends State<Season> {
   List<Item>? get _seasons => seasons.value;
   bool get _tabbed => (_seasons?.length ?? 0) > 1;
   Item? get _shown => _list?.where((e) => e.id == shownId).firstOrNull;
-  int get _first => (col - _slot).clamp(0, ((_list?.length ?? 0) - _visible).clamp(0, 1 << 30));
 
   void _episodesChanged() {
     final list = _list;
@@ -186,7 +194,7 @@ class _SeasonState extends State<Season> {
   }
 
   void _focusStill(int i) {
-    setState(() => col = i);
+    _col.value = i;
     final e = _list?.elementAtOrNull(i);
     if (e == null) return;
     // Show episode details lasts until focus leaves the episode.
@@ -284,7 +292,7 @@ class _SeasonState extends State<Season> {
             child: Stack(clipBehavior: Clip.none, children: [
               Positioned(left: D.safeX, right: 0, top: top + _strip - 24, child: _stripView()),
               if (shown != null) Positioned(left: D.detailX, right: D.safeX, top: top + 628, child: _actions(shown, s?.item)),
-              if ((s?.item.cast ?? const []).isNotEmpty)
+              if (_showCast && (s?.item.cast ?? const []).isNotEmpty)
                 Positioned(
                   left: D.detailX,
                   right: 0,
@@ -455,33 +463,42 @@ class _SeasonState extends State<Season> {
       final name = _seasons?.where((x) => x.id == season).firstOrNull;
       body = Text(t('details.noEpisodes', {'season': name == null ? '' : seasonName(name)}), style: inter(T.meta, color: C.ink2));
     } else {
-      final first = _first;
-      body = SizedBox(
-        height: 225,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: -first * _step),
-          duration: move,
-          curve: ease,
-          builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
-          child: Stack(clipBehavior: Clip.none, children: [
-            for (var i = (first - 2).clamp(0, list.length); i < (first + _visible + 2).clamp(0, list.length); i++)
-              Positioned(
-                key: ValueKey(list[i].id),
-                left: i * _step,
-                top: 0,
-                child: _Still(
-                  item: list[i],
-                  current: i == col,
-                  below: below,
-                  entry: () => i == col,
-                  onEntry: (e) => _stills[i] = e,
-                  onFocus: () => _focusStill(i),
-                  onSelect: () => starter.start(list[i]),
-                  onArrow: _stillArrow,
-                ),
+      body = ValueListenableBuilder<int>(
+        valueListenable: _col,
+        builder: (_, col, _) {
+          final first = (col - _slot).clamp(0, (list.length - _visible).clamp(0, 1 << 30));
+          return SizedBox(
+            height: 225,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: -first * _step),
+              duration: move,
+              curve: ease,
+              builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
+              child: RepaintBoundary(
+                child: Stack(clipBehavior: Clip.none, children: [
+                  for (var i = (first - 2).clamp(0, list.length); i < (first + _visible + 2).clamp(0, list.length); i++)
+                    Positioned(
+                      key: ValueKey(list[i].id),
+                      left: i * _step,
+                      top: 0,
+                      child: RepaintBoundary(
+                        child: _Still(
+                          item: list[i],
+                          current: i == col,
+                          below: below,
+                          entry: () => i == col,
+                          onEntry: (e) => _stills[i] = e,
+                          onFocus: () => _focusStill(i),
+                          onSelect: () => starter.start(list[i]),
+                          onArrow: _stillArrow,
+                        ),
+                      ),
+                    ),
+                ]),
               ),
-          ]),
-        ),
+            ),
+          );
+        },
       );
     }
     return ClipRect(
@@ -550,6 +567,69 @@ class _Still extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final p = progress(item);
+    final card = DecoratedBox(
+      decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rCard)),
+      child: SizedBox(
+        width: 400,
+        height: 225,
+        child: Stack(fit: StackFit.expand, children: [
+          RoundedNetImage(tileImageUrl(item, TileShape.wide), radius: D.rCard, opacity: below && !current ? 0.4 : 1),
+          if (item.number != null)
+            Positioned(
+              left: 0,
+              top: 0,
+              child: Container(
+                height: 40,
+                constraints: const BoxConstraints(minWidth: 52),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: const BoxDecoration(
+                  color: Color(0xd10a0b10),
+                  borderRadius: BorderRadius.only(topLeft: Radius.circular(D.rCard), bottomRight: Radius.circular(D.rCard)),
+                ),
+                alignment: Alignment.center,
+                child: Text('${item.number}', style: inter(T.caption, weight: w750, color: C.ink)),
+              ),
+            ),
+          if (isWatched(item))
+            Positioned(
+              top: 10,
+              right: 10,
+              child: Container(
+                width: 36,
+                height: 36,
+                decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
+                alignment: Alignment.center,
+                child: ValueListenableBuilder(valueListenable: accent, builder: (_, a, _) => Icon('check', size: 22, color: a, strokeWidth: 3)),
+              ),
+            ),
+          if (p > 0)
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: DecoratedBox(
+                decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(3)),
+                child: SizedBox(
+                  height: 6,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: FractionallySizedBox(
+                      widthFactor: p,
+                      child: ValueListenableBuilder(
+                        valueListenable: accent,
+                        builder: (_, a, _) => DecoratedBox(
+                          decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(3)),
+                          child: const SizedBox.expand(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      ),
+    );
     return Focusable(
       onEntry: onEntry,
       options: FocusOptions(
@@ -569,57 +649,7 @@ class _Still extends StatelessWidget {
           on: focused || (below && current),
           color: focused ? null : const Color(0x8cffffff),
           radius: D.rCard,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(D.rCard),
-            child: Container(
-              width: 400,
-              height: 225,
-              color: C.surface,
-              child: Stack(fit: StackFit.expand, children: [
-                NetImage(tileImageUrl(item, TileShape.wide), opacity: below && !current ? 0.4 : 1),
-                if (item.number != null)
-                  Positioned(
-                    left: 0,
-                    top: 0,
-                    child: Container(
-                      height: 40,
-                      constraints: const BoxConstraints(minWidth: 52),
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: const BoxDecoration(color: Color(0xd10a0b10), borderRadius: BorderRadius.only(bottomRight: Radius.circular(D.rCard))),
-                      alignment: Alignment.center,
-                      child: Text('${item.number}', style: inter(T.caption, weight: w750, color: C.ink)),
-                    ),
-                  ),
-                if (isWatched(item))
-                  Positioned(
-                    top: 10,
-                    right: 10,
-                    child: Container(
-                      width: 36,
-                      height: 36,
-                      decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
-                      alignment: Alignment.center,
-                      child: ValueListenableBuilder(valueListenable: accent, builder: (_, a, _) => Icon('check', size: 22, color: a, strokeWidth: 3)),
-                    ),
-                  ),
-                if (p > 0)
-                  Positioned(
-                    left: 12,
-                    right: 12,
-                    bottom: 12,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(3),
-                      child: Container(
-                        height: 6,
-                        color: const Color(0x99000000),
-                        alignment: Alignment.centerLeft,
-                        child: FractionallySizedBox(widthFactor: p, child: ValueListenableBuilder(valueListenable: accent, builder: (_, a, _) => ColoredBox(color: a, child: const SizedBox.expand()))),
-                      ),
-                    ),
-                  ),
-              ]),
-            ),
-          ),
+          child: card,
         ),
       ),
     );
