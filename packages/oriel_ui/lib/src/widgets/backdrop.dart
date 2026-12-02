@@ -46,25 +46,35 @@ List<int> _rgb(String hex) => [for (final i in [0, 2, 4]) int.tryParse(hex.lengt
 
 final HttpClient _http = newHttpClient();
 
-Future<ui.Image?> _fetch(String url) async {
+Future<Uint8List?> _fetchBytes(String url) async {
   try {
-    final bytes = BytesBuilder(copy: false);
-    if (url.startsWith('data:')) {
-      bytes.add(UriData.parse(url).contentAsBytes());
-    } else {
-      final r = await (await _http.getUrl(Uri.parse(url))).close();
+    if (url.startsWith('data:')) return UriData.parse(url).contentAsBytes();
+    return await runHttp(_http, 'GET', Uri.parse(url), const Duration(seconds: 15), (req) async {
+      final r = await req.close();
       if (r.statusCode != 200) {
         await r.drain<void>();
         return null;
       }
+      final bytes = BytesBuilder(copy: false);
       await for (final chunk in r) {
         bytes.add(chunk);
       }
-    }
-    final codec = await ui.instantiateImageCodec(bytes.takeBytes());
-    return (await codec.getNextFrame()).image;
-  } catch (e) {
+      return bytes.takeBytes();
+    });
+  } catch (_) {
     return null;
+  }
+}
+
+Future<ui.Image?> _decode(Uint8List bytes, {int? width, int? height}) async {
+  ui.Codec? codec;
+  try {
+    codec = await ui.instantiateImageCodec(bytes, targetWidth: width, targetHeight: height);
+    return (await codec.getNextFrame()).image;
+  } catch (_) {
+    return null;
+  } finally {
+    codec?.dispose();
   }
 }
 
@@ -90,12 +100,17 @@ double _lin(double v) {
 
 /// 90th-percentile linear luminance of the text zone as the scene draws it:
 /// the faded artwork over the dimmed colour field.
-Future<double> _measure(String art, Corners colors) async {
-  final small = await _fetch(provider().image(art, _pw, _ph));
+Future<double> _measure(ui.Image? small, Corners colors) async {
   if (small == null) return 0.25;
-  final data = await small.toByteData();
-  final sw = small.width, sh = small.height;
-  small.dispose();
+  final ByteData? data;
+  final int sw, sh;
+  try {
+    sw = small.width;
+    sh = small.height;
+    data = await small.toByteData();
+  } finally {
+    small.dispose();
+  }
   if (data == null) return 0.25;
   final corners = [colors.topLeft, colors.topRight, colors.bottomRight, colors.bottomLeft].map(_rgb).toList();
   final values = <double>[];
@@ -189,25 +204,46 @@ const _keep = 2;
 
 String _key(String? url, Corners? c) => '${url ?? ''}|${c == null ? '' : '${c.topLeft}${c.topRight}${c.bottomRight}${c.bottomLeft}'}';
 
-/// Decode, measure and paint a backdrop. A Backdrop given the same artwork
-/// and colours next shows it in the same frame.
-Future<ui.Image> prepareBackdrop(String? art, Corners? colors) {
+Future<ui.Image> _ensureScene(String? art, Corners? colors) {
   final c = colors ?? _fallback;
   final url = art != null ? backdropUrl(art) : null;
   final key = _key(url, colors);
   final scene = _prepared.remove(key) ??
       () async {
-        if (art == null) return _paintScene(c, null, 0);
-        final (img, lum) = await (_fetch(url!), _measure(art, c)).wait;
+        if (url == null) return _paintScene(c, null, 0);
+        final bytes = await _fetchBytes(url);
+        if (bytes == null) return _paintScene(c, null, 0);
+        final (img, small) = await (_decode(bytes), _decode(bytes, width: _pw, height: _ph)).wait;
+        final lum = await _measure(small, c);
         final s = await _paintScene(c, img, lum);
         img?.dispose();
         return s;
       }();
   _prepared[key] = scene;
-  while (_prepared.length > _keep) {
-    _prepared.remove(_prepared.keys.first);
-  }
   return scene;
+}
+
+void _evict() {
+  while (_prepared.length > _keep) {
+    final evicted = _prepared.remove(_prepared.keys.first)!;
+    evicted.then((img) => img.dispose(), onError: (_) {});
+  }
+}
+
+/// Decode, measure and paint a backdrop. A Backdrop given the same artwork
+/// and colours next shows it in the same frame.
+Future<void> prepareBackdrop(String? art, Corners? colors) {
+  final scene = _ensureScene(art, colors);
+  _evict();
+  return scene.then((_) {});
+}
+
+Future<ui.Image> _acquireBackdrop(String? art, Corners? colors) {
+  final scene = _ensureScene(art, colors);
+  // Register clone before eviction so the cache's dispose runs after it.
+  final copy = scene.then((img) => img.clone());
+  _evict();
+  return copy;
 }
 
 class Backdrop extends StatefulWidget {
@@ -221,6 +257,7 @@ class Backdrop extends StatefulWidget {
 
 class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
   final _scenes = <ui.Image?>[null, null];
+  final _pendingDispose = <ui.Image>[];
   late final _opacities = [
     AnimationController(vsync: this, value: 0),
     AnimationController(vsync: this, value: 0),
@@ -259,6 +296,10 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
     for (final s in _scenes) {
       s?.dispose();
     }
+    for (final s in _pendingDispose) {
+      s.dispose();
+    }
+    _pendingDispose.clear();
     super.dispose();
   }
 
@@ -275,16 +316,23 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
     final key = _key(_url(art), colors);
     if (key == _showing) return;
     _showing = key;
-    final image = await prepareBackdrop(_url(art) != null ? art : null, colors);
-    if (!mounted || _key(_url(widget.art), widget.colors) != key) return;
-    final copy = image.clone();
+    final copy = await _acquireBackdrop(_url(art) != null ? art : null, colors);
+    if (!mounted || _key(_url(widget.art), widget.colors) != key) {
+      copy.dispose();
+      return;
+    }
     final next = _shown == 0 ? 1 : 0;
     final prev = _scenes[next];
     setState(() {
       _scenes[next] = copy;
       _shown = next;
     });
-    prev?.dispose();
+    if (prev != null) {
+      _pendingDispose.add(prev);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_pendingDispose.remove(prev)) prev.dispose();
+      });
+    }
     if (!_live || fadeTime == Duration.zero) {
       _snap();
     } else {
