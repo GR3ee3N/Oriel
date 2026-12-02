@@ -9,7 +9,6 @@ import 'dart:async';
 
 import '../ui.dart';
 import 'details.dart';
-import 'show.dart';
 
 // Stills are 400px wide with 32px between them. Four fit across the page.
 const _step = 432.0;

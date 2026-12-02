@@ -8,8 +8,10 @@
 import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart' hide Stream;
 
+import 'api.dart' as api;
 import 'client.dart';
 import 'discovery.dart' as discovery;
+import 'playback.dart' as playback;
 import 'provider.dart';
 
 /// Quick Connect codes last ten minutes on the server; start a new one before.
@@ -51,6 +53,10 @@ class _JellyfinAccount implements Account {
   Future<void> _keepUsers() => store.save({'users': [for (final u in _users) _userJson(u)]});
 
   Future<Profile> _use(_User user) async {
+    if (_current?.id != user.id) {
+      api.invalidate();
+      playback.choices.clear();
+    }
     _current = user;
     await store.save({'userId': user.id, 'userRun': await runId()});
     return _profileOf(user);
@@ -81,7 +87,11 @@ class _JellyfinAccount implements Account {
       }
       final found = info?['Id'];
       if (found is! String || found.isEmpty || (id != null && found != id)) continue;
-      if (_server?.id != found) _users = [];
+      if (_server?.id != found) {
+        _users = [];
+        api.invalidate();
+        playback.choices.clear();
+      }
       _server = (address: address, id: found, name: info!['ServerName'] as String? ?? Uri.parse(address).host);
       await store.save({
         'server': {'address': address, 'id': found, 'name': _server!.name},
@@ -159,6 +169,8 @@ class _JellyfinAccount implements Account {
     } catch (_) {}
     _users = _users.where((u) => u.id != gone.id).toList();
     _current = null;
+    api.invalidate();
+    playback.choices.clear();
     await store.save({'users': [for (final u in _users) _userJson(u)], 'userId': null});
   }
 

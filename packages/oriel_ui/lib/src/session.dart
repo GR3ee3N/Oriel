@@ -244,6 +244,7 @@ Future<void> signOut() async {
   _connected = null;
   setProvider(null);
   _who = null;
+  lastSeason.clear();
   session
     ..servers = []
     ..serverId = null;
@@ -275,6 +276,7 @@ Future<void> chooseServer(String id) async {
 Future<void> _useProfile(Profile user, [String? want]) async {
   final a = _account!;
   final sameUser = _who?.id == user.id;
+  if (!sameUser || (want != null && want != session.serverId)) lastSeason.clear();
   _who = user;
   _again = () => _useProfile(user, want);
   resetHomeReady();

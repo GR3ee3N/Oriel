@@ -6,6 +6,9 @@ import 'model.dart';
 class TrackChoices {
   final _chosen = <String, ({int? audio, int? subtitle})>{};
 
+  /// Forget all saved track choices, e.g. on profile switch or sign-out.
+  void clear() => _chosen.clear();
+
   /// Remember [id] as the [kind] ('audio' or 'subtitle') of [item]'s version.
   void save(Item item, int version, String kind, int id) {
     final versions = item.versions ?? const [];

@@ -11,6 +11,9 @@ import 'servers.dart';
 /// Read by screens to reload when browse data changes.
 final dataVersion = ValueNotifier(0);
 
+/// The season each show's season screen showed last, for Back to focus its poster.
+final lastSeason = <String, String>{};
+
 void refresh() {
   invalidate();
   dataVersion.value++;

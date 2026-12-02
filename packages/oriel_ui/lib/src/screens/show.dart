@@ -12,9 +12,6 @@ import 'details.dart';
 // the row has the focus; rows below scroll up to y=182.
 const _showLead = 384.0;
 
-/// The season each show's season screen showed last, for Back to focus its poster.
-final lastSeason = <String, String>{};
-
 /// "2 of 9 watched", or "9 episodes" before any is watched.
 String seasonCaption(Item season) {
   final e = season.episodes;

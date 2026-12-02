@@ -96,6 +96,9 @@ class _PlexAccount implements Account {
 
   @override
   Future<void> signOut() async {
+    api.invalidate();
+    _provider?.watchlist.forget();
+    _provider = null;
     _account = null;
     _who = null;
     _resources = [];

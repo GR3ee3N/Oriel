@@ -7,8 +7,10 @@
 import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart' hide Stream;
 
+import 'api.dart' as api;
 import 'client.dart';
 import 'discovery.dart' as discovery;
+import 'playback.dart' as playback;
 import 'provider.dart';
 
 typedef _Saved = ({String address, String id, String name});
@@ -94,6 +96,10 @@ class _SiloAccount implements Account {
   }
 
   Future<Profile> _use(Profile profile, [String? token]) async {
+    if (_current?.id != profile.id) {
+      api.invalidate();
+      playback.choices.clear();
+    }
     final run = await _run();
     await _store.save({'userId': profile.id, 'userRun': run, 'profileToken': token});
     _current = profile;
@@ -104,6 +110,8 @@ class _SiloAccount implements Account {
   }
 
   Future<void> _setLogin(Login? login, {String? profile, String? token}) async {
+    api.invalidate();
+    playback.choices.clear();
     _login = login;
     _current = null;
     _household = [];
