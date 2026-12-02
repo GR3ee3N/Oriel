@@ -65,7 +65,9 @@ class Link:
                 client, _ = self.socket.accept()
             except OSError:
                 return
-            client.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack("ll", SEND_TIMEOUT, 0))
+            tv = client.getsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, 16)
+            fmt = "qq" if len(tv) == 16 else "ii"
+            client.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack(fmt, SEND_TIMEOUT, 0))
             with self.lock:
                 self.clients.add(client)
                 self.write(client, {"state": self.state})
