@@ -410,7 +410,7 @@ class Frames:
         self.partial = lines.pop()
         for line in lines:
             parts = line.split()
-            if len(parts) == 3:
+            if len(parts) >= 3:
                 self.frames.append(tuple(float(p) for p in parts))
         return self.frames
 
@@ -440,14 +440,18 @@ class Frames:
 
 def frame_metrics(frames, a, b, refresh, sent=()):
     """Summarise the frames drawn between a and b, timing frames only within
-    animations and leaving out the still screen between keys. A gap that spans
-    a key sent at one of the given times is the wait for that key, which
-    key_metrics measures."""
+    animations and leaving out the still screen between keys. When the embedder
+    records per-frame continuity (column 6 == 1), only frames requested while a
+    prior frame was still in flight are timed; otherwise fall back to the burst
+    and key-gap heuristic."""
     drawn = frames.drawn(a, b)
     period = 1 / refresh
     out = {}
-    gaps = sorted(y[2] - x[2] for x, y in zip(drawn, drawn[1:])
-                  if y[2] - x[2] < BURST and not any(x[2] < t < y[2] for t in sent))
+    if drawn and len(drawn[0]) >= 7:
+        gaps = sorted(y[2] - x[2] for x, y in zip(drawn, drawn[1:]) if y[6] >= 0.5)
+    else:
+        gaps = sorted(y[2] - x[2] for x, y in zip(drawn, drawn[1:])
+                      if y[2] - x[2] < BURST and not any(x[2] < t < y[2] for t in sent))
     if gaps:
         out["frame_p95_ms"] = round(1000 * quantile(gaps, 0.95), 1)
         out["frame_max_ms"] = round(1000 * gaps[-1], 1)

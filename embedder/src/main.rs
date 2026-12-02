@@ -25,9 +25,10 @@
 //!                       1 = off)
 //!   ORIEL_STATS         seconds between stats lines (default 5, 0 = off)
 //!   ORIEL_FRAME_LOG     file to write a line to for each frame Kodi draws:
-//!                       `rendered sent drawn`, the CLOCK_MONOTONIC seconds at
-//!                       which the GPU finished the frame, the embedder sent it
-//!                       to the display add-on and Kodi first drew it
+//!                       `rendered sent drawn req fire present cont`, the
+//!                       CLOCK_MONOTONIC seconds for each pipeline stage and
+//!                       whether the frame was requested while a prior frame
+//!                       was still in flight (1) or after idle (0)
 
 use std::collections::VecDeque;
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
@@ -116,6 +117,10 @@ struct Buffer {
     /// The add-on holds an import of this buffer.
     imported: bool,
     needs_draw_reply: bool,
+    req_at: f64,
+    fire_at: f64,
+    present_at: f64,
+    continuous: bool,
     rendered_at: f64,
     sent_at: f64,
 }
@@ -153,6 +158,10 @@ struct Shared {
     /// Vsync baton waiting for the previous frame to be drawn.
     baton: Option<isize>,
     baton_since: u64,
+    baton_req_at: f64,
+    baton_continuous: bool,
+    /// Per-frame timing queued between fire_vsync and fbo_for_frame.
+    pending_frames: VecDeque<(f64, f64, bool)>,
     /// Platform tasks and the engine time they are due.
     tasks: Vec<(fl::FlutterTask, u64)>,
     counts: Counts,
@@ -286,6 +295,13 @@ const IN_FLIGHT: i32 = 2;
 /// from the call, so it runs without the lock.
 fn fire_vsync<'a>(a: &'a App, mut g: MutexGuard<'a, Shared>) -> MutexGuard<'a, Shared> {
     let Some(baton) = g.baton.take() else { return g };
+    let fire_at = now_s();
+    let req_at = g.baton_req_at;
+    let continuous = g.baton_continuous;
+    if g.pending_frames.len() >= 4 {
+        g.pending_frames.pop_front();
+    }
+    g.pending_frames.push_back((req_at, fire_at, continuous));
     g.open += 1;
     g.open_since = now_ns();
     drop(g);
@@ -298,6 +314,8 @@ unsafe extern "C" fn on_vsync_request(_: *mut c_void, baton: isize) {
     let mut g = app().lock();
     g.baton = Some(baton);
     g.baton_since = now_ns();
+    g.baton_req_at = now_s();
+    g.baton_continuous = g.open + g.undrawn > 0;
     drop(g);
     wake_main();
 }
@@ -383,6 +401,10 @@ fn create_gbm_texture(a: &App, id: u32) -> (Buffer, gl::GLuint) {
             state: Use::Free,
             imported: false,
             needs_draw_reply: false,
+            req_at: 0.0,
+            fire_at: 0.0,
+            present_at: 0.0,
+            continuous: false,
             rendered_at: 0.0,
             sent_at: 0.0,
         };
@@ -491,6 +513,10 @@ unsafe extern "C" fn fbo_for_frame(_: *mut c_void, info: *const fl::FlutterFrame
         g.counts.waits += 1;
         g.counts.wait_ms += waited * 1e3;
     }
+    let (req_at, fire_at, continuous) = g.pending_frames.pop_front().unwrap_or((0.0, 0.0, false));
+    g.buffers[pick].req_at = req_at;
+    g.buffers[pick].fire_at = fire_at;
+    g.buffers[pick].continuous = continuous;
     g.buffers[pick].state = Use::Rendering;
     g.rendering = Some(pick);
     g.buffers[pick].fbo
@@ -560,6 +586,7 @@ unsafe extern "C" fn present(_: *mut c_void, _: *const fl::FlutterPresentInfo) -
         }
         return false;
     };
+    g.buffers[i].present_at = now_s();
     g.buffers[i].fence = fence;
     g.buffers[i].state = Use::Queued;
     if g.open > 0 {
@@ -603,9 +630,11 @@ fn on_producer(a: &App) {
         kind::DRAWN => {
             if let Some(i) = b {
                 let t = now_s();
-                let (rendered, sent) = (g.buffers[i].rendered_at, g.buffers[i].sent_at);
+                let b = &g.buffers[i];
+                let (rendered, sent, req, fire, present, cont) =
+                    (b.rendered_at, b.sent_at, b.req_at, b.fire_at, b.present_at, u8::from(b.continuous));
                 if let Some(log) = &mut g.frame_log {
-                    let _ = writeln!(log, "{rendered:.6} {sent:.6} {t:.6}");
+                    let _ = writeln!(log, "{rendered:.6} {sent:.6} {t:.6} {req:.6} {fire:.6} {present:.6} {cont}");
                 }
                 let latency = (t - sent) * 1e3;
                 let c = &mut g.counts;
@@ -878,6 +907,9 @@ fn main() {
             shown: false,
             baton: None,
             baton_since: 0,
+            baton_req_at: 0.0,
+            baton_continuous: false,
+            pending_frames: VecDeque::with_capacity(4),
             tasks: Vec::new(),
             counts: Counts::default(),
             frame_log,
@@ -994,6 +1026,7 @@ fn main() {
             let t = now_ns();
             if g.open > 0 && t - g.open_since > 3 * FRAME_NS {
                 g.open = 0;
+                g.pending_frames.clear();
             }
             let age = t - g.baton_since;
             if g.undrawn + g.open < IN_FLIGHT || age > 3 * FRAME_NS {
