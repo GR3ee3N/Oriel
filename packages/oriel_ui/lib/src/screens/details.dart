@@ -41,7 +41,12 @@ class ScrollDim extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Positioned.fill(
         child: IgnorePointer(
-          child: AnimatedOpacity(opacity: on ? 1 : 0, duration: move, curve: ease, child: const ColoredBox(color: Color(0xe00b0d12))),
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: on ? 1 : 0),
+            duration: move,
+            curve: ease,
+            builder: (_, o, _) => o <= 0 ? const SizedBox.shrink() : ColoredBox(color: Color.fromRGBO(11, 13, 18, 0.878 * o)),
+          ),
         ),
       );
 }

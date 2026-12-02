@@ -12,6 +12,8 @@ dependencies:
   oriel_kodi:
     path: ../oriel_kodi
 flutter:
+  shaders:
+    - shaders/backdrop.frag
   # Inter Variable in the subsets Oriel's page loads (@fontsource-variable/inter),
   # one family each; theme.dart sets their weight axis. Static Inter Regular
   # draws the symbols the subsets leave out.

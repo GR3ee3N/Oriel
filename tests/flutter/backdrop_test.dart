@@ -20,8 +20,10 @@ void main() {
       );
 
   // The opacity of each of the two scene slots as last painted.
-  List<double> opacities(WidgetTester tester) =>
-      [for (final r in tester.renderObjectList<RenderAnimatedOpacity>(find.byType(AnimatedOpacity))) r.opacity.value];
+  List<double> opacities(WidgetTester tester) {
+    final images = tester.renderObjectList<RenderImage>(find.byType(RawImage)).toList();
+    return [for (var i = 0; i < 2; i++) i < images.length ? (images[i].opacity?.value ?? 1) : 0];
+  }
 
   // Scenes are prepared outside the fake clock, and a Backdrop picks one up
   // there too; let that land, then draw a frame.
