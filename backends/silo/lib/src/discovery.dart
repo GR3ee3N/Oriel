@@ -132,8 +132,15 @@ Stream<FoundServer> find() async* {
   final found = StreamController<FoundServer>();
   final answers = _Answers();
   final sent = <String, String>{};
+  Timer? timer;
+  void stop() {
+    timer?.cancel();
+    socket.close();
+    if (!found.isClosed) found.close();
+  }
+  found.onCancel = stop;
   socket.listen((event) {
-    if (event != RawSocketEvent.read) return;
+    if (event != RawSocketEvent.read || found.isClosed) return;
     final d = socket.receive();
     if (d == null) return;
     try {
@@ -147,7 +154,7 @@ Stream<FoundServer> find() async* {
       final shown = '${s.name} ${s.addresses.join(' ')}';
       if (sent[s.id] == shown) continue;
       sent[s.id] = shown;
-      found.add(s);
+      if (!found.isClosed) found.add(s);
     }
   });
   try {
@@ -155,9 +162,10 @@ Stream<FoundServer> find() async* {
   } on SocketException catch (e) {
     log('server discovery failed: $e');
   }
-  Timer(_listen, () {
-    socket.close();
-    found.close();
-  });
-  yield* found.stream;
+  timer = Timer(_listen, stop);
+  try {
+    yield* found.stream;
+  } finally {
+    stop();
+  }
 }

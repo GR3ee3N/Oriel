@@ -36,10 +36,17 @@ Stream<FoundServer> find() async* {
   }
   final found = StreamController<FoundServer>();
   final seen = <String>{};
+  Timer? timer;
+  void stop() {
+    timer?.cancel();
+    socket.close();
+    if (!found.isClosed) found.close();
+  }
+  found.onCancel = stop;
   socket
     ..broadcastEnabled = true
     ..listen((event) {
-      if (event != RawSocketEvent.read) return;
+      if (event != RawSocketEvent.read || found.isClosed) return;
       final d = socket.receive();
       if (d == null) return;
       try {
@@ -47,7 +54,7 @@ Stream<FoundServer> find() async* {
         final (id, name, address) = (reply['Id'], reply['Name'], reply['Address']);
         if (id is! String || name is! String || address is! String || id.isEmpty || name.isEmpty || address.isEmpty) return;
         final server = FoundServer(id: id, name: name, addresses: _addresses(address, d.address.address));
-        if (seen.add('$id ${server.addresses.join(' ')}')) found.add(server);
+        if (seen.add('$id ${server.addresses.join(' ')}') && !found.isClosed) found.add(server);
       } on FormatException {
         // Not an answer.
       } on TypeError {
@@ -59,9 +66,10 @@ Stream<FoundServer> find() async* {
   } on SocketException catch (e) {
     log('server discovery failed: $e');
   }
-  Timer(_listen, () {
-    socket.close();
-    found.close();
-  });
-  yield* found.stream;
+  timer = Timer(_listen, stop);
+  try {
+    yield* found.stream;
+  } finally {
+    stop();
+  }
 }
