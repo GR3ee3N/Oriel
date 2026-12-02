@@ -148,6 +148,7 @@ class PinPad extends StatefulWidget {
 class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateInput<PinPad> {
   String pin = '';
   bool wrong = false;
+  String _scope = 'main';
   Timer? _shake;
   late final void Function() _removeKey;
   late final _shaker = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
@@ -158,10 +159,16 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
     super.initState();
     // Accept digit keys directly from the remote.
     _removeKey = onKey((a) {
-      if (!isDigit(a) || nav.activeScope.value != Scope.of(context)) return false;
+      if (!isDigit(a) || nav.activeScope.value != _scope) return false;
       _press(a);
       return true;
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = Scope.of(context);
   }
 
   @override

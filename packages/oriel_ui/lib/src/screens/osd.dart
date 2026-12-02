@@ -62,7 +62,7 @@ class _OsdState extends State<Osd> {
       if (appState.value.mode == Mode.osd) _arm(force: true);
       return false;
     });
-    _changed();
+    _changed(notify: false);
   }
 
   @override
@@ -73,7 +73,7 @@ class _OsdState extends State<Osd> {
     super.dispose();
   }
 
-  void _changed() {
+  void _changed({bool notify = true}) {
     final s = appState.value;
     final osd = s.mode == Mode.osd;
     // Leaving the controls resets what they had open.
@@ -87,7 +87,7 @@ class _OsdState extends State<Osd> {
     _wasOsd = osd;
     _follow();
     // Hidden controls build nothing; they build again as they show.
-    if (mounted && shown) setState(() {});
+    if (notify && mounted && shown) setState(() {});
   }
 
   void _follow() {

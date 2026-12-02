@@ -40,6 +40,43 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   final _entries = <int, FocusEntry>{};
   late final _fade = AnimationController(vsync: this, value: 1);
   late final _opacity = _fade.drive(CurveTween(curve: ease));
+  late final Listenable _watched = Listenable.merge([session, nav.activeScope, stack]);
+
+  bool get _isOpen {
+    final current = nav.activeScope.value;
+    return current == scope || current.startsWith('$scope-account') || menu;
+  }
+
+  void _syncOpen() {
+    final open = _isOpen;
+    if (open == _wasOpen) return;
+    _wasOpen = open;
+    if (open && move > Duration.zero) {
+      _fade
+        ..duration = move
+        ..forward(from: 0.4);
+    } else {
+      _fade.value = 1;
+    }
+  }
+
+  void _changed() {
+    _entries.removeWhere((_, e) => !e.connected);
+    _syncOpen();
+    if (mounted) setState(() {});
+  }
+
+  void _setMenu(bool v) {
+    menu = v;
+    _syncOpen();
+    setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _watched.addListener(_changed);
+  }
 
   @override
   void didChangeDependencies() {
@@ -47,10 +84,12 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
     page = Scope.of(context);
     scope = '$page-rail';
     _opener = _enter;
+    _syncOpen();
   }
 
   @override
   void dispose() {
+    _watched.removeListener(_changed);
     _fade.dispose();
     if (_opener == _enter) _opener = null;
     super.dispose();
@@ -73,6 +112,7 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
       return true;
     }
     if (d == Direction.left) return true;
+    _entries.removeWhere((_, e) => !e.connected);
     final keys = _entries.keys.toList()..sort();
     final at = keys.indexOf(i);
     final next = d == Direction.up ? at - 1 : at + 1;
@@ -103,7 +143,7 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
       ];
 
   void _onAccount(String value) {
-    setState(() => menu = false);
+    _setMenu(false);
     if (value == 'users') {
       changeUser();
     } else {
@@ -112,108 +152,94 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([session, nav.activeScope, stack]),
-        builder: (context, _) {
-          // The account choices hand focus back after they close, so the rail
-          // stays open while they still hold it.
-          final current = nav.activeScope.value;
-          final open = current == scope || current.startsWith('$scope-account') || menu;
-          if (open != _wasOpen) {
-            _wasOpen = open;
-            if (open && move > Duration.zero) {
-              _fade
-                ..duration = move
-                ..forward(from: 0.4);
-            } else {
-              _fade.value = 1;
-            }
-          }
-          final destinations = _destinations();
-          final settings = _Destination(t('nav.settings'), 'settings', const SettingsRoute());
-          var index = 0;
-          Widget item(_Destination d) {
-            final i = ++index;
-            final active = _active(d);
-            return _RailItem(
-              open: open,
-              active: active,
-              autofocus: active,
-              label: d.label,
-              onEntry: (e) => _entries[i] = e,
-              onSelect: () => _go(d),
-              onArrow: (dir) => _step(i, dir),
-              leading: (fg) => Icon(d.icon, size: 32, color: fg),
-              text: (fg) => Text(d.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg)),
-            );
-          }
+  Widget build(BuildContext context) {
+    // The account choices hand focus back after they close, so the rail
+    // stays open while they still hold it.
+    final open = _isOpen;
+    final destinations = _destinations();
+    final settings = _Destination(t('nav.settings'), 'settings', const SettingsRoute());
+    var index = 0;
+    Widget item(_Destination d) {
+      final i = ++index;
+      final active = _active(d);
+      return _RailItem(
+        open: open,
+        active: active,
+        autofocus: active,
+        label: d.label,
+        onEntry: (e) => _entries[i] = e,
+        onSelect: () => _go(d),
+        onArrow: (dir) => _step(i, dir),
+        leading: (fg) => Icon(d.icon, size: 32, color: fg),
+        text: (fg) => Text(d.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg)),
+      );
+    }
 
-          final user = session.user;
-          return Positioned.fill(
-            child: Scope(
-              name: scope,
-              child: Stack(children: [
-                if (open) ...[
-                  const Positioned.fill(child: ColoredBox(color: Color(0x8c0b0d12))),
-                  BackHandler(onBack: () => root().route is HomeRoute ? askExit() : goHome()),
-                ],
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: open ? 560 : 176,
-                  child: FadeTransition(
-                    opacity: _opacity,
-                    child: Container(
-                      padding: const EdgeInsets.fromLTRB(64, 64, 0, 56),
-                      decoration: open
-                          ? const BoxDecoration(gradient: LinearGradient(colors: [C.bg, C.bg, Color(0x000b0d12)], stops: [0, 440 / 560, 1]))
-                          : null,
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        _RailItem(
-                          open: open,
-                          profile: true,
-                          label: user?.name ?? '',
-                          onEntry: (e) => _entries[0] = e,
-                          onSelect: () {
-                            if (_accountOptions().isNotEmpty) setState(() => menu = true);
-                          },
-                          onArrow: (dir) => _step(0, dir),
-                          leading: (_) => Avatar(name: user?.name, photo: user?.photo, size: 52, fontSize: 24),
-                          text: (fg) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            Text(user?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.body, weight: w650, color: fg, height: 1.25)),
-                            Opacity(
-                              opacity: fg == C.accentText ? 0.75 : 1,
-                              child: Text(session.serverName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.caption, weight: FontWeight.w500, color: fg == C.accentText ? fg : C.ink3, height: 1.25)),
-                            ),
-                          ]),
-                        ),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              for (final (i, d) in destinations.indexed) Padding(padding: EdgeInsets.only(top: i > 0 ? 8 : 0), child: item(d)),
-                            ]),
-                          ),
-                        ),
-                        item(settings),
+    final user = session.user;
+    return Positioned.fill(
+      child: Scope(
+        name: scope,
+        child: Stack(children: [
+          if (open) ...[
+            const Positioned.fill(child: ColoredBox(color: Color(0x8c0b0d12))),
+            BackHandler(onBack: () => root().route is HomeRoute ? askExit() : goHome()),
+          ],
+          Positioned(
+            left: 0,
+            top: 0,
+            bottom: 0,
+            width: open ? 560 : 176,
+            child: FadeTransition(
+              opacity: _opacity,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(64, 64, 0, 56),
+                decoration: open
+                    ? const BoxDecoration(gradient: LinearGradient(colors: [C.bg, C.bg, Color(0x000b0d12)], stops: [0, 440 / 560, 1]))
+                    : null,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  _RailItem(
+                    open: open,
+                    profile: true,
+                    label: user?.name ?? '',
+                    onEntry: (e) => _entries[0] = e,
+                    onSelect: () {
+                      if (_accountOptions().isNotEmpty) _setMenu(true);
+                    },
+                    onArrow: (dir) => _step(0, dir),
+                    leading: (_) => Avatar(name: user?.name, photo: user?.photo, size: 52, fontSize: 24),
+                    text: (fg) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(user?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.body, weight: w650, color: fg, height: 1.25)),
+                      Opacity(
+                        opacity: fg == C.accentText ? 0.75 : 1,
+                        child: Text(session.serverName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.caption, weight: FontWeight.w500, color: fg == C.accentText ? fg : C.ink3, height: 1.25)),
+                      ),
+                    ]),
+                  ),
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        for (final (i, d) in destinations.indexed) Padding(padding: EdgeInsets.only(top: i > 0 ? 8 : 0), child: item(d)),
                       ]),
                     ),
                   ),
-                ),
-                if (menu)
-                  _AccountMenu(
-                    scope: scope,
-                    options: _accountOptions(),
-                    selected: 'server:${session.serverId}',
-                    onChoose: _onAccount,
-                    onClose: () => setState(() => menu = false),
-                  ),
-              ]),
+                  item(settings),
+                ]),
+              ),
             ),
-          );
-        },
-      );
+          ),
+          if (menu)
+            _AccountMenu(
+              scope: scope,
+              options: _accountOptions(),
+              selected: 'server:${session.serverId}',
+              onChoose: _onAccount,
+              onClose: () => _setMenu(false),
+            ),
+        ]),
+      ),
+    );
+  }
 }
 
 class _RailItem extends StatelessWidget {

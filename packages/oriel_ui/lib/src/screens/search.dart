@@ -27,7 +27,7 @@ class _SearchState extends State<Search> {
   bool searching = false;
   int _request = 0;
   late final void Function() _removeKeys;
-  late final String _scope = Scope.of(context);
+  String _scope = 'main';
 
   @override
   void initState() {
@@ -39,6 +39,12 @@ class _SearchState extends State<Search> {
       _type(action);
       return true;
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = Scope.of(context);
   }
 
   @override

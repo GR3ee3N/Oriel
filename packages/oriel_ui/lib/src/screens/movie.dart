@@ -40,7 +40,9 @@ class _MovieState extends State<Movie> {
     super.dispose();
   }
 
-  void _changed() => setState(() {});
+  void _changed() {
+    if (mounted) setState(() {});
+  }
 
   List<PanelOption<String>> _moreOptions(Item m) => [
         if ((m.summary ?? '').isNotEmpty) PanelOption(label: t('action.description'), value: 'description', icon: 'info'),

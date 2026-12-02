@@ -70,7 +70,7 @@ class _SeasonState extends State<Season> {
   final _tabsRow = GlobalKey();
   double tabShift = 0;
   bool _showCast = false;
-  late final String _scope = Scope.of(context);
+  String _scope = 'main';
 
   @override
   void initState() {
@@ -82,6 +82,12 @@ class _SeasonState extends State<Season> {
     nav.current.addListener(_focusMoved);
     lastPlayed.addListener(_played);
     lastSeason[widget.show] = season;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = Scope.of(context);
   }
 
   @override

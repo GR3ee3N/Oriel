@@ -249,6 +249,18 @@ class _TitlesState extends State<_Titles> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    _syncLetters();
+  }
+
+  @override
+  void didUpdateWidget(_Titles old) {
+    super.didUpdateWidget(old);
+    _syncLetters();
+  }
+
+  @override
   void dispose() {
     all.dispose();
     letters?.dispose();
@@ -288,7 +300,6 @@ class _TitlesState extends State<_Titles> {
 
   @override
   Widget build(BuildContext context) {
-    _syncLetters();
     final az = letters?.value;
     final set = filters.length;
     return Positioned.fill(
@@ -383,18 +394,33 @@ class _FilterChipState extends State<_FilterChip> {
   MapEntry<FilterField, String>? get only => widget.filters.length == 1 ? widget.filters.entries.first : null;
 
   @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_FilterChip old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  void _sync() {
+    final o = only;
+    final key = o == null ? null : '${widget.section}/${o.key.name}=${o.value}';
+    if (key == _for) return;
+    _for = key;
+    title = null;
+    if (o != null) {
+      _valueTitle(widget.section, o.key, o.value).then((v) {
+        if (mounted && _for == key) setState(() => title = v);
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final o = only;
-    final key = o == null ? null : '${o.key.name}=${o.value}';
-    if (key != _for) {
-      _for = key;
-      title = null;
-      if (o != null) {
-        _valueTitle(widget.section, o.key, o.value).then((v) {
-          if (mounted && _for == key) setState(() => title = v);
-        });
-      }
-    }
     return Chip(
       icon: 'filter',
       label: t('library.filter'),
@@ -430,8 +456,20 @@ class _FilterPanelState extends State<_FilterPanel> {
 
   List<_Field> get fields => _fields.where((f) => (!f.movieOnly || widget.type == 'movie') && (!f.hdr || provider().features.hdrFilter)).toList();
 
+  @override
+  void initState() {
+    super.initState();
+    _loadTitles();
+  }
+
+  @override
+  void didUpdateWidget(_FilterPanel old) {
+    super.didUpdateWidget(old);
+    _loadTitles();
+  }
+
   void _loadTitles() {
-    final key = _queryKey(TitleQuery(filters: widget.filters));
+    final key = '${widget.section}/${_queryKey(TitleQuery(filters: widget.filters))}';
     if (key == _titlesFor) return;
     _titlesFor = key;
     Future.wait(widget.filters.entries.map((e) async => MapEntry(e.key, await _valueTitle(widget.section, e.key, e.value)))).then((list) {
@@ -452,7 +490,6 @@ class _FilterPanelState extends State<_FilterPanel> {
 
   @override
   Widget build(BuildContext context) {
-    _loadTitles();
     final f = field;
     final options = f == null
         ? [

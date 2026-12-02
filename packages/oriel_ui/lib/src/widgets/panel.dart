@@ -93,13 +93,23 @@ class Panel<V> extends StatelessWidget {
 
   Widget _option(PanelOption<V> o) {
     final isSelected = selected != null && o.value == selected;
+    FocusEntry? entry;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
       child: Focusable(
-        options: FocusOptions(autofocus: o.value == (selected ?? focus), label: o.label, onSelect: () => onChoose(o.value)),
+        onEntry: (e) => entry = e,
+        options: FocusOptions(
+          autofocus: o.value == (selected ?? focus),
+          label: o.label,
+          onFocus: () => afterFrame(() {
+            final e = entry;
+            if (e == null || !e.connected) return;
+            Scrollable.ensureVisible(e.context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+            Scrollable.ensureVisible(e.context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+          }),
+          onSelect: () => onChoose(o.value),
+        ),
         builder: (context, focused) {
-          if (focused) afterFrame(() => context.mounted ? Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd) : null);
-          if (focused) afterFrame(() => context.mounted ? Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart) : null);
           return ValueListenableBuilder(
             valueListenable: accent,
             builder: (_, a, _) {

@@ -51,18 +51,24 @@ class Menu<V> extends StatelessWidget {
 
   Widget _option(MenuOption<V> o) {
     final isSelected = o.value == selected;
+    FocusEntry? entry;
     return Focusable(
+      onEntry: (e) => entry = e,
       options: FocusOptions(
         autofocus: isSelected,
         label: o.label,
+        onFocus: () => afterFrame(() {
+          final e = entry;
+          if (e == null || !e.connected) return;
+          Scrollable.ensureVisible(e.context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+          Scrollable.ensureVisible(e.context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+        }),
         onSelect: () {
           onChoose(o.value);
           onClose();
         },
       ),
       builder: (context, focused) {
-        if (focused) afterFrame(() => context.mounted ? Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd) : null);
-        if (focused) afterFrame(() => context.mounted ? Scrollable.ensureVisible(context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart) : null);
         return ValueListenableBuilder(
           valueListenable: accent,
           builder: (_, a, _) {

@@ -30,15 +30,18 @@ class HeroModel extends ValueNotifier<HeroState?> {
   final void Function(Item item)? onFirst;
   Item? _wanted;
   Timer? _timer;
+  bool _disposed = false;
 
   // A season's own metadata rarely has a summary, so seasons use their show's.
   Future<Item?> _fullOf(Item item) => provider().item(item.kind == Kind.season ? item.show!.id : item.id).then<Item?>((v) => v).catchError((Object _) => null);
 
   /// Show [item] after focus settles; [around] are neighbours to fetch ahead.
   void show(Item item, [List<Item> around = const []]) {
+    if (_disposed) return;
     _wanted = item;
     _timer?.cancel();
     _timer = Timer(Duration(milliseconds: value != null ? 300 : 0), () async {
+      if (_disposed) return;
       final first = value == null;
       final pending = _fullOf(item);
       final (logo, full, _) = await (
@@ -46,10 +49,11 @@ class HeroModel extends ValueNotifier<HeroState?> {
         within(pending, 350),
         within(prepareBackdrop(backdropOf(item), item.art.colors), _backdropWait),
       ).wait;
-      if (_wanted != item) return;
+      if (_disposed || _wanted != item) return;
       value = HeroState(item: item, logo: logo, full: full);
       if (full == null) {
         pending.then((f) {
+          if (_disposed) return;
           final h = value;
           if (f != null && h?.item == item) value = HeroState(item: item, logo: h!.logo, full: f, late: true);
         });
@@ -67,6 +71,7 @@ class HeroModel extends ValueNotifier<HeroState?> {
 
   @override
   void dispose() {
+    _disposed = true;
     _timer?.cancel();
     super.dispose();
   }

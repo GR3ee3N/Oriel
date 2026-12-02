@@ -41,7 +41,7 @@ class _ShowPageState extends State<ShowPage> {
   double scroll = 0;
   FocusEntry? _play;
   final _seasonTiles = <String, FocusEntry>{};
-  late final String _scope = Scope.of(context);
+  String _scope = 'main';
 
   @override
   void initState() {
@@ -50,6 +50,12 @@ class _ShowPageState extends State<ShowPage> {
       l.addListener(_changed);
     }
     stack.addListener(_shown);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = Scope.of(context);
   }
 
   @override

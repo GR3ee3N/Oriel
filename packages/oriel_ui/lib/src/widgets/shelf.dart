@@ -34,29 +34,57 @@ class _Section extends InheritedWidget {
   bool updateShouldNotify(_Section old) => false;
 }
 
-class _ShelfState extends State<Shelf> {
+class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
   double offset = 0;
+  double _from = 0, _to = 0;
   final _scrollY = ValueNotifier<double>(0);
+  late final _controller = AnimationController(vsync: this);
+  late final _curved = _controller.drive(CurveTween(curve: ease));
   final _keys = <GlobalKey>[];
   final _inner = GlobalKey();
   final _box = GlobalKey();
 
+  String _scope = 'main';
+
   @override
   void initState() {
     super.initState();
+    _controller.addListener(_onTick);
     nav.current.addListener(_follow);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _scope = Scope.of(context);
   }
 
   @override
   void dispose() {
     nav.current.removeListener(_follow);
+    _controller.removeListener(_onTick);
+    _controller.dispose();
     _scrollY.dispose();
     super.dispose();
   }
 
+  void _onTick() => _scrollY.value = _from + (_to - _from) * _curved.value;
+
   void _place(double px) {
     if (px == offset) return;
-    setState(() => offset = px);
+    offset = px;
+    final target = -px;
+    if (move == Duration.zero) {
+      _controller.stop();
+      _from = _to = target;
+      _scrollY.value = target;
+    } else {
+      _from = _scrollY.value;
+      _to = target;
+      _controller
+        ..duration = move
+        ..forward(from: 0);
+    }
     widget.onScroll?.call(px);
   }
 
@@ -70,7 +98,7 @@ class _ShelfState extends State<Shelf> {
     final e = nav.current.value;
     if (e == null || !mounted || !e.connected) return;
     // The rail and layers over the page have scopes of their own; leave the rows where they are.
-    if (e.scope != Scope.of(context)) return;
+    if (e.scope != _scope) return;
     final section = e.context.getInheritedWidgetOfExactType<_Section>();
     if (section == null || section.shelf != this) return _place(0);
     final inner = _inner.currentContext?.findRenderObject();
@@ -115,14 +143,9 @@ class _ShelfState extends State<Shelf> {
                 left: widget.inset,
                 right: 0,
                 top: 22,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: -offset),
-                  duration: move,
-                  curve: ease,
-                  builder: (context, y, child) {
-                    _scrollY.value = y;
-                    return Transform.translate(offset: Offset(0, y), child: child);
-                  },
+                child: ValueListenableBuilder<double>(
+                  valueListenable: _scrollY,
+                  builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
                   child: Padding(
                     key: _inner,
                     padding: EdgeInsets.only(top: widget.lead ?? 0),

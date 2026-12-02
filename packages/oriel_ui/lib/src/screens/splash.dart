@@ -57,7 +57,7 @@ class _SplashState extends State<Splash> {
     session.addListener(_update);
     homeReady.addListener(_update);
     stack.addListener(_update);
-    _update();
+    _update(notify: false);
   }
 
   @override
@@ -75,7 +75,7 @@ class _SplashState extends State<Splash> {
     return phase == Phase.ready && root().route is HomeRoute && !homeReady.value && !timedOut;
   }
 
-  void _update() {
+  void _update({bool notify = true}) {
     if (session.phase != _phase) {
       _phase = session.phase;
       _timer?.cancel();
@@ -95,7 +95,7 @@ class _SplashState extends State<Splash> {
     } else if (mounted_ && !leaving) {
       leaving = true;
     }
-    if (mounted) setState(() {});
+    if (notify && mounted) setState(() {});
   }
 
   String _status() => switch (session.phase) {

@@ -74,12 +74,18 @@ class _HomeState extends State<Home> {
       error = null;
     });
     _slowTimer?.cancel();
-    _slowTimer = Timer(_slow, () => setState(() => slow = true));
+    _slowTimer = Timer(_slow, () {
+      if (mounted) setState(() => slow = true);
+    });
     try {
       final hubs = await provider().home();
       if (n != _request || !mounted) return;
       final rows = homeRows(hubs);
-      setState(() => current = rows);
+      setState(() {
+        current = rows;
+        _start(rows);
+      });
+      _fillShelf(rows.length);
       // Release the splash when Home has no rows.
       if (rows.isEmpty) markHomeReady();
     } catch (e) {
@@ -108,7 +114,9 @@ class _HomeState extends State<Home> {
       fillPending = true;
       afterFrame(() {
         fillPending = false;
-        if (mounted) setState(() => tilesAhead = ahead >= 8 ? null : ahead + 2);
+        if (!mounted) return;
+        setState(() => tilesAhead = ahead >= 8 ? null : ahead + 2);
+        _fillShelf(current?.length ?? 0);
       });
       return;
     }
@@ -117,7 +125,11 @@ class _HomeState extends State<Home> {
     afterFrame(() {
       SchedulerBinding.instance.scheduleTask(() {
         fillPending = false;
-        if (mounted && rowCount < total) setState(() => rowCount++);
+        if (!mounted) return;
+        if (rowCount < total) {
+          setState(() => rowCount++);
+          _fillShelf(current?.length ?? 0);
+        }
       }, Priority.idle);
     });
   }
@@ -148,8 +160,7 @@ class _HomeState extends State<Home> {
   @override
   Widget build(BuildContext context) {
     final rows = current ?? const <media.Row>[];
-    final start = _start(rows);
-    _fillShelf(rows.length);
+    final start = first;
     final server = session.serverName ?? '';
     return Stack(children: [
       Positioned.fill(child: ListenableBuilder(listenable: hero, builder: (_, _) => Backdrop(art: hero.art, colors: hero.colors))),
@@ -198,7 +209,10 @@ class _HomeState extends State<Home> {
                 autofocus: start == null && i == 0,
                 focusKey: start?.hub == hub.id ? start!.key : null,
                 onFocus: (item) {
-                  if (i + 2 > rowCount && rowCount < rows.length) setState(() => rowCount = i + 2);
+                  if (i + 2 > rowCount && rowCount < rows.length) {
+                    setState(() => rowCount = i + 2);
+                    _fillShelf(rows.length);
+                  }
                   _anchor = (owner: _owner(), hub: hub.id, key: item.id);
                   hero.show(item, neighbours(hub.items, item));
                 },
