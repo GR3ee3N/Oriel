@@ -42,7 +42,6 @@ import xbmcaddon
 import xbmcgui
 import xbmcvfs
 
-import device
 import display
 from embedder import DISPLAY_GONE, Embedder
 from fonts import Fonts
@@ -257,8 +256,6 @@ class App:
         # Prefer the app's duration for transcodes; None falls back to Kodi's duration.
         self.stream_offset = 0.0
         self.duration = None
-        self.decoders = device.decoders()
-        log("hardware decoders:", "unknown" if self.decoders is None else " ".join(self.decoders))
         self.proxy = ProxyProcess(PROXY_PORT, log)
         self.media_source = False
         self.loading_since = 0.0
@@ -311,7 +308,6 @@ class App:
             "screensaver": self.screensaver,
             "mode": self.mode(),
             "player": dict(self.player_state),
-            "decoders": self.decoders,
             "fonts": self.fonts.state(),
         }
 

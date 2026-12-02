@@ -289,7 +289,7 @@ Future<void> _launch(double at) async {
         at: (at * 1000).round(),
         direct: direct,
         quality: q,
-        decoders: bridge.state.decoders,
+        decoders: hardwareDecoders(),
         audio: p.audioId,
         subtitle: p.subtitleId,
       );
@@ -349,7 +349,7 @@ Map<String, Object?> _note(Playback p) => {
 /// Direct play for codecs the box decodes in hardware, codecs that need no
 /// hardware decoder, and unknown codecs or decoders.
 bool _decodes(String? codec) {
-  final hw = bridge.state.decoders;
+  final hw = hardwareDecoders();
   return hw == null || codec == null || !hardwareCodecs.contains(codec) || hw.contains(codec);
 }
 

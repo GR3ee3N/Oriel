@@ -1,0 +1,53 @@
+// Hardware video codecs reported by Amlogic's vcodec_profile, for direct-play
+// and transcode decisions. Unsupported codecs appear as `<codec>_unsupport`,
+// such as AV1 on S922X.
+
+import 'dart:io';
+
+import 'log.dart';
+
+const _profile = '/sys/class/amstream/vcodec_profile';
+
+// Map Amlogic driver names to FFmpeg codec names.
+const _codecs = {
+  'h264': 'h264',
+  'mh264': 'h264',
+  'hevc': 'hevc',
+  'hevc_fb': 'hevc',
+  'vp9': 'vp9',
+  'vp9_fb': 'vp9',
+  'av1': 'av1',
+  'av1_fb': 'av1',
+  'amvdec_av1': 'av1',
+  'mpeg12': 'mpeg2video',
+  'mmpeg12': 'mpeg2video',
+  'mpeg4': 'mpeg4',
+  'mmpeg4': 'mpeg4',
+  'vc1': 'vc1',
+};
+
+bool _read = false;
+List<String>? _decoders;
+
+/// Hardware video codecs in FFmpeg notation, or null if the driver profile
+/// cannot be read. Read once per run.
+List<String>? hardwareDecoders() {
+  if (_read) return _decoders;
+  _read = true;
+  try {
+    final lines = File(_profile).readAsLinesSync();
+    final found = <String>{};
+    for (final line in lines) {
+      final colon = line.indexOf(':');
+      if (colon < 0) continue;
+      final mapped = _codecs[line.substring(0, colon).trim()];
+      if (mapped != null) found.add(mapped);
+    }
+    if (found.contains('mpeg2video')) found.add('mpeg1video');
+    _decoders = found.toList()..sort();
+    log('hardware decoders: ${_decoders!.join(' ')}');
+  } on FileSystemException {
+    _decoders = null;
+  }
+  return _decoders;
+}

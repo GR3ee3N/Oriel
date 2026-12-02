@@ -64,7 +64,6 @@ class AppState {
     this.screensaver,
     this.mode = Mode.browse,
     this.player = Player.idle,
-    this.decoders,
     this.fonts,
   });
 
@@ -73,7 +72,6 @@ class AppState {
         screensaver: j['screensaver'] as num?,
         mode: Mode.values.firstWhere((m) => m.name == j['mode'], orElse: () => Mode.browse),
         player: Player.fromJson((j['player'] as Map?)?.cast<String, Object?>() ?? const {}),
-        decoders: (j['decoders'] as List?)?.cast<String>(),
         fonts: j['fonts'] is Map ? Fonts.fromJson((j['fonts'] as Map).cast()) : null,
       );
 
@@ -91,9 +89,6 @@ class AppState {
   final Mode mode;
   final Player player;
 
-  /// Hardware video codecs by FFmpeg name; null when the driver can't report them.
-  final List<String>? decoders;
-
   /// Null when this build has no font package.
   final Fonts? fonts;
 
@@ -103,7 +98,6 @@ class AppState {
         screensaver: screensaver,
         mode: mode,
         player: player.at(time),
-        decoders: decoders,
         fonts: fonts,
       );
 }

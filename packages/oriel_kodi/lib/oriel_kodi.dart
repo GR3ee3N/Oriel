@@ -3,6 +3,7 @@
 library;
 
 export 'src/bridge.dart';
+export 'src/device.dart';
 export 'src/http.dart';
 export 'src/log.dart';
 export 'src/store.dart';
