@@ -115,8 +115,8 @@ class PlexProvider implements Provider {
   Future<void> setWatched(String id, bool watched) => api.setWatched(_server, id, watched);
 
   @override
-  String image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) =>
-      logo ? logoUrl(_server, ref, w, h) : imageUrl(_server, ref, w, h, blur: blur);
+  ImageSource image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) =>
+      logo ? logoSource(_server, ref, w, h) : imageSource(_server, ref, w, h, blur: blur);
 }
 
 const convertItem = item;

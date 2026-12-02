@@ -230,7 +230,7 @@ class Bif implements Thumbs {
   final int _count, _interval;
 
   static Future<Bif?> load(Server server, String partId) async {
-    final data = await bytes(Uri.parse(server.url('/library/parts/$partId/indexes/sd')));
+    final data = await bytes(Uri.parse(server.url('/library/parts/$partId/indexes/sd')), headers: {'X-Plex-Token': server.token});
     if (data == null || data.length < 64) return null;
     final view = ByteData.sublistView(data);
     if (view.getUint32(0) != 0x89424946) return null;

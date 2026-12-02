@@ -308,6 +308,7 @@ class _Trickplay implements Thumbs {
     final place = i % perSheet;
     return Frame(
       url: _server.url('/Videos/$_item/Trickplay/${n('Width')}/${i ~/ perSheet}.jpg', {'MediaSourceId': _source}),
+      headers: {'Authorization': authorization(_server.token)},
       tile: (column: place % n('TileWidth'), row: place ~/ n('TileWidth'), columns: n('TileWidth'), width: n('Width'), height: n('Height')),
     );
   }

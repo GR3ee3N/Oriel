@@ -36,7 +36,7 @@ Corners? corners(String? hash) {
     final v = _base83(hash.substring(4 + i * 2, 6 + i * 2));
     components.add([v ~/ 361, (v ~/ 19) % 19, v % 19].map((q) => _signedSquare((q - 9) / 9) * maxAc).toList());
   }
-  String at(bool right, bool bottom) {
+  int at(bool right, bool bottom) {
     final rgb = [0.0, 0.0, 0.0];
     for (var n = 0; n < components.length; n++) {
       final i = n % nx, j = n ~/ nx;
@@ -45,7 +45,7 @@ Corners? corners(String? hash) {
         rgb[k] += components[n][k] * basis;
       }
     }
-    return rgb.map((v) => _srgb(v).toRadixString(16).padLeft(2, '0')).join();
+    return (_srgb(rgb[0]) << 16) | (_srgb(rgb[1]) << 8) | _srgb(rgb[2]);
   }
 
   return Corners(at(false, false), at(true, false), at(true, true), at(false, true));

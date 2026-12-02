@@ -2,15 +2,67 @@
 // server they come from. Each server's adapter converts its replies into
 // these types. Times are milliseconds; ids are the server's own, as strings.
 
+import 'dart:typed_data';
+
 enum Kind { movie, show, season, episode, collection, playlist, clip, other }
 
-/// A server image the adapter turns into a URL at a requested size.
-typedef ArtRef = String;
+/// A server-specific artwork reference, optionally carrying a ThumbHash blur.
+class ArtRef {
+  const ArtRef(this.path, {this.hash});
+  final String path;
+  final String? hash;
 
-/// Four artwork corner colours as hex values without '#'.
+  @override
+  bool operator ==(Object other) => other is ArtRef && other.path == path && other.hash == hash;
+
+  @override
+  int get hashCode => Object.hash(path, hash);
+}
+
+/// Where a server image comes from: a network URL with optional auth headers,
+/// or raw RGBA pixels decoded locally (such as a ThumbHash blur).
+sealed class ImageSource {
+  const ImageSource();
+  String get cacheKey;
+}
+
+class UrlImage extends ImageSource {
+  const UrlImage(this.url, {this.headers});
+  final String url;
+  final Map<String, String>? headers;
+
+  @override
+  String get cacheKey => url;
+
+  @override
+  bool operator ==(Object other) => other is UrlImage && other.url == url;
+
+  @override
+  int get hashCode => url.hashCode;
+}
+
+class RgbaImage extends ImageSource {
+  const RgbaImage(this.key, this.width, this.height, this.rgba);
+  final String key;
+  final int width, height;
+  final Uint8List rgba;
+
+  @override
+  String get cacheKey => 'rgba:$key';
+
+  @override
+  bool operator ==(Object other) => other is RgbaImage && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
+/// Four artwork corner colours as packed 24-bit RGB ints (0xRRGGBB).
 class Corners {
   const Corners(this.topLeft, this.topRight, this.bottomRight, this.bottomLeft);
-  final String topLeft, topRight, bottomRight, bottomLeft;
+  final int topLeft, topRight, bottomRight, bottomLeft;
+
+  static int parseHex(Object? hex) => hex is String ? (int.tryParse(hex, radix: 16) ?? 0) & 0xffffff : 0;
 }
 
 class Artwork {

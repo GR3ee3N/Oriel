@@ -75,17 +75,26 @@ Library? library(Json d) {
   return Library(id: _str(d['key'])!, title: d['title'] as String? ?? '', kind: type == 'movie' ? LibraryKind.movie : LibraryKind.show);
 }
 
+ArtRef? _art(Object? v) => v is String && v.isNotEmpty ? ArtRef(v) : null;
+
 Artwork _artwork(Json m) {
   final colors = (m['UltraBlurColors'] as Map?)?.cast<String, dynamic>();
-  final logo = _list(m['Image']).where((i) => i['type'] == 'clearLogo').firstOrNull?['url'] as String?;
+  final logo = _list(m['Image']).where((i) => i['type'] == 'clearLogo').firstOrNull?['url'];
   return Artwork(
-    image: m['thumb'] as String?,
-    backdrop: m['art'] as String?,
-    showImage: m['type'] == 'episode' ? m['grandparentThumb'] as String? : (m['type'] == 'season' ? m['parentThumb'] as String? : null),
-    showBackdrop: m['type'] == 'episode' ? m['grandparentArt'] as String? : null,
-    seasonImage: m['type'] == 'episode' ? m['parentThumb'] as String? : null,
-    logo: logo,
-    colors: colors == null ? null : Corners(colors['topLeft'], colors['topRight'], colors['bottomRight'], colors['bottomLeft']),
+    image: _art(m['thumb']),
+    backdrop: _art(m['art']),
+    showImage: m['type'] == 'episode' ? _art(m['grandparentThumb']) : (m['type'] == 'season' ? _art(m['parentThumb']) : null),
+    showBackdrop: m['type'] == 'episode' ? _art(m['grandparentArt']) : null,
+    seasonImage: m['type'] == 'episode' ? _art(m['parentThumb']) : null,
+    logo: _art(logo),
+    colors: colors == null
+        ? null
+        : Corners(
+            Corners.parseHex(colors['topLeft']),
+            Corners.parseHex(colors['topRight']),
+            Corners.parseHex(colors['bottomRight']),
+            Corners.parseHex(colors['bottomLeft']),
+          ),
   );
 }
 
@@ -106,7 +115,7 @@ String? _filterId(Json t) {
 
 Tag _tag(Json t) => Tag(t['tag'] as String? ?? '', _filterId(t));
 
-Person _person(Json r) => Person(name: r['tag'] as String? ?? '', id: _filterId(r), role: r['role'] as String?, photo: r['thumb'] as String?);
+Person _person(Json r) => Person(name: r['tag'] as String? ?? '', id: _filterId(r), role: r['role'] as String?, photo: _art(r['thumb']));
 
 Iterable<Marker> _marker(Json m) sync* {
   final type = m['type'];
@@ -119,7 +128,7 @@ Iterable<Marker> _marker(Json m) sync* {
 Chapter _chapter(Json c) {
   final thumb = c['thumb'] as String?;
   final media = thumb == null ? null : RegExp(r'^/library/media/(\d+)/').firstMatch(thumb)?.group(1);
-  return Chapter(start: _int(c['startTimeOffset']) ?? 0, title: c['tag'] as String?, end: _int(c['endTimeOffset']), image: thumb, version: media);
+  return Chapter(start: _int(c['startTimeOffset']) ?? 0, title: c['tag'] as String?, end: _int(c['endTimeOffset']), image: _art(thumb), version: media);
 }
 
 Version _version(Json media) {

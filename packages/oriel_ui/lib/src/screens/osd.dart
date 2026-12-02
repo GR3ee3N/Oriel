@@ -595,7 +595,7 @@ class _Preview extends StatelessWidget {
   final Frame frame;
 
   ImageProvider? get _image {
-    if (frame.url != null) return netImage(frame.url!);
+    if (frame.url != null) return netImage(frame.url!, headers: frame.headers);
     final b = frame.bytes;
     if (b == null) return null;
     return MemoryImage(b);

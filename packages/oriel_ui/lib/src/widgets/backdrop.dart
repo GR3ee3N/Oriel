@@ -18,9 +18,9 @@ import '../theme.dart';
 const _w = 1920, _h = 1080;
 
 /// The painted backdrop's own size, for preloading.
-String backdropUrl(String art) => provider().image(art, _w, _h);
+ImageSource? backdropSource(ArtRef art) => provider().image(art, _w, _h);
 
-const _fallback = Corners('1d2338', '2a3352', '0d1018', '121624');
+const _fallback = Corners(0x1d2338, 0x2a3352, 0x0d1018, 0x121624);
 // Dim the colour field to keep white text readable.
 const _dim = 0.62;
 // Text sits over the left 1180×700 of the scene; a 48×27 copy of the artwork
@@ -42,14 +42,14 @@ double _fade(List<(double, double)> stops, double t) {
   return stops.last.$2;
 }
 
-List<int> _rgb(String hex) => [for (final i in [0, 2, 4]) int.tryParse(hex.length >= i + 2 ? hex.substring(i, i + 2) : '', radix: 16) ?? 0];
+List<int> _rgb(int c) => [(c >> 16) & 0xff, (c >> 8) & 0xff, c & 0xff];
 
 final HttpClient _http = newHttpClient();
 
-Future<Uint8List?> _fetchBytes(String url) async {
+Future<Uint8List?> _fetchBytes(UrlImage source) async {
   try {
-    if (url.startsWith('data:')) return UriData.parse(url).contentAsBytes();
-    return await runHttp(_http, 'GET', Uri.parse(url), const Duration(seconds: 15), (req) async {
+    return await runHttp(_http, 'GET', Uri.parse(source.url), const Duration(seconds: 15), (req) async {
+      source.headers?.forEach(req.headers.set);
       final r = await req.close();
       if (r.statusCode != 200) {
         await r.drain<void>();
@@ -202,16 +202,16 @@ Future<ui.Image> _paintScene(Corners colors, ui.Image? img, double lum) async {
 final _prepared = <String, Future<ui.Image>>{};
 const _keep = 2;
 
-String _key(String? url, Corners? c) => '${url ?? ''}|${c == null ? '' : '${c.topLeft}${c.topRight}${c.bottomRight}${c.bottomLeft}'}';
+String _key(ImageSource? source, Corners? c) => '${source?.cacheKey ?? ''}|${c == null ? '' : '${c.topLeft},${c.topRight},${c.bottomRight},${c.bottomLeft}'}';
 
-Future<ui.Image> _ensureScene(String? art, Corners? colors) {
+Future<ui.Image> _ensureScene(ArtRef? art, Corners? colors) {
   final c = colors ?? _fallback;
-  final url = art != null ? backdropUrl(art) : null;
-  final key = _key(url, colors);
+  final source = art != null ? backdropSource(art) : null;
+  final key = _key(source, colors);
   final scene = _prepared.remove(key) ??
       () async {
-        if (url == null) return _paintScene(c, null, 0);
-        final bytes = await _fetchBytes(url);
+        if (source is! UrlImage) return _paintScene(c, null, 0);
+        final bytes = await _fetchBytes(source);
         if (bytes == null) return _paintScene(c, null, 0);
         final (img, small) = await (_decode(bytes), _decode(bytes, width: _pw, height: _ph)).wait;
         final lum = await _measure(small, c);
@@ -232,13 +232,13 @@ void _evict() {
 
 /// Decode, measure and paint a backdrop. A Backdrop given the same artwork
 /// and colours next shows it in the same frame.
-Future<void> prepareBackdrop(String? art, Corners? colors) {
+Future<void> prepareBackdrop(ArtRef? art, Corners? colors) {
   final scene = _ensureScene(art, colors);
   _evict();
   return scene.then((_) {});
 }
 
-Future<ui.Image> _acquireBackdrop(String? art, Corners? colors) {
+Future<ui.Image> _acquireBackdrop(ArtRef? art, Corners? colors) {
   final scene = _ensureScene(art, colors);
   // Register clone before eviction so the cache's dispose runs after it.
   final copy = scene.then((img) => img.clone());
@@ -248,7 +248,7 @@ Future<ui.Image> _acquireBackdrop(String? art, Corners? colors) {
 
 class Backdrop extends StatefulWidget {
   const Backdrop({super.key, this.art, this.colors});
-  final String? art;
+  final ArtRef? art;
   final Corners? colors;
 
   @override
@@ -309,15 +309,15 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
     }
   }
 
-  String? _url(String? art) => art != null && hasProvider ? backdropUrl(art) : null;
+  ImageSource? _source(ArtRef? art) => art != null && hasProvider ? backdropSource(art) : null;
 
   Future<void> _show() async {
     final art = widget.art, colors = widget.colors;
-    final key = _key(_url(art), colors);
+    final key = _key(_source(art), colors);
     if (key == _showing) return;
     _showing = key;
-    final copy = await _acquireBackdrop(_url(art) != null ? art : null, colors);
-    if (!mounted || _key(_url(widget.art), widget.colors) != key) {
+    final copy = await _acquireBackdrop(_source(art) != null ? art : null, colors);
+    if (!mounted || _key(_source(widget.art), widget.colors) != key) {
       copy.dispose();
       return;
     }

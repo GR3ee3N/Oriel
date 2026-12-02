@@ -4,8 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oriel_media/oriel_media.dart' show Corners;
 import 'package:oriel_ui/src/widgets/backdrop.dart';
 
-const _a = Corners('203040', '304050', '102030', '101820');
-const _b = Corners('402030', '503040', '301020', '201018');
+const _a = Corners(0x203040, 0x304050, 0x102030, 0x101820);
+const _b = Corners(0x402030, 0x503040, 0x301020, 0x201018);
 
 void main() {
   final live = ValueNotifier(true);

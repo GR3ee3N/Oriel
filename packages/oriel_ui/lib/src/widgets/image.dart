@@ -3,27 +3,62 @@
 
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
 
-final _inline = <String, MemoryImage>{};
+/// An [ImageProvider] for a server image: network URL (with optional headers)
+/// or raw RGBA pixels decoded locally.
+ImageProvider imageProvider(ImageSource source) => switch (source) {
+      UrlImage(:final url, :final headers) => NetworkImage(url, headers: headers),
+      RgbaImage() => _RgbaImageProvider(source),
+    };
 
-/// A server image by URL. A data URL, such as Cupola's blur drawn from a
-/// ThumbHash, is decoded in place; the same URL gives the same provider, so
-/// the image cache finds it.
-ImageProvider netImage(String url) {
-  if (!url.startsWith('data:')) return NetworkImage(url);
-  if (_inline.length > 500) _inline.clear();
-  return _inline[url] ??= MemoryImage(UriData.parse(url).contentAsBytes());
+/// A plain network image URL, e.g. for profile avatars and trickplay sheets.
+ImageProvider netImage(String url, {Map<String, String>? headers}) => NetworkImage(url, headers: headers);
+
+class _RgbaImageProvider extends ImageProvider<_RgbaImageProvider> {
+  const _RgbaImageProvider(this.source);
+  final RgbaImage source;
+
+  @override
+  Future<_RgbaImageProvider> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_RgbaImageProvider key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(_load());
+
+  Future<ImageInfo> _load() async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(source.rgba);
+    final descriptor = ui.ImageDescriptor.raw(buffer, width: source.width, height: source.height, pixelFormat: ui.PixelFormat.rgba8888);
+    try {
+      final codec = await descriptor.instantiateCodec();
+      try {
+        final frame = await codec.getNextFrame();
+        return ImageInfo(image: frame.image);
+      } finally {
+        codec.dispose();
+      }
+    } finally {
+      descriptor.dispose();
+      buffer.dispose();
+    }
+  }
+
+  @override
+  bool operator ==(Object other) => other is _RgbaImageProvider && other.source == source;
+
+  @override
+  int get hashCode => source.hashCode;
 }
 
-/// Load and decode [url] into the image cache, where Image finds it through [netImage].
+/// Load and decode [source] into the image cache, where Image finds it through [imageProvider].
 /// Completes on success and on failure.
-Future<void> preload(String url) {
+Future<void> preload(ImageSource source) {
   final done = Completer<void>();
-  final stream = netImage(url).resolve(ImageConfiguration.empty);
+  final stream = imageProvider(source).resolve(ImageConfiguration.empty);
   late final ImageStreamListener listener;
   void finish() {
     if (!done.isCompleted) done.complete();
@@ -44,14 +79,14 @@ void afterFrame(VoidCallback f) => WidgetsBinding.instance.addPostFrameCallback(
 /// with an ImageShader.
 class RoundedNetImage extends StatefulWidget {
   const RoundedNetImage(
-    this.url, {
+    this.source, {
     super.key,
     required this.radius,
     this.opacity = 1,
     this.fallback = const SizedBox.shrink(),
   });
 
-  final String? url;
+  final ImageSource? source;
   final double radius;
   final double opacity;
   final Widget fallback;
@@ -75,7 +110,7 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
   @override
   void didUpdateWidget(RoundedNetImage old) {
     super.didUpdateWidget(old);
-    if (old.url != widget.url) _resolve();
+    if (old.source != widget.source) _resolve();
   }
 
   @override
@@ -96,15 +131,15 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
 
   void _resolve() {
     _unsubscribe();
-    final url = widget.url;
-    if (url == null) {
+    final source = widget.source;
+    if (source == null) {
       _info?.dispose();
       _info = null;
       _failed = false;
       return;
     }
     _failed = false;
-    final stream = netImage(url).resolve(ImageConfiguration.empty);
+    final stream = imageProvider(source).resolve(ImageConfiguration.empty);
     _stream = stream;
     final listener = ImageStreamListener(
       (info, sync) {
@@ -129,7 +164,7 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
   @override
   Widget build(BuildContext context) {
     final image = _info?.image;
-    if (widget.url == null || _failed) return widget.fallback;
+    if (widget.source == null || _failed) return widget.fallback;
     if (image == null) return const SizedBox.expand();
     return CustomPaint(
       painter: _RoundedImagePainter(image, widget.radius, widget.opacity),

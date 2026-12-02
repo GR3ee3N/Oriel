@@ -1,5 +1,5 @@
-// Requests to plex.tv and Plex servers. X-Plex-* identity goes in the query
-// string, as Oriel's page sends it. Never log tokens: the output is shell.log.
+// Requests to plex.tv and Plex servers. X-Plex-* identity and tokens go in
+// HTTP headers. Never log tokens: the output is shell.log.
 
 import 'dart:async';
 import 'dart:convert';
@@ -52,11 +52,12 @@ Uri withParams(String url, Params params) {
 /// A plex.tv or server request; JSON replies are decoded. Network failures
 /// throw [Offline], HTTP errors [PlexError].
 Future<dynamic> request(String url, {String method = 'GET', String? token, Params params = const {}, Duration timeout = const Duration(seconds: 15), bool body = true}) async {
-  final full = withParams(url, {...params, ...identity(token)});
+  final full = withParams(url, params);
   final path = Uri.parse(url).path;
   try {
     final text = await runHttp(_http, method, full, timeout, (req) async {
       req.headers.set('Accept', 'application/json');
+      identity(token).forEach(req.headers.set);
       final r = await req.close();
       if (r.statusCode >= 400) {
         await r.drain<void>();
@@ -83,9 +84,10 @@ Future<dynamic> request(String url, {String method = 'GET', String? token, Param
 }
 
 /// Raw bytes of a server file, such as BIF scrub previews.
-Future<Uint8List?> bytes(Uri url, {Duration timeout = const Duration(seconds: 30)}) async {
+Future<Uint8List?> bytes(Uri url, {Map<String, String>? headers, Duration timeout = const Duration(seconds: 30)}) async {
   try {
     return await runHttp(_http, 'GET', url, timeout, (req) async {
+      headers?.forEach(req.headers.set);
       final r = await req.close();
       if (r.statusCode != 200) {
         await r.drain<void>();
@@ -130,14 +132,18 @@ class Server {
   Future<void> call(String path, [Params params = const {}, String method = 'GET']) =>
       request(uri + path, token: token, params: params, method: method, timeout: const Duration(seconds: 10), body: false);
 
-  /// A URL with the token, for images.
-  String url(String path, [Params params = const {}]) => withParams(uri + path, {...params, 'X-Plex-Token': token}).toString();
+  /// A server URL for endpoints authenticated with headers.
+  String url(String path, [Params params = const {}]) => withParams(uri + path, params).toString();
 }
 
 /// Request a Plex thumbnail or artwork key transcoded to w×h pixels.
-String imageUrl(Server server, String path, int w, int h, {bool blur = false}) =>
-    server.url('/photo/:/transcode', {'url': path, 'width': w, 'height': h, 'minSize': 1, 'upscale': 1, if (blur) 'blur': 16});
+ImageSource imageSource(Server server, ArtRef ref, int w, int h, {bool blur = false}) => UrlImage(
+      server.url('/photo/:/transcode', {'url': ref.path, 'width': w, 'height': h, 'minSize': 1, 'upscale': 1, if (blur) 'blur': 16}),
+      headers: {'X-Plex-Token': server.token},
+    );
 
 /// Fit a clearLogo inside w×h pixels as a transparent PNG.
-String logoUrl(Server server, String path, int w, int h) =>
-    server.url('/photo/:/transcode', {'url': path, 'width': w, 'height': h, 'format': 'png'});
+ImageSource logoSource(Server server, ArtRef ref, int w, int h) => UrlImage(
+      server.url('/photo/:/transcode', {'url': ref.path, 'width': w, 'height': h, 'format': 'png'}),
+      headers: {'X-Plex-Token': server.token},
+    );

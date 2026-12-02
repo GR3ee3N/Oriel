@@ -11,12 +11,12 @@ import '../ui.dart';
 
 const _every = Duration(seconds: 15);
 
-typedef _Picture = ({Item item, String title, int? year, String backdrop});
+typedef _Picture = ({Item item, String title, int? year, ArtRef backdrop});
 
 /// Home row items with artwork, shuffled; episodes and seasons use their show's.
 Future<List<_Picture>> _pictures() async {
   final rows = await provider().home();
-  final seen = <String>{};
+  final seen = <ArtRef>{};
   final out = <_Picture>[];
   for (final r in rows) {
     for (final m in r.items) {
@@ -39,10 +39,10 @@ class Screensaver extends StatefulWidget {
 class _ScreensaverState extends State<Screensaver> {
   List<_Picture>? _list;
   // Two layers; the shown one is opaque.
-  final _layers = <String?>[null, null];
+  final _layers = <ImageSource?>[null, null];
   int _shown = -1;
   int _n = 0;
-  ({String title, String? logo, String line})? _slide;
+  ({String title, ImageSource? logo, String line})? _slide;
   int _corner = 0;
   String _time = hhmm(DateTime.now());
   Timer? _timer;
@@ -66,13 +66,13 @@ class _ScreensaverState extends State<Screensaver> {
     final list = _list ?? const [];
     if (list.isNotEmpty) {
       final p = list[_n++ % list.length];
-      final url = provider().image(p.backdrop, 1920, 1080);
-      await preload(url);
+      final source = provider().image(p.backdrop, 1920, 1080);
+      if (source != null) await preload(source);
       final logo = await logoReady(p.item);
       if (!mounted) return;
       final i = _shown == 0 ? 1 : 0;
       setState(() {
-        _layers[i] = url;
+        _layers[i] = source;
         _shown = i;
         _slide = (title: clean(p.title), logo: logo, line: [if (p.year != null) '${p.year}', clean(p.item.tagline)].where((s) => s.isNotEmpty).join(' · '));
         _corner = (_corner + 1) % 2;
@@ -92,13 +92,13 @@ class _ScreensaverState extends State<Screensaver> {
     return ColoredBox(
       color: const Color(0xff000000),
       child: Stack(children: [
-        for (final (i, url) in _layers.indexed)
-          if (url != null)
+        for (final (i, source) in _layers.indexed)
+          if (source != null)
             Positioned.fill(
               child: AnimatedOpacity(
                 opacity: i == _shown ? 1 : 0,
                 duration: const Duration(seconds: 2),
-                child: Image(image: netImage(url), key: ValueKey(url), fit: BoxFit.cover, gaplessPlayback: true),
+                child: Image(image: imageProvider(source), key: ValueKey(source.cacheKey), fit: BoxFit.cover, gaplessPlayback: true),
               ),
             ),
         // Dim the artwork, with extra shade beneath the text.
@@ -119,7 +119,7 @@ class _ScreensaverState extends State<Screensaver> {
               constraints: const BoxConstraints(maxWidth: 900),
               child: Column(crossAxisAlignment: right ? CrossAxisAlignment.end : CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
                 if (s.logo != null)
-                  ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560, maxHeight: 180), child: Image(image: netImage(s.logo!), fit: BoxFit.contain))
+                  ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560, maxHeight: 180), child: Image(image: imageProvider(s.logo!), fit: BoxFit.contain))
                 else
                   Text(s.title, textAlign: right ? TextAlign.right : TextAlign.left, style: inter(64, weight: w750, height: 1.2).copyWith(shadows: _shadow)),
                 Padding(

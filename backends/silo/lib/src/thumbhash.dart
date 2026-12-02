@@ -8,13 +8,67 @@
 // packed four bits each.
 
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:oriel_media/oriel_media.dart';
 
 typedef Decoded = ({int w, int h, Uint8List rgba});
+
+class _Parsed {
+  _Parsed({
+    required this.w,
+    required this.h,
+    required this.lx,
+    required this.ly,
+    required this.alpha,
+    required this.lDc,
+    required this.pDc,
+    required this.qDc,
+    required this.aDc,
+    required this.lAc,
+    required this.pAc,
+    required this.qAc,
+    required this.aAc,
+  });
+
+  final int w, h, lx, ly;
+  final bool alpha;
+  final double lDc, pDc, qDc, aDc;
+  final List<double> lAc, pAc, qAc, aAc;
+
+  int get _maxX => math.max(lx, alpha ? 5 : 3);
+  int get _maxY => math.max(ly, alpha ? 5 : 3);
+
+  (int r, int g, int b, int a) _sample(List<double> fx, List<double> fy) {
+    var l = lDc, p = pDc, q = qDc, a = aDc;
+    for (var cy = 0, j = 0; cy < ly; cy++) {
+      final f = fy[cy] * 2;
+      for (var cx = cy > 0 ? 0 : 1; cx * ly < lx * (ly - cy); cx++, j++) {
+        l += lAc[j] * fx[cx] * f;
+      }
+    }
+    for (var cy = 0, j = 0; cy < 3; cy++) {
+      final f = fy[cy] * 2;
+      for (var cx = cy > 0 ? 0 : 1; cx < 3 - cy; cx++, j++) {
+        p += pAc[j] * fx[cx] * f;
+        q += qAc[j] * fx[cx] * f;
+      }
+    }
+    if (alpha) {
+      for (var cy = 0, j = 0; cy < 5; cy++) {
+        final f = fy[cy] * 2;
+        for (var cx = cy > 0 ? 0 : 1; cx < 5 - cy; cx++, j++) {
+          a += aAc[j] * fx[cx] * f;
+        }
+      }
+    }
+    final blue = l - 2 / 3 * p;
+    final red = (3 * l - blue + q) / 2;
+    final green = red - q;
+    return (_clamp(255 * red), _clamp(255 * green), _clamp(255 * blue), _clamp(255 * a));
+  }
+}
 
 Uint8List? _bytes(String hash) {
   try {
@@ -26,8 +80,7 @@ Uint8List? _bytes(String hash) {
 
 int _clamp(double v) => v.isNaN ? 0 : v.round().clamp(0, 255);
 
-/// Decode a hash into an image at most 32 pixels on its longest side.
-Decoded? decode(String hash) {
+_Parsed? _parse(String hash) {
   final b = _bytes(hash);
   if (b == null || b.length < 5) return null;
   int at(int i) => i < b.length ? b[i] : 0;
@@ -64,7 +117,7 @@ Decoded? decode(String hash) {
   final lAc = channel(lx, ly, lScale);
   final pAc = channel(3, 3, pScale * 1.25);
   final qAc = channel(3, 3, qScale * 1.25);
-  final aAc = alpha ? channel(5, 5, aScale) : <double>[];
+  final aAc = alpha ? channel(5, 5, aScale) : const <double>[];
 
   // The shape comes from the counts as stored, before the minimum of 3.
   final stored = header16 & 7;
@@ -73,121 +126,54 @@ Decoded? decode(String hash) {
   final w = (ratio > 1 ? 32 : 32 * ratio).round();
   final h = (ratio > 1 ? 32 / ratio : 32).round();
   if (w == 0 || h == 0) return null;
-  final rgba = Uint8List(w * h * 4);
-  final fx = List<double>.filled(7, 0), fy = List<double>.filled(7, 0);
-  for (var y = 0, i = 0; y < h; y++) {
-    for (var x = 0; x < w; x++, i += 4) {
-      var l = lDc, p = pDc, q = qDc, a = aDc;
-      for (var cx = 0, m = math.max(lx, alpha ? 5 : 3); cx < m; cx++) {
-        fx[cx] = math.cos(math.pi / w * (x + 0.5) * cx);
-      }
-      for (var cy = 0, m = math.max(ly, alpha ? 5 : 3); cy < m; cy++) {
-        fy[cy] = math.cos(math.pi / h * (y + 0.5) * cy);
-      }
-      for (var cy = 0, j = 0; cy < ly; cy++) {
-        final f = fy[cy] * 2;
-        for (var cx = cy > 0 ? 0 : 1; cx * ly < lx * (ly - cy); cx++, j++) {
-          l += lAc[j] * fx[cx] * f;
-        }
-      }
-      for (var cy = 0, j = 0; cy < 3; cy++) {
-        final f = fy[cy] * 2;
-        for (var cx = cy > 0 ? 0 : 1; cx < 3 - cy; cx++, j++) {
-          p += pAc[j] * fx[cx] * f;
-          q += qAc[j] * fx[cx] * f;
-        }
-      }
-      if (alpha) {
-        for (var cy = 0, j = 0; cy < 5; cy++) {
-          final f = fy[cy] * 2;
-          for (var cx = cy > 0 ? 0 : 1; cx < 5 - cy; cx++, j++) {
-            a += aAc[j] * fx[cx] * f;
-          }
-        }
-      }
-      // L, P and Q to RGB.
-      final blue = l - 2 / 3 * p;
-      final red = (3 * l - blue + q) / 2;
-      final green = red - q;
-      rgba[i] = _clamp(255 * red);
-      rgba[i + 1] = _clamp(255 * green);
-      rgba[i + 2] = _clamp(255 * blue);
-      rgba[i + 3] = _clamp(255 * a);
+  return _Parsed(w: w, h: h, lx: lx, ly: ly, alpha: alpha, lDc: lDc, pDc: pDc, qDc: qDc, aDc: aDc, lAc: lAc, pAc: pAc, qAc: qAc, aAc: aAc);
+}
+
+/// Decode a hash into an image at most 32 pixels on its longest side.
+Decoded? decode(String hash) {
+  final p = _parse(hash);
+  if (p == null) return null;
+  final mx = p._maxX, my = p._maxY;
+  final fxTable = [
+    for (var x = 0; x < p.w; x++) [for (var cx = 0; cx < mx; cx++) math.cos(math.pi / p.w * (x + 0.5) * cx)],
+  ];
+  final fy = List<double>.filled(my, 0);
+  final rgba = Uint8List(p.w * p.h * 4);
+  for (var y = 0, i = 0; y < p.h; y++) {
+    for (var cy = 0; cy < my; cy++) {
+      fy[cy] = math.cos(math.pi / p.h * (y + 0.5) * cy);
+    }
+    for (var x = 0; x < p.w; x++, i += 4) {
+      final (r, g, b, a) = p._sample(fxTable[x], fy);
+      rgba[i] = r;
+      rgba[i + 1] = g;
+      rgba[i + 2] = b;
+      rgba[i + 3] = a;
     }
   }
-  return (w: w, h: h, rgba: rgba);
+  return (w: p.w, h: p.h, rgba: rgba);
 }
 
-String _hex(int v) => v.toRadixString(16).padLeft(2, '0');
-
-/// The decoded image's four corner colours.
+/// The decoded image's four corner colours, evaluated at the four corners only.
 Corners? corners(String? hash) {
-  final d = hash == null ? null : decode(hash);
-  if (d == null) return null;
-  String at(int x, int y) {
-    final i = (y * d.w + x) * 4;
-    return _hex(d.rgba[i]) + _hex(d.rgba[i + 1]) + _hex(d.rgba[i + 2]);
+  final p = hash == null ? null : _parse(hash);
+  if (p == null) return null;
+  final mx = p._maxX, my = p._maxY;
+  final fx0 = [for (var cx = 0; cx < mx; cx++) math.cos(math.pi / p.w * 0.5 * cx)];
+  final fx1 = [for (var cx = 0; cx < mx; cx++) math.cos(math.pi / p.w * (p.w - 0.5) * cx)];
+  final fy0 = [for (var cy = 0; cy < my; cy++) math.cos(math.pi / p.h * 0.5 * cy)];
+  final fy1 = [for (var cy = 0; cy < my; cy++) math.cos(math.pi / p.h * (p.h - 0.5) * cy)];
+  int rgb(List<double> fx, List<double> fy) {
+    final (r, g, b, _) = p._sample(fx, fy);
+    return (r << 16) | (g << 8) | b;
   }
 
-  return Corners(at(0, 0), at(d.w - 1, 0), at(d.w - 1, d.h - 1), at(0, d.h - 1));
+  return Corners(rgb(fx0, fy0), rgb(fx1, fy0), rgb(fx1, fy1), rgb(fx0, fy1));
 }
 
-/// A transparent pixel, for a hash that can't be read.
-const _empty = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
-final _drawn = <String, String>{};
-
-/// A PNG data URL of the blurred image, which the interface scales up.
-String blurred(String? hash) {
-  final key = hash ?? '';
-  final known = _drawn[key];
-  if (known != null) return known;
-  final d = hash == null ? null : decode(hash);
-  final url = d == null ? _empty : 'data:image/png;base64,${base64.encode(_png(d))}';
-  if (_drawn.length > 500) _drawn.clear();
-  return _drawn[key] = url;
-}
-
-final _crcTable = List<int>.generate(256, (n) {
-  var c = n;
-  for (var k = 0; k < 8; k++) {
-    c = c & 1 != 0 ? 0xedb88320 ^ (c >> 1) : c >> 1;
-  }
-  return c;
-});
-
-int _crc(List<int> bytes) {
-  var c = 0xffffffff;
-  for (final b in bytes) {
-    c = _crcTable[(c ^ b) & 0xff] ^ (c >> 8);
-  }
-  return c ^ 0xffffffff;
-}
-
-/// An RGBA PNG of [d].
-Uint8List _png(Decoded d) {
-  final out = BytesBuilder()..add([137, 80, 78, 71, 13, 10, 26, 10]);
-  void chunk(String type, List<int> data) {
-    final body = [...ascii.encode(type), ...data];
-    out
-      ..add((ByteData(4)..setUint32(0, data.length)).buffer.asUint8List())
-      ..add(body)
-      ..add((ByteData(4)..setUint32(0, _crc(body))).buffer.asUint8List());
-  }
-
-  final header = ByteData(13)
-    ..setUint32(0, d.w)
-    ..setUint32(4, d.h)
-    ..setUint8(8, 8)
-    ..setUint8(9, 6);
-  chunk('IHDR', header.buffer.asUint8List());
-  // Each row starts with filter type 0, none.
-  final rows = BytesBuilder();
-  for (var y = 0; y < d.h; y++) {
-    rows
-      ..addByte(0)
-      ..add(Uint8List.sublistView(d.rgba, y * d.w * 4, (y + 1) * d.w * 4));
-  }
-  chunk('IDAT', ZLibEncoder().convert(rows.takeBytes()));
-  chunk('IEND', const []);
-  return out.takeBytes();
+/// A raw RGBA image of the blurred hash, or null if the hash can't be decoded.
+RgbaImage? blurImage(String? hash) {
+  if (hash == null || hash.isEmpty) return null;
+  final d = decode(hash);
+  return d == null ? null : RgbaImage(hash, d.w, d.h, d.rgba);
 }

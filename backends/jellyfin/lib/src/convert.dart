@@ -22,7 +22,7 @@ const _kinds = {
 };
 
 int? _ms(Object? ticks) => ticks is num && ticks != 0 ? (ticks / 10000).round() : null;
-String? _ref(Object? id, String type, Object? tag) => id is String && tag is String ? '$id/$type/$tag' : null;
+ArtRef? _ref(Object? id, String type, Object? tag) => id is String && tag is String ? ArtRef('$id/$type/$tag') : null;
 
 /// A release date in the box's own time zone: Jellyfin sends midnight local
 /// time of the server as UTC, e.g. "2003-06-04T22:00:00Z" for 5 June.
@@ -88,7 +88,7 @@ Item item(Json j, [String? library]) {
         ? null
         : [
             for (final (i, c) in jsonList(j['Chapters']).indexed)
-              Chapter(title: c['Name'] as String?, start: _ms(c['StartPositionTicks']) ?? 0, image: c['ImageTag'] != null ? '$id/Chapter/$i/${c['ImageTag']}' : null),
+              Chapter(title: c['Name'] as String?, start: _ms(c['StartPositionTicks']) ?? 0, image: c['ImageTag'] != null ? ArtRef('$id/Chapter/$i/${c['ImageTag']}') : null),
           ],
   );
 }

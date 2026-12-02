@@ -27,18 +27,10 @@ Future<dynamic> get(Server server, String path, [Params params = const {}]) => _
 Future<dynamic> query(Server server, String path, Object body, [Params params = const {}]) =>
     _cache.cached('${_key(server, path, params)}#${jsonEncode(body)}', () => server.send('POST', path, body: body, params: params));
 
-/// An image and its ThumbHash, as one ArtRef. URLs hold no spaces.
-ArtRef? art(Object? url, [Object? hash]) => url is String && url.isNotEmpty ? (hash is String && hash.isNotEmpty ? '$url $hash' : url) : null;
+/// An image and its optional ThumbHash.
+ArtRef? art(Object? url, [Object? hash]) =>
+    url is String && url.isNotEmpty ? ArtRef(url, hash: hash is String && hash.isNotEmpty ? hash : null) : null;
 
-/// Images this small, such as the backdrop's brightness probe, come from the
-/// ThumbHash, which needs no request.
-const _tiny = 64;
-
-/// The image at its signed width; the interface scales it to w×h. [blur]
-/// draws the ThumbHash instead.
-String imageUrl(Server server, ArtRef ref, int w, int h, {bool blur = false}) {
-  final space = ref.indexOf(' ');
-  final url = space < 0 ? ref : ref.substring(0, space);
-  final hash = space < 0 ? null : ref.substring(space + 1);
-  return blur || (hash != null && w <= _tiny && h <= _tiny) ? blurred(hash) : server.url(url);
-}
+/// The image at its signed width; [blur] draws the ThumbHash directly.
+ImageSource? imageSource(Server server, ArtRef ref, {bool blur = false}) =>
+    blur ? blurImage(ref.hash) : UrlImage(server.url(ref.path));

@@ -14,7 +14,7 @@ class ChapterMark {
 
   /// Seconds.
   final double start;
-  final String? thumb;
+  final ArtRef? thumb;
 }
 
 // Titles that only number the chapter, in the languages servers use.

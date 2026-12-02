@@ -28,7 +28,7 @@ String entryLine(Item m, [bool left = false]) {
 }
 
 /// A 16:9 picture of an entry: an episode's still, a movie's backdrop.
-String? still(Item m) => m.kind == Kind.episode ? m.art.image : (m.art.backdrop ?? m.art.image);
+ArtRef? still(Item m) => m.kind == Kind.episode ? m.art.image : (m.art.backdrop ?? m.art.image);
 
 /// One page of chapters or queue entries under its name. It opens on the
 /// current chapter or the playing entry; Left and Right move along it, Up
@@ -205,7 +205,7 @@ class _StripState extends State<Strip> {
 
   Widget _num(String text) => Center(child: Text(text, style: inter(44, weight: w750, color: _alpha(0.35))));
 
-  Widget _image(String? path, Item item, Widget fallback) =>
+  Widget _image(ArtRef? path, Item item, Widget fallback) =>
       path == null ? fallback : NetImage(provider().image(path, 304, 171, blur: hidden(item)), fallback: fallback);
 
   @override

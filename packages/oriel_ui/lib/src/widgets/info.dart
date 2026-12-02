@@ -7,18 +7,18 @@ import '../ui.dart';
 
 const _logoW = 720, _logoH = 240;
 
-/// Sized title-logo URL when the server supplied one; episodes use the show logo.
-String? logoFor(Item? item) {
+/// Sized title-logo image when the server supplied one; episodes use the show logo.
+ImageSource? logoFor(Item? item) {
   final path = item?.art.logo;
   return path != null ? provider().image(path, _logoW, _logoH, logo: true) : null;
 }
 
 /// Wait for a logo decode attempt before changing item information.
-/// Decode failure still returns the URL; absence or timeout returns null.
-Future<String?> logoReady(Item? item, [int wait = 500]) async {
-  final url = logoFor(item);
-  if (url == null) return null;
-  return within(preload(url).then((_) => url), wait);
+/// Decode failure still returns the source; absence or timeout returns null.
+Future<ImageSource?> logoReady(Item? item, [int wait = 500]) async {
+  final source = logoFor(item);
+  if (source == null) return null;
+  return within(preload(source).then((_) => source), wait);
 }
 
 /// Nonempty metadata values separated by dots, with an accent value at the end.
@@ -120,7 +120,7 @@ class InfoTitle extends StatelessWidget {
 /// A title logo that falls back to the title text when it fails to load.
 class Logo extends StatelessWidget {
   const Logo({super.key, required this.url, required this.title, required this.maxWidth, required this.maxHeight, required this.titleSize});
-  final String? url;
+  final ImageSource? url;
   final String title;
   final double maxWidth, maxHeight, titleSize;
 
@@ -130,8 +130,8 @@ class Logo extends StatelessWidget {
     if (url == null) return text;
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
-      child: Image(image: netImage(url!),
-        key: ValueKey(url),
+      child: Image(image: imageProvider(url!),
+        key: ValueKey(url!.cacheKey),
         fit: BoxFit.contain,
         alignment: Alignment.bottomLeft,
         filterQuality: FilterQuality.medium,
@@ -146,7 +146,7 @@ class Info extends StatelessWidget {
   final Item item;
 
   /// Falls back to title text when the logo is absent or fails to load.
-  final String? logo;
+  final ImageSource? logo;
 
   /// A title override, such as the show title for an episode.
   final String? title;

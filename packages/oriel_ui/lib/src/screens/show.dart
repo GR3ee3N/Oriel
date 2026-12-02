@@ -191,7 +191,7 @@ class _ShowPageState extends State<ShowPage> {
     );
   }
 
-  Widget _info(Item item, String? logo) {
+  Widget _info(Item item, ImageSource? logo) {
     final starting = starter.value;
     final target = _target();
     final full = targetFull?.value;

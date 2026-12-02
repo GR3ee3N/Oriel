@@ -99,7 +99,7 @@ class _MovieState extends State<Movie> {
     ]);
   }
 
-  Widget _info(Item item, String? logo) {
+  Widget _info(Item item, ImageSource? logo) {
     final starting = starter.value;
     final position = (item.position ?? 0) > 0;
     final tagline = item.tagline;

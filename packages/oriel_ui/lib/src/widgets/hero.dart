@@ -13,7 +13,7 @@ const _backdropWait = 1000;
 class HeroState {
   const HeroState({required this.item, this.logo, this.full, this.late = false});
   final Item item;
-  final String? logo;
+  final ImageSource? logo;
 
   /// Full item with streams, for HDR and audio badges.
   final Item? full;
@@ -22,7 +22,7 @@ class HeroState {
   final bool late;
 }
 
-String? backdropOf(Item? item) => item?.kind == Kind.episode ? (item!.art.showBackdrop ?? item.art.backdrop) : item?.art.backdrop;
+ArtRef? backdropOf(Item? item) => item?.kind == Kind.episode ? (item!.art.showBackdrop ?? item.art.backdrop) : item?.art.backdrop;
 
 /// [onFirst] runs once the first item is shown, e.g. to release the splash.
 class HeroModel extends ValueNotifier<HeroState?> {
@@ -66,7 +66,7 @@ class HeroModel extends ValueNotifier<HeroState?> {
     });
   }
 
-  String? get art => backdropOf(value?.item);
+  ArtRef? get art => backdropOf(value?.item);
   Corners? get colors => value?.item.art.colors ?? value?.full?.art.colors;
 
   @override

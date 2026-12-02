@@ -1,7 +1,6 @@
 // Requests to a Jellyfin server. Requests name this installation in an
 // `Authorization: MediaBrowser …` header, with the user's token once signed
-// in. Image URLs the interface loads itself carry the token as `ApiKey`.
-// Never log tokens: the output is shell.log.
+// in. Never log tokens: the output is shell.log.
 
 import 'dart:async';
 import 'dart:convert';
@@ -91,8 +90,8 @@ class Server {
   /// This installation's device id, which names its conversions.
   String get deviceId => _deviceId;
 
-  /// A URL the interface loads without headers, such as an image that needs the token.
-  String url(String path, [Params params = const {}]) => withParams(address + path, {...params, 'ApiKey': token}).toString();
+  /// A server URL for endpoints authenticated with headers.
+  String url(String path, [Params params = const {}]) => withParams(address + path, params).toString();
 
   Future<dynamic> get(String path, [Params params = const {}]) => request(address, path, token: token, params: params);
 

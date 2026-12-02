@@ -260,7 +260,7 @@ class JellyfinProvider implements Provider {
   }
 
   @override
-  String image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => api.imageUrl(_server, ref, w, h, blur: blur, logo: logo);
+  ImageSource image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => api.imageSource(_server, ref, w, h, blur: blur, logo: logo);
 }
 
 const convertItem = item;

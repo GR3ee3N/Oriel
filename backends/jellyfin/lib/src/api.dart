@@ -28,13 +28,13 @@ Future<dynamic> get(Server server, String path, [Params params = const {}]) {
 /// An image at w×h. [logo] keeps a logo's shape and transparency inside
 /// the size; [blur] hides a spoiler. Jellyfin serves images without a token.
 /// Refs read "itemId/Type/tag", or "itemId/Chapter/index/tag".
-String imageUrl(Server server, ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) {
-  final parts = ref.split('/');
+ImageSource imageSource(Server server, ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) {
+  final parts = ref.path.split('/');
   final index = parts.length == 4 ? '/${parts[2]}' : '';
-  return withParams('${server.address}/Items/${parts[0]}/Images/${parts[1]}$index', {
+  return UrlImage(withParams('${server.address}/Items/${parts[0]}/Images/${parts[1]}$index', {
     'tag': parts.last,
     if (logo) ...{'maxWidth': w, 'maxHeight': h} else ...{'fillWidth': w, 'fillHeight': h},
     'quality': 90,
     if (blur) 'blur': 30,
-  }).toString();
+  }).toString());
 }

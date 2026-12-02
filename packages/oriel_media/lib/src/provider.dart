@@ -110,9 +110,10 @@ abstract interface class Provider {
   Future<List<Row>> search(String text);
   Future<void> setWatched(String id, bool watched);
 
-  /// A URL for a server image at w×h pixels. [blur] hides spoilers; [logo]
-  /// fits a title logo inside the size and keeps its transparency.
-  String image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false});
+  /// A server image at w×h pixels, or null when none can be produced. [blur]
+  /// hides spoilers; [logo] fits a title logo inside the size and keeps its
+  /// transparency.
+  ImageSource? image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false});
   PlaybackBackend get playback;
   Watchlist? get watchlist;
 }
@@ -179,10 +180,11 @@ class Stream {
 
 /// A scrub preview: an image, or one tile of a sheet of them.
 class Frame {
-  const Frame({this.url, this.bytes, this.tile});
+  const Frame({this.url, this.headers, this.bytes, this.tile});
 
   /// An image URL, or the JPEG itself for previews read from one file.
   final String? url;
+  final Map<String, String>? headers;
   final Uint8List? bytes;
   final ({int column, int row, int columns, int width, int height})? tile;
 }

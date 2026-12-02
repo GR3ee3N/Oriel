@@ -380,7 +380,7 @@ class _SeasonState extends State<Season> {
     );
   }
 
-  Widget _logo(Item? item, String? logo) {
+  Widget _logo(Item? item, ImageSource? logo) {
     final title = Text(clean(item?.title), maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.heading, weight: w750));
     return SizedBox(
       height: 64,
@@ -390,7 +390,7 @@ class _SeasonState extends State<Season> {
             ? title
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 320, maxHeight: 64),
-                child: Image(image: netImage(logo), key: ValueKey(logo), fit: BoxFit.contain, alignment: Alignment.bottomLeft, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => title),
+                child: Image(image: imageProvider(logo), key: ValueKey(logo.cacheKey), fit: BoxFit.contain, alignment: Alignment.bottomLeft, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => title),
               ),
       ),
     );

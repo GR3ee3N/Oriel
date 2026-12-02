@@ -19,7 +19,7 @@ const tileSizes = {TileShape.poster: Size(220, 330), TileShape.wide: Size(400, 2
 
 /// Posters for portrait tiles, including the show's poster for episodes.
 /// Wide tiles use episode stills or item artwork.
-String? _tileImage(Item item, TileShape shape) {
+ArtRef? _tileImage(Item item, TileShape shape) {
   final art = item.art;
   if (shape == TileShape.wide) return item.kind == Kind.episode ? (art.image ?? art.backdrop) : (art.backdrop ?? art.image);
   if (item.kind == Kind.episode) return art.showImage ?? art.seasonImage ?? art.image;
@@ -27,7 +27,7 @@ String? _tileImage(Item item, TileShape shape) {
   return art.image;
 }
 
-String? tileImageUrl(Item item, TileShape shape) {
+ImageSource? tileImageUrl(Item item, TileShape shape) {
   final path = _tileImage(item, shape);
   final size = tileSizes[shape]!;
   return path == null
@@ -68,18 +68,18 @@ class Ring extends StatelessWidget {
 
 /// A server image that shows [fallback] until it loads and when it fails.
 class NetImage extends StatelessWidget {
-  const NetImage(this.url, {super.key, this.fit = BoxFit.cover, this.fallback = const SizedBox.shrink(), this.opacity = 1});
-  final String? url;
+  const NetImage(this.source, {super.key, this.fit = BoxFit.cover, this.fallback = const SizedBox.shrink(), this.opacity = 1});
+  final ImageSource? source;
   final BoxFit fit;
   final Widget fallback;
   final double opacity;
 
   @override
   Widget build(BuildContext context) {
-    if (url == null) return fallback;
+    if (source == null) return fallback;
     return Opacity(
       opacity: opacity,
-      child: Image(image: netImage(url!), key: ValueKey(url), fit: fit, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => fallback),
+      child: Image(image: imageProvider(source!), key: ValueKey(source!.cacheKey), fit: fit, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => fallback),
     );
   }
 }

@@ -47,7 +47,7 @@ class Load<T> extends ChangeNotifier {
 
 /// The item with the given id and, with [logo], its title logo once that has
 /// loaded. A missing item is an error, so the page offers Try again.
-Load<({Item item, String? logo})> loadItem(String id, {bool logo = false}) => Load(() async {
+Load<({Item item, ImageSource? logo})> loadItem(String id, {bool logo = false}) => Load(() async {
       final item = await provider().item(id);
       if (item == null) throw StateError('no metadata for $id');
       return (item: item, logo: logo ? await logoReady(item) : null);
