@@ -20,8 +20,8 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // Posters and stills at their shown size; backdrops are painted by the page itself.
   PaintingBinding.instance.imageCache
-    ..maximumSize = 200
-    ..maximumSizeBytes = 80 << 20;
+    ..maximumSize = 500
+    ..maximumSizeBytes = 128 << 20;
   product = 'Cupola';
   serverKind = ServerKind.silo;
   version = _version;
