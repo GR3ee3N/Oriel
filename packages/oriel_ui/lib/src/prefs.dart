@@ -27,42 +27,109 @@ const accents = [
 /// counting down to the next entry.
 enum CreditsMode { off, manual, auto }
 
-class Prefs {
+class Prefs with ChangeNotifier {
   /// Local and remote bitrate limits in kbps; 0 requests the original file.
-  int qualityLocal = 0;
-  int qualityRemote = 0;
+  int _qualityLocal = 0;
+  int _qualityRemote = 0;
 
   /// Reuse the last profile at startup without asking for its PIN.
-  bool autoSignIn = false;
+  bool _autoSignIn = false;
 
   /// Skip intros after the countdown unless dismissed.
-  bool autoSkipIntro = false;
+  bool _autoSkipIntro = false;
 
-  CreditsMode skipCredits = CreditsMode.auto;
-  String accent = accents.first.id;
+  CreditsMode _skipCredits = CreditsMode.auto;
+  String _accent = accents.first.id;
 
   /// Drop zoom and slides from focus movement.
-  bool reduceMotion = false;
+  bool _reduceMotion = false;
 
   /// Log navigation and key delivery times.
-  bool debugLog = false;
+  bool _debugLog = false;
+
+  int get qualityLocal => _qualityLocal;
+  int get qualityRemote => _qualityRemote;
+  bool get autoSignIn => _autoSignIn;
+  bool get autoSkipIntro => _autoSkipIntro;
+  CreditsMode get skipCredits => _skipCredits;
+  String get accent => _accent;
+  bool get reduceMotion => _reduceMotion;
+  bool get debugLog => _debugLog;
+
+  AppThemeData get theme => AppThemeData(accent: accentOf(_accent).color, reduceMotion: _reduceMotion);
+
+  void setQualityLocal(int kbps) {
+    _qualityLocal = kbps;
+    _save('qualityLocal', kbps);
+  }
+
+  void setQualityRemote(int kbps) {
+    _qualityRemote = kbps;
+    _save('qualityRemote', kbps);
+  }
+
+  void setAutoSignIn(bool on) {
+    _autoSignIn = on;
+    _save('autoSignIn', on);
+  }
+
+  void setAutoSkipIntro(bool on) {
+    _autoSkipIntro = on;
+    _save('autoSkipIntro', on);
+  }
+
+  void setSkipCredits(CreditsMode mode) {
+    _skipCredits = mode;
+    _save('skipCredits', mode.name);
+  }
+
+  void setAccent(String id) {
+    _accent = id;
+    _save('accent', id);
+  }
+
+  void setReduceMotion(bool on) {
+    _reduceMotion = on;
+    _save('reduceMotion', on);
+  }
+
+  void setDebugLog(bool on) {
+    _debugLog = debugLogging = on;
+    bridge.send('debug-log', {'on': on});
+    _save('debugLog', on);
+  }
+
+  void _save(String key, Object value) {
+    notifyListeners();
+    store.save({key: value}).catchError((Object e) => log('prefs: $e'));
+  }
+
+  void _load(Map<String, Object?> saved) {
+    _qualityLocal = (saved['qualityLocal'] as num?)?.toInt() ?? 0;
+    _qualityRemote = (saved['qualityRemote'] as num?)?.toInt() ?? 0;
+    _autoSignIn = saved['autoSignIn'] == true;
+    _autoSkipIntro = saved['autoSkipIntro'] == true;
+    _skipCredits = CreditsMode.values.asNameMap()[saved['skipCredits']] ?? CreditsMode.auto;
+    _accent = saved['accent'] as String? ?? accents.first.id;
+    _reduceMotion = saved['reduceMotion'] == true;
+    _debugLog = saved['debugLog'] == true;
+    debugLogging = _debugLog;
+    notifyListeners();
+  }
 
   Map<String, Object?> toJson() => {
-        'qualityLocal': qualityLocal,
-        'qualityRemote': qualityRemote,
-        'autoSignIn': autoSignIn,
-        'autoSkipIntro': autoSkipIntro,
-        'skipCredits': skipCredits.name,
-        'accent': accent,
-        'reduceMotion': reduceMotion,
-        'debugLog': debugLog,
+        'qualityLocal': _qualityLocal,
+        'qualityRemote': _qualityRemote,
+        'autoSignIn': _autoSignIn,
+        'autoSkipIntro': _autoSkipIntro,
+        'skipCredits': _skipCredits.name,
+        'accent': _accent,
+        'reduceMotion': _reduceMotion,
+        'debugLog': _debugLog,
       };
 }
 
 final prefs = Prefs();
-
-/// Changes when a preference does, for screens that show them.
-final prefsVersion = ValueNotifier(0);
 
 enum LibraryView { recommended, library, collections }
 
@@ -99,18 +166,7 @@ Map<String, bool> _spoilers = {};
 final spoilerVersion = ValueNotifier(0);
 
 void loadPrefs(Map<String, Object?> saved) {
-  prefs
-    ..qualityLocal = (saved['qualityLocal'] as num?)?.toInt() ?? 0
-    ..qualityRemote = (saved['qualityRemote'] as num?)?.toInt() ?? 0
-    ..autoSignIn = saved['autoSignIn'] == true
-    ..autoSkipIntro = saved['autoSkipIntro'] == true
-    ..skipCredits = CreditsMode.values.asNameMap()[saved['skipCredits']] ?? CreditsMode.auto
-    ..accent = saved['accent'] as String? ?? accents.first.id
-    ..reduceMotion = saved['reduceMotion'] == true
-    ..debugLog = saved['debugLog'] == true;
-  debugLogging = prefs.debugLog;
-  accent.value = accentOf(prefs.accent).color;
-  reduceMotion.value = prefs.reduceMotion;
+  prefs._load(saved);
   _libraries = {for (final e in ((saved['libraries'] as Map?) ?? const {}).entries) e.key as String: LibraryState.fromJson((e.value as Map).cast())};
   _spoilers = ((saved['hideUnwatched'] as Map?) ?? const {}).cast<String, bool>();
 }
@@ -130,30 +186,4 @@ void setHidesUnwatched(String profile, bool on) {
   _spoilers = {..._spoilers, profile: on};
   spoilerVersion.value++;
   store.save({'hideUnwatched': _spoilers}).catchError((Object e) => log('prefs: $e'));
-}
-
-void setPref(String key, Object value) {
-  switch (key) {
-    case 'qualityLocal':
-      prefs.qualityLocal = value as int;
-    case 'qualityRemote':
-      prefs.qualityRemote = value as int;
-    case 'autoSignIn':
-      prefs.autoSignIn = value as bool;
-    case 'autoSkipIntro':
-      prefs.autoSkipIntro = value as bool;
-    case 'skipCredits':
-      prefs.skipCredits = CreditsMode.values.byName(value as String);
-    case 'accent':
-      prefs.accent = value as String;
-      accent.value = accentOf(value).color;
-    case 'reduceMotion':
-      prefs.reduceMotion = value as bool;
-      reduceMotion.value = value;
-    case 'debugLog':
-      prefs.debugLog = debugLogging = value as bool;
-      bridge.send('debug-log', {'on': value});
-  }
-  prefsVersion.value++;
-  store.save({key: value}).catchError((Object e) => log('prefs: $e'));
 }

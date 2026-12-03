@@ -75,6 +75,7 @@ class _GridState extends State<Grid> {
   // Built tiles by index, with the item each shows: moving focus and building
   // new rows leave the other tiles as they are.
   final _cells = <int, (Item?, Widget)>{};
+  AppThemeData _theme = AppTheme.fallback;
 
   @override
   void initState() {
@@ -82,6 +83,12 @@ class _GridState extends State<Grid> {
     dataVersion.addListener(_refresh);
     spoilerVersion.addListener(_restyle);
     _loadPage(0);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _theme = AppTheme.of(context);
   }
 
   void _restyle() => setState(_cells.clear);
@@ -258,7 +265,7 @@ class _GridState extends State<Grid> {
           bottom: 0,
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: -row * _pitch),
-            duration: move,
+            duration: _theme.move,
             curve: ease,
             builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
             child: Stack(clipBehavior: Clip.none, children: [
@@ -308,9 +315,10 @@ class _GridState extends State<Grid> {
         if (r != row) {
           // Prepare distant posters after a single slide. A held key needs the
           // next rows while the grid is still moving.
-          _defer = move > Duration.zero && !(_settle?.isActive ?? false);
+          final d = _theme.move;
+          _defer = d > Duration.zero && !(_settle?.isActive ?? false);
           _settle?.cancel();
-          _settle = Timer(move, () {
+          _settle = Timer(d, () {
             if (_defer) setState(() => _defer = false);
           });
           setState(() => row = r);

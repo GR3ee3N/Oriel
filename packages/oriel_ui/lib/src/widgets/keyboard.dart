@@ -29,9 +29,9 @@ class KeyGrid extends StatelessWidget {
           Focusable(
             onEntry: k.onEntry,
             options: FocusOptions(group: 'keyboard', area: 'keyboard', autofocus: k.autofocus, label: k.label, onSelect: k.onSelect),
-            builder: (context, focused) => ValueListenableBuilder(
-              valueListenable: accent,
-              builder: (_, a, _) => Container(
+            builder: (context, focused) {
+              final a = AppTheme.of(context).accent;
+              return Container(
                 width: k.wide ? _unit * 2 + _gap : _unit,
                 height: 64,
                 alignment: Alignment.center,
@@ -40,8 +40,8 @@ class KeyGrid extends StatelessWidget {
                   k.wide || exact ? k.label : k.label.toUpperCase(),
                   style: inter(k.wide ? T.caption : T.body, weight: FontWeight.w600, color: focused ? C.accentText : (k.on ? a : C.ink2)),
                 ),
-              ),
-            ),
+              );
+            },
           ),
       ]);
 }
@@ -55,44 +55,44 @@ class KeyField extends StatelessWidget {
   final bool active;
   final void Function()? onSelect;
 
-  Widget _box(bool focused) => ValueListenableBuilder(
-        valueListenable: accent,
-        builder: (_, a, _) => Container(
-          height: 72,
-          padding: const EdgeInsets.symmetric(horizontal: 22),
-          decoration: BoxDecoration(
-            color: C.surface,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(width: 4, color: focused ? a : const Color(0x00000000)),
+  Widget _box(BuildContext context, bool focused) {
+    final a = AppTheme.of(context).accent;
+    return Container(
+      height: 72,
+      padding: const EdgeInsets.symmetric(horizontal: 22),
+      decoration: BoxDecoration(
+        color: C.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(width: 4, color: focused ? a : const Color(0x00000000)),
+      ),
+      child: Row(children: [
+        Icon(icon, color: C.ink3),
+        const SizedBox(width: 14),
+        if (text.isEmpty)
+          Text(placeholder, style: inter(T.body, weight: FontWeight.w500, color: C.ink3))
+        else
+          // Text wider than the field loses its start, keeping the newest characters beside the caret.
+          Flexible(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              reverse: true,
+              physics: const NeverScrollableScrollPhysics(),
+              child: Text(text, maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w600)),
+            ),
           ),
-          child: Row(children: [
-            Icon(icon, color: C.ink3),
-            const SizedBox(width: 14),
-            if (text.isEmpty)
-              Text(placeholder, style: inter(T.body, weight: FontWeight.w500, color: C.ink3))
-            else
-              // Text wider than the field loses its start, keeping the newest characters beside the caret.
-              Flexible(
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  reverse: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  child: Text(text, maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w600)),
-                ),
-              ),
-            const SizedBox(width: 14),
-            if (active) Transform.translate(offset: const Offset(-10, 0), child: Container(width: 3, height: 34, color: a)),
-          ]),
-        ),
-      );
+        const SizedBox(width: 14),
+        if (active) Transform.translate(offset: const Offset(-10, 0), child: Container(width: 3, height: 34, color: a)),
+      ]),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final select = onSelect;
-    if (select == null) return _box(false);
+    if (select == null) return _box(context, false);
     return Focusable(
       options: FocusOptions(group: 'fields', area: 'keyboard', label: placeholder, onFocus: select, onSelect: select),
-      builder: (context, focused) => _box(focused),
+      builder: (context, focused) => _box(context, focused),
     );
   }
 }

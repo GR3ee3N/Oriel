@@ -265,6 +265,7 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
   var _shown = -1;
   var _showing = '';
   bool _live = true;
+  AppThemeData _theme = AppTheme.fallback;
 
   @override
   void initState() {
@@ -275,6 +276,7 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _theme = AppTheme.of(context);
     final live = TickerMode.valuesOf(context).enabled;
     if (live != _live) {
       _live = live;
@@ -333,10 +335,10 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
         if (_pendingDispose.remove(prev)) prev.dispose();
       });
     }
-    if (!_live || fadeTime == Duration.zero) {
+    if (!_live || _theme.fadeTime == Duration.zero) {
       _snap();
     } else {
-      final d = fadeTime;
+      final d = _theme.fadeTime;
       for (var i = 0; i < 2; i++) {
         _opacities[i].animateTo(i == _shown ? 1 : 0, duration: d);
       }

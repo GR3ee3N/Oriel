@@ -85,35 +85,31 @@ class Panel<V> extends StatelessWidget {
           onSelect: () => onChoose(o.value),
         ),
         builder: (context, focused) {
-          return ValueListenableBuilder(
-            valueListenable: accent,
-            builder: (_, a, _) {
-              final fg = focused ? C.accentText : (isSelected ? C.ink : C.ink2);
-              return Container(
-                constraints: const BoxConstraints(minHeight: 64),
-                padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
-                decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(12)),
-                child: Row(children: [
-                  if (o.icon != null) ...[Icon(o.icon!, size: 28, color: fg), const SizedBox(width: 16)],
-                  if (o.swatch != null) ...[
-                    Container(
-                      width: 30,
-                      height: 30,
-                      decoration: BoxDecoration(color: o.swatch, shape: BoxShape.circle, border: Border.all(color: C.surface, width: 3, strokeAlign: BorderSide.strokeAlignOutside)),
-                    ),
-                    const SizedBox(width: 16),
-                  ],
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(o.label, style: inter(T.meta, color: fg, height: 1.35)),
-                      if (o.detail != null) Text(o.detail!, style: inter(T.caption, color: focused ? C.accentText : C.ink3, height: 1.35)),
-                    ]),
-                  ),
-                  if (o.current != null) Text(o.current!, style: inter(T.meta, weight: FontWeight.w600, color: focused ? C.accentText : C.ink)),
-                  if (isSelected) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
+          final a = AppTheme.of(context).accent;
+          final fg = focused ? C.accentText : (isSelected ? C.ink : C.ink2);
+          return Container(
+            constraints: const BoxConstraints(minHeight: 64),
+            padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
+            decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              if (o.icon != null) ...[Icon(o.icon!, size: 28, color: fg), const SizedBox(width: 16)],
+              if (o.swatch != null) ...[
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(color: o.swatch, shape: BoxShape.circle, border: Border.all(color: C.surface, width: 3, strokeAlign: BorderSide.strokeAlignOutside)),
+                ),
+                const SizedBox(width: 16),
+              ],
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(o.label, style: inter(T.meta, color: fg, height: 1.35)),
+                  if (o.detail != null) Text(o.detail!, style: inter(T.caption, color: focused ? C.accentText : C.ink3, height: 1.35)),
                 ]),
-              );
-            },
+              ),
+              if (o.current != null) Text(o.current!, style: inter(T.meta, weight: FontWeight.w600, color: focused ? C.accentText : C.ink)),
+              if (isSelected) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
+            ]),
           );
         },
       ),

@@ -64,40 +64,44 @@ class _MovieState extends State<Movie> {
     final item = m?.item;
     return Stack(children: [
       Positioned.fill(child: Backdrop(art: item?.art.backdrop, colors: item?.art.colors)),
-      ScrollDim(on: scroll > 0),
+      Positioned.fill(child: ScrollDim(on: scroll > 0)),
       if (meta.error != null && m == null)
-        DetailFailed(retry: meta.reload)
+        Positioned(left: D.detailX, top: 300, child: DetailFailed(retry: meta.reload))
       else if (m == null)
         const DetailSkeleton()
       else ...[
-        DetailInfo(scroll: scroll, child: _info(m.item, m.logo)),
-        Shelf(
+        Positioned(left: D.detailX, top: 104, width: 1400, child: DetailInfo(scroll: scroll, child: _info(m.item, m.logo))),
+        Positioned(
           top: 160,
           left: 96,
-          inset: 24,
-          lead: detailLead,
-          onScroll: (px) => setState(() => scroll = px),
-          children: [
-            if ((m.item.cast ?? const []).isNotEmpty)
-              People(title: t('details.cast'), people: m.item.cast!.take(20).toList(), group: 'cast', onSelect: (p) => openPerson(m.item, p)),
-            if ((m.item.extras ?? const []).isNotEmpty)
-              TileRow(
-                title: t('details.extras'),
-                items: m.item.extras,
-                shape: TileShape.wide,
-                group: 'extras',
-                lines: (x) => (clean(x.title), duration(x.duration)),
-                onSelect: (x) => starter.start(x),
-              ),
-            for (final hub in (more.value ?? const <media.Row>[]).take(3))
-              TileRow(key: ValueKey(hub.id), title: hubTitle(hub), items: hub.items, group: 'related-${hub.id}', onSelect: open),
-          ],
+          right: 0,
+          bottom: 0,
+          child: Shelf(
+            inset: 24,
+            lead: detailLead,
+            onScroll: (px) => setState(() => scroll = px),
+            children: [
+              if ((m.item.cast ?? const []).isNotEmpty)
+                People(title: t('details.cast'), people: m.item.cast!.take(20).toList(), group: 'cast', onSelect: (p) => openPerson(m.item, p)),
+              if ((m.item.extras ?? const []).isNotEmpty)
+                TileRow(
+                  title: t('details.extras'),
+                  items: m.item.extras,
+                  shape: TileShape.wide,
+                  group: 'extras',
+                  lines: (x) => (clean(x.title), duration(x.duration)),
+                  onSelect: (x) => starter.start(x),
+                ),
+              for (final hub in (more.value ?? const <media.Row>[]).take(3))
+                TileRow(key: ValueKey(hub.id), title: hubTitle(hub), items: hub.items, group: 'related-${hub.id}', onSelect: open),
+            ],
+          ),
         ),
         if (panel == _Panel.more)
           Panel<VoidCallback>(title: clean(m.item.title), options: _moreOptions(m.item), onChoose: (run) => run(), onClose: () => setState(() => panel = null)),
         if (panel == _Panel.description) Reader(title: clean(m.item.title), text: m.item.summary ?? '', onClose: () => setState(() => panel = null)),
       ],
-      DetailHead(down: () => _play),
+      Positioned(right: D.safeX, top: 64, child: DetailHead(down: () => _play)),
     ]);
   }
 

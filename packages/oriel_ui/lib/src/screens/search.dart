@@ -128,30 +128,34 @@ class _SearchState extends State<Search> {
     final rows = settled.isEmpty || error != null ? const <media.Row>[] : (results ?? const <media.Row>[]);
     return Stack(children: [
       const Positioned.fill(child: ScreenBg()),
-      PageHead(title: t('nav.search')),
+      Positioned(left: D.rootX, top: 72, child: PageHead(title: t('nav.search'))),
       Positioned(left: D.rootX, top: 200, width: keyboardWidth, child: _keyboard()),
       ?note,
-      Shelf(
+      Positioned(
         top: 176,
         left: 756,
-        inset: 24,
-        children: [
-          for (final hub in rows)
-            TileRow(
-              key: ValueKey('${hub.type}/${hub.id}'),
-              title: _groups[hub.type] != null ? t(_groups[hub.type]!) : hubTitle(hub),
-              items: hub.items,
-              shape: hub.type == 'episode' ? TileShape.wide : TileShape.poster,
-              group: 'results-${hub.type}',
-              lines: hub.type == 'episode'
-                  ? (e) => (clean(e.show?.title), [episodeCode(e), clean(episodeTitle(e))].where((s) => s.isNotEmpty).join(' · '))
-                  : null,
-              onSelect: open,
-            ),
-        ],
+        right: 0,
+        bottom: 0,
+        child: Shelf(
+          inset: 24,
+          children: [
+            for (final hub in rows)
+              TileRow(
+                key: ValueKey('${hub.type}/${hub.id}'),
+                title: _groups[hub.type] != null ? t(_groups[hub.type]!) : hubTitle(hub),
+                items: hub.items,
+                shape: hub.type == 'episode' ? TileShape.wide : TileShape.poster,
+                group: 'results-${hub.type}',
+                lines: hub.type == 'episode'
+                    ? (e) => (clean(e.show?.title), [episodeCode(e), clean(episodeTitle(e))].where((s) => s.isNotEmpty).join(' · '))
+                    : null,
+                onSelect: open,
+              ),
+          ],
+        ),
       ),
-      const Status(),
-      const Rail(),
+      const Positioned(right: D.safeX, top: 64, child: Clock()),
+      const Positioned.fill(child: Rail()),
     ]);
   }
 

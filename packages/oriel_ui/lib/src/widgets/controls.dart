@@ -18,7 +18,7 @@ class Lift extends StatelessWidget {
   final Duration? duration;
 
   @override
-  Widget build(BuildContext context) => AnimatedScale(scale: on ? zoom : 1, duration: duration ?? fast, curve: ease, child: child);
+  Widget build(BuildContext context) => AnimatedScale(scale: on ? AppTheme.of(context).zoom : 1, duration: duration ?? fast, curve: ease, child: child);
 }
 
 /// Pill button: icon, label and optional secondary text. Icon-only buttons are round.
@@ -77,40 +77,38 @@ class Button extends StatelessWidget {
         label: label ?? icon ?? '',
         onSelect: () => busy ? null : onSelect(),
       ),
-      builder: (context, focused) => ValueListenableBuilder(
-        valueListenable: accent,
-        builder: (context, a, _) {
-          final fg = focused ? C.accentText : C.ink;
-          final showLabel = label != null && (!labelOnFocus || focused);
-          final round = label == null || (labelOnFocus && !focused);
-          return Lift(
-            on: focused,
-            child: Opacity(
-              opacity: busy ? 0.7 : 1,
-              child: Container(
-                height: height,
-                width: round ? height : null,
-                constraints: minWidth != null ? BoxConstraints(minWidth: minWidth!) : null,
-                padding: round ? null : (labelOnFocus ? const EdgeInsets.fromLTRB(24, 0, 30, 0) : EdgeInsets.symmetric(horizontal: small ? 24 : 30)),
-                decoration: BoxDecoration(color: focused ? a : (on ? C.surface3 : (quiet ? const Color(0xB3232838) : C.surface2)), borderRadius: BorderRadius.circular(height / 2)),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    if (icon != null) Icon(icon!, size: small ? 24 : 28, color: fg),
-                    if (icon != null && showLabel) const SizedBox(width: 14),
-                    if (showLabel) Text(label!, style: inter(small ? T.caption : T.meta, weight: w650, color: fg)),
-                    if (sub != null && showLabel) ...[
-                      const SizedBox(width: 14),
-                      Text(sub!, style: inter(small ? T.caption : T.meta, weight: FontWeight.w500, color: focused ? C.accentText.withValues(alpha: 0.75) : C.ink2)),
-                    ],
+      builder: (context, focused) {
+        final a = AppTheme.of(context).accent;
+        final fg = focused ? C.accentText : C.ink;
+        final showLabel = label != null && (!labelOnFocus || focused);
+        final round = label == null || (labelOnFocus && !focused);
+        return Lift(
+          on: focused,
+          child: Opacity(
+            opacity: busy ? 0.7 : 1,
+            child: Container(
+              height: height,
+              width: round ? height : null,
+              constraints: minWidth != null ? BoxConstraints(minWidth: minWidth!) : null,
+              padding: round ? null : (labelOnFocus ? const EdgeInsets.fromLTRB(24, 0, 30, 0) : EdgeInsets.symmetric(horizontal: small ? 24 : 30)),
+              decoration: BoxDecoration(color: focused ? a : (on ? C.surface3 : (quiet ? const Color(0xB3232838) : C.surface2)), borderRadius: BorderRadius.circular(height / 2)),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (icon != null) Icon(icon!, size: small ? 24 : 28, color: fg),
+                  if (icon != null && showLabel) const SizedBox(width: 14),
+                  if (showLabel) Text(label!, style: inter(small ? T.caption : T.meta, weight: w650, color: fg)),
+                  if (sub != null && showLabel) ...[
+                    const SizedBox(width: 14),
+                    Text(sub!, style: inter(small ? T.caption : T.meta, weight: FontWeight.w500, color: focused ? C.accentText.withValues(alpha: 0.75) : C.ink2)),
                   ],
-                ),
+                ],
               ),
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -129,9 +127,9 @@ class Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Focusable(
         options: FocusOptions(group: group, autofocus: autofocus, entry: entry, onSelect: onSelect, onArrow: onArrow, onFocus: onFocus, label: [label, value].whereType<String>().join(' ')),
-        builder: (context, focused) => ValueListenableBuilder(
-          valueListenable: accent,
-          builder: (context, a, _) => Container(
+        builder: (context, focused) {
+          final a = AppTheme.of(context).accent;
+          return Container(
             height: 52,
             padding: const EdgeInsets.symmetric(horizontal: 20),
             decoration: BoxDecoration(
@@ -149,8 +147,8 @@ class Chip extends StatelessWidget {
                   child: Text(value!, maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.caption, weight: FontWeight.w600, color: focused ? C.accentText : C.ink)),
                 ),
             ]),
-          ),
-        ),
+          );
+        },
       );
 }
 
@@ -170,9 +168,9 @@ class TabButton extends StatelessWidget {
   Widget build(BuildContext context) => Focusable(
         onEntry: onEntry,
         options: FocusOptions(group: group, autofocus: autofocus, initial: initial, entry: entry, onSelect: onSelect, onFocus: onFocus, onArrow: onArrow, label: label),
-        builder: (context, focused) => ValueListenableBuilder(
-          valueListenable: accent,
-          builder: (context, a, _) => Container(
+        builder: (context, focused) {
+          final a = AppTheme.of(context).accent;
+          return Container(
             height: 52,
             padding: const EdgeInsets.symmetric(horizontal: 22),
             decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(26)),
@@ -186,8 +184,8 @@ class TabButton extends StatelessWidget {
               ]),
               if (active && !focused) Positioned(left: 0, right: 0, bottom: 2, child: Container(height: 4, decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(2)))),
             ]),
-          ),
-        ),
+          );
+        },
       );
 }
 

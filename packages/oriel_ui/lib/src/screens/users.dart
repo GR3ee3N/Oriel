@@ -99,7 +99,7 @@ class _User extends StatelessWidget {
           width: 220,
           child: Column(children: [
             AnimatedScale(
-              scale: focused ? zoom : 1,
+              scale: focused ? AppTheme.of(context).zoom : 1,
               duration: fast,
               curve: ease,
               child: Ring(
@@ -256,21 +256,18 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
             for (final k in keys)
               Focusable(
                 options: FocusOptions(autofocus: k == '1', label: k, onSelect: () => _press(k)),
-                builder: (context, focused) => ValueListenableBuilder(
-                  valueListenable: accent,
-                  builder: (_, a, _) {
-                    final fg = focused ? C.accentText : C.text;
-                    return Container(
-                      width: 150,
-                      height: 88,
-                      decoration: BoxDecoration(color: focused ? a : C.surface2, borderRadius: BorderRadius.circular(12)),
-                      alignment: Alignment.center,
-                      child: k == 'del'
-                          ? Icon('backspace', size: 44, color: fg)
-                          : Text(k == 'cancel' ? t('action.cancel') : k, style: inter(k == 'cancel' ? T.caption : 40, weight: FontWeight.w600, color: fg, features: tabular)),
-                    );
-                  },
-                ),
+                builder: (context, focused) {
+                  final fg = focused ? C.accentText : C.text;
+                  return Container(
+                    width: 150,
+                    height: 88,
+                    decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : C.surface2, borderRadius: BorderRadius.circular(12)),
+                    alignment: Alignment.center,
+                    child: k == 'del'
+                        ? Icon('backspace', size: 44, color: fg)
+                        : Text(k == 'cancel' ? t('action.cancel') : k, style: inter(k == 'cancel' ? T.caption : 40, weight: FontWeight.w600, color: fg, features: tabular)),
+                  );
+                },
               ),
           ]),
         ),

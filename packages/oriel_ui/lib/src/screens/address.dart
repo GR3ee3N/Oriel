@@ -100,7 +100,7 @@ class _AddressState extends State<Address> {
     return Stack(children: [
       const Positioned.fill(child: Backdrop()),
       BackHandler(onBack: askExit),
-      PageHead(title: t('address.title')),
+      Positioned(left: D.rootX, top: 72, child: PageHead(title: t('address.title'))),
       Positioned(
         left: D.rootX,
         top: 200,

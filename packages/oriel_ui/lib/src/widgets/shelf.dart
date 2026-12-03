@@ -12,8 +12,7 @@ import 'package:flutter/rendering.dart';
 import '../ui.dart';
 
 class Shelf extends StatefulWidget {
-  const Shelf({super.key, this.top = 590, this.left = 0, this.inset = D.edge, this.lead, this.onScroll, required this.children});
-  final double top, left;
+  const Shelf({super.key, this.inset = D.edge, this.lead, this.onScroll, required this.children});
 
   /// Sections start this far into the box, leaving room for the focus ring.
   final double inset;
@@ -45,6 +44,7 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
   final _box = GlobalKey();
 
   String _scope = 'main';
+  AppThemeData _theme = AppTheme.fallback;
 
   @override
   void initState() {
@@ -57,6 +57,7 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scope = Scope.of(context);
+    _theme = AppTheme.of(context);
   }
 
   @override
@@ -74,7 +75,8 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
     if (px == offset) return;
     offset = px;
     final target = -px;
-    if (move == Duration.zero) {
+    final d = _theme.move;
+    if (d == Duration.zero) {
       _controller.stop();
       _from = _to = target;
       _scrollY.value = target;
@@ -82,7 +84,7 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
       _from = _scrollY.value;
       _to = target;
       _controller
-        ..duration = move
+        ..duration = d
         ..forward(from: 0);
     }
     widget.onScroll?.call(px);
@@ -109,7 +111,7 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
     if (top == null || height == null) return;
     final boxTop = switch (_box.currentContext?.findRenderObject()) {
       RenderBox b => onPage(b).dy,
-      _ => widget.top,
+      _ => 0.0,
     };
     // Sections end in 44px of spacing that may run off the bottom.
     final fits = boxTop + 22 + top + height - 44 <= 1080;
@@ -129,32 +131,26 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
           child: Padding(key: _keys[i], padding: const EdgeInsets.only(bottom: 44), child: c),
         ),
     ];
-    return Positioned(
+    return RepaintBoundary(
       key: _box,
-      left: widget.left,
-      right: 0,
-      top: widget.top,
-      bottom: 0,
-      child: RepaintBoundary(
-        child: ClipRect(
-          child: LayoutBuilder(
-            builder: (_, box) => Stack(clipBehavior: Clip.none, children: [
-              Positioned(
-                left: widget.inset,
-                right: 0,
-                top: 22,
-                child: ValueListenableBuilder<double>(
-                  valueListenable: _scrollY,
-                  builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
-                  child: Padding(
-                    key: _inner,
-                    padding: EdgeInsets.only(top: widget.lead ?? 0),
-                    child: _ShelfColumn(scrollY: _scrollY, lead: widget.lead ?? 0, height: box.maxHeight, children: sections),
-                  ),
+      child: ClipRect(
+        child: LayoutBuilder(
+          builder: (_, box) => Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+              left: widget.inset,
+              right: 0,
+              top: 22,
+              child: ValueListenableBuilder<double>(
+                valueListenable: _scrollY,
+                builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
+                child: Padding(
+                  key: _inner,
+                  padding: EdgeInsets.only(top: widget.lead ?? 0),
+                  child: _ShelfColumn(scrollY: _scrollY, lead: widget.lead ?? 0, height: box.maxHeight, children: sections),
                 ),
               ),
-            ]),
-          ),
+            ),
+          ]),
         ),
       ),
     );

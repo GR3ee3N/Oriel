@@ -112,13 +112,10 @@ class _CodeState extends State<_Code> {
                 ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 48),
-                  child: ValueListenableBuilder(
-                    valueListenable: accent,
-                    builder: (_, a, _) => Text(
-                      code?.code ?? '····',
-                      // Letter spacing also follows the last letter; shift it back to centre the code.
-                      style: inter(160, weight: w750, height: 1, letterSpacing: 0.25 * 160, color: code == null ? C.text3 : a),
-                    ),
+                  child: Text(
+                    code?.code ?? '····',
+                    // Letter spacing also follows the last letter; shift it back to centre the code.
+                    style: inter(160, weight: w750, height: 1, letterSpacing: 0.25 * 160, color: code == null ? C.text3 : AppTheme.of(context).accent),
                   ),
                 ),
               ],
@@ -157,7 +154,7 @@ class _Tile extends StatelessWidget {
           constraints: const BoxConstraints(minWidth: 160),
           child: Column(children: [
             AnimatedScale(
-              scale: focused ? zoom : 1,
+              scale: focused ? AppTheme.of(context).zoom : 1,
               duration: fast,
               curve: ease,
               child: Ring(
@@ -244,7 +241,7 @@ class _CredentialsState extends State<_Credentials> with PrivateInput<_Credentia
     final chars = switch (keys) { _Keys.small => _small, _Keys.capitals => _capitals, _Keys.symbols => _symbols };
     return Stack(children: [
       BackHandler(onBack: widget.onClose),
-      PageHead(title: session.code?.title ?? ''),
+      Positioned(left: D.rootX, top: 72, child: PageHead(title: session.code?.title ?? '')),
       Positioned(
         left: D.rootX,
         top: 180,

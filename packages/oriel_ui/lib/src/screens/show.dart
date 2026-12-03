@@ -125,27 +125,31 @@ class _ShowPageState extends State<ShowPage> {
     final failed = (s == null && show.error != null) || (_seasons == null && seasons.error != null);
     return Stack(children: [
       Positioned.fill(child: Backdrop(art: s?.item.art.backdrop, colors: s?.item.art.colors)),
-      ScrollDim(on: scroll > 0),
+      Positioned.fill(child: ScrollDim(on: scroll > 0)),
       if (failed)
-        DetailFailed(retry: _retry)
+        Positioned(left: D.detailX, top: 300, child: DetailFailed(retry: _retry))
       else if (s == null)
         const DetailSkeleton(show: true)
       else ...[
-        DetailInfo(scroll: scroll, child: _info(s.item, s.logo)),
-        Shelf(
+        Positioned(left: D.detailX, top: 104, width: 1400, child: DetailInfo(scroll: scroll, child: _info(s.item, s.logo))),
+        Positioned(
           top: 160,
           left: 96,
-          inset: 24,
-          lead: _showLead,
-          onScroll: (px) => setState(() => scroll = px),
-          children: [
-            // The next row starts below the screen while the first row has the focus.
-            ConstrainedBox(constraints: const BoxConstraints(minHeight: 520 - 44), child: _firstRow()),
-            if ((s.item.cast ?? const []).isNotEmpty)
-              People(title: t('details.cast'), people: s.item.cast!.take(20).toList(), group: 'cast', onSelect: (p) => openPerson(s.item, p)),
-            for (final hub in (more.value ?? const <media.Row>[]).take(2))
-              TileRow(key: ValueKey(hub.id), title: hubTitle(hub), items: hub.items, group: 'related-${hub.id}', onSelect: open),
-          ],
+          right: 0,
+          bottom: 0,
+          child: Shelf(
+            inset: 24,
+            lead: _showLead,
+            onScroll: (px) => setState(() => scroll = px),
+            children: [
+              // The next row starts below the screen while the first row has the focus.
+              ConstrainedBox(constraints: const BoxConstraints(minHeight: 520 - 44), child: _firstRow()),
+              if ((s.item.cast ?? const []).isNotEmpty)
+                People(title: t('details.cast'), people: s.item.cast!.take(20).toList(), group: 'cast', onSelect: (p) => openPerson(s.item, p)),
+              for (final hub in (more.value ?? const <media.Row>[]).take(2))
+                TileRow(key: ValueKey(hub.id), title: hubTitle(hub), items: hub.items, group: 'related-${hub.id}', onSelect: open),
+            ],
+          ),
         ),
         if (more_)
           Panel<String>(
@@ -159,7 +163,7 @@ class _ShowPageState extends State<ShowPage> {
           ),
         if (description) Reader(title: clean(s.item.title), text: s.item.summary ?? '', onClose: () => setState(() => description = false)),
       ],
-      DetailHead(down: () => _play),
+      Positioned(right: D.safeX, top: 64, child: DetailHead(down: () => _play)),
     ]);
   }
 

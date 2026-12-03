@@ -160,15 +160,15 @@ class _OrielAppState extends State<OrielApp> {
                 ),
               ),
             ),
-            ValueListenableBuilder(
-              valueListenable: noticeMessage,
-              builder: (_, m, _) => m == null
-                  ? const SizedBox.shrink()
-                  : Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 80,
-                      child: Center(
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 80,
+              child: ValueListenableBuilder(
+                valueListenable: noticeMessage,
+                builder: (_, m, _) => m == null
+                    ? const SizedBox.shrink()
+                    : Center(
                         child: Container(
                           constraints: const BoxConstraints(maxWidth: 1400),
                           padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 32),
@@ -176,7 +176,7 @@ class _OrielAppState extends State<OrielApp> {
                           child: Text(m, style: inter(T.fsMeta, color: C.text, height: 1.35)),
                         ),
                       ),
-                    ),
+              ),
             ),
             ValueListenableBuilder(
               valueListenable: exitAsked,
@@ -202,9 +202,11 @@ class _OrielAppState extends State<OrielApp> {
                     )
                   : const SizedBox.shrink(),
             ),
-            ValueListenableBuilder(
-              valueListenable: _saver,
-              builder: (_, on, _) => on ? const Positioned.fill(child: Screensaver()) : const SizedBox.shrink(),
+            Positioned.fill(
+              child: ValueListenableBuilder(
+                valueListenable: _saver,
+                builder: (_, on, _) => on ? const Screensaver() : const SizedBox.shrink(),
+              ),
             ),
           ]);
         },
@@ -221,7 +223,16 @@ class _OrielAppState extends State<OrielApp> {
           child: Transform.flip(
             flipY: true,
             child: FittedBox(
-              child: SizedBox(key: pageKey, width: 1920, height: 1080, child: TextFonts(child: Overlay.wrap(child: _body()))),
+              child: SizedBox(
+                key: pageKey,
+                width: 1920,
+                height: 1080,
+                child: ListenableBuilder(
+                  listenable: prefs,
+                  builder: (_, child) => AppTheme(data: prefs.theme, child: child!),
+                  child: TextFonts(child: Overlay.wrap(child: _body())),
+                ),
+              ),
             ),
           ),
         ),

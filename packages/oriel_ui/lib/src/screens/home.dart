@@ -193,36 +193,40 @@ class _HomeState extends State<Home> {
         )
       else ...[
         Positioned(left: D.rootX, top: 96, width: 1300, height: 360, child: RepaintBoundary(child: HeroInfo(hero: hero))),
-        Shelf(
+        Positioned(
           top: 452,
           left: 168,
-          inset: 24,
-          children: [
-            for (final (i, hub) in rows.take(rowCount).indexed)
-              TileRow(
-                key: ValueKey(hub.id),
-                title: hubTitle(hub),
-                items: hub.items,
-                shape: shapeOf(hub),
-                tilesAhead: tilesAhead,
-                group: 'hub-${hub.id}',
-                autofocus: start == null && i == 0,
-                focusKey: start?.hub == hub.id ? start!.key : null,
-                onFocus: (item) {
-                  if (i + 2 > rowCount && rowCount < rows.length) {
-                    setState(() => rowCount = i + 2);
-                    _fillShelf(rows.length);
-                  }
-                  _anchor = (owner: _owner(), hub: hub.id, key: item.id);
-                  hero.show(item, neighbours(hub.items, item));
-                },
-                onSelect: open,
-              ),
-          ],
+          right: 0,
+          bottom: 0,
+          child: Shelf(
+            inset: 24,
+            children: [
+              for (final (i, hub) in rows.take(rowCount).indexed)
+                TileRow(
+                  key: ValueKey(hub.id),
+                  title: hubTitle(hub),
+                  items: hub.items,
+                  shape: shapeOf(hub),
+                  tilesAhead: tilesAhead,
+                  group: 'hub-${hub.id}',
+                  autofocus: start == null && i == 0,
+                  focusKey: start?.hub == hub.id ? start!.key : null,
+                  onFocus: (item) {
+                    if (i + 2 > rowCount && rowCount < rows.length) {
+                      setState(() => rowCount = i + 2);
+                      _fillShelf(rows.length);
+                    }
+                    _anchor = (owner: _owner(), hub: hub.id, key: item.id);
+                    hero.show(item, neighbours(hub.items, item));
+                  },
+                  onSelect: open,
+                ),
+            ],
+          ),
         ),
       ],
-      const Status(),
-      const Rail(),
+      const Positioned(right: D.safeX, top: 64, child: Clock()),
+      const Positioned.fill(child: Rail()),
       if (picking) ServerPicker(onClose: () => setState(() => picking = false)),
     ]);
   }

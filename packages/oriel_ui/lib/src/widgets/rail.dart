@@ -35,6 +35,7 @@ class Rail extends StatefulWidget {
 class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   late String page;
   late String scope;
+  AppThemeData _theme = AppTheme.fallback;
   bool menu = false;
   bool _wasOpen = false;
   final _entries = <int, FocusEntry>{};
@@ -51,9 +52,10 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
     final open = _isOpen;
     if (open == _wasOpen) return;
     _wasOpen = open;
-    if (open && move > Duration.zero) {
+    final d = _theme.move;
+    if (open && d > Duration.zero) {
       _fade
-        ..duration = move
+        ..duration = d
         ..forward(from: 0.4);
     } else {
       _fade.value = 1;
@@ -81,6 +83,7 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _theme = AppTheme.of(context);
     page = Scope.of(context);
     scope = '$page-rail';
     _opener = _enter;
@@ -167,68 +170,71 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
     }
 
     final user = session.user;
-    return Positioned.fill(
-      child: Scope(
-        name: scope,
-        child: Stack(children: [
-          if (open) ...[
-            const Positioned.fill(child: ColoredBox(color: Color(0x8c0b0d12))),
-            BackHandler(onBack: () => root().route is HomeRoute ? askExit() : goHome()),
-          ],
-          Positioned(
-            left: 0,
-            top: 0,
-            bottom: 0,
-            width: open ? 560 : 176,
-            child: FadeTransition(
-              opacity: _opacity,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(64, 64, 0, 56),
-                decoration: open
-                    ? const BoxDecoration(gradient: LinearGradient(colors: [C.bg, C.bg, Color(0x000b0d12)], stops: [0, 440 / 560, 1]))
-                    : null,
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  _RailItem(
-                    open: open,
-                    profile: true,
-                    label: user?.name ?? '',
-                    onEntry: (e) => _entries[0] = e,
-                    onSelect: () {
-                      if (_accountOptions().isNotEmpty) _setMenu(true);
-                    },
-                    onArrow: (dir) => _step(0, dir),
-                    leading: (_) => Avatar(name: user?.name, photo: user?.photo, size: 52, fontSize: 24),
-                    text: (fg) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(user?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.body, weight: w650, color: fg, height: 1.25)),
-                      Text(
-                        session.serverName ?? '',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: inter(T.caption, weight: FontWeight.w500, color: fg == C.accentText ? fg.withValues(alpha: 0.75) : C.ink3, height: 1.25),
-                      ),
+    return Scope(
+      name: scope,
+      child: Stack(children: [
+        if (open) ...[
+          const Positioned.fill(child: ColoredBox(color: Color(0x8c0b0d12))),
+          BackHandler(onBack: () => root().route is HomeRoute ? askExit() : goHome()),
+        ],
+        Positioned(
+          left: 0,
+          top: 0,
+          bottom: 0,
+          width: open ? 560 : 176,
+          child: FadeTransition(
+            opacity: _opacity,
+            child: Container(
+              padding: const EdgeInsets.fromLTRB(64, 64, 0, 56),
+              decoration: open
+                  ? const BoxDecoration(gradient: LinearGradient(colors: [C.bg, C.bg, Color(0x000b0d12)], stops: [0, 440 / 560, 1]))
+                  : null,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                _RailItem(
+                  open: open,
+                  profile: true,
+                  label: user?.name ?? '',
+                  onEntry: (e) => _entries[0] = e,
+                  onSelect: () {
+                    if (_accountOptions().isNotEmpty) _setMenu(true);
+                  },
+                  onArrow: (dir) => _step(0, dir),
+                  leading: (_) => Avatar(name: user?.name, photo: user?.photo, size: 52, fontSize: 24),
+                  text: (fg) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(user?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.body, weight: w650, color: fg, height: 1.25)),
+                    Text(
+                      session.serverName ?? '',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: inter(T.caption, weight: FontWeight.w500, color: fg == C.accentText ? fg.withValues(alpha: 0.75) : C.ink3, height: 1.25),
+                    ),
+                  ]),
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+                      for (final d in destinations) item(d),
                     ]),
                   ),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
-                        for (final d in destinations) item(d),
-                      ]),
-                    ),
-                  ),
-                  item(settings),
-                ]),
-              ),
+                ),
+                item(settings),
+              ]),
             ),
           ),
-          if (menu)
-            _AccountMenu(
+        ),
+        if (menu)
+          Positioned(
+            left: 52,
+            top: 140,
+            width: 384,
+            child: _AccountMenu(
               scope: scope,
               options: _accountOptions(),
               onClose: () => _setMenu(false),
             ),
-        ]),
-      ),
+          ),
+      ]),
     );
   }
 }
@@ -257,31 +263,29 @@ class _RailItem extends StatelessWidget {
   Widget build(BuildContext context) => Focusable(
         onEntry: onEntry,
         options: FocusOptions(autofocus: autofocus, label: label, onSelect: onSelect, onArrow: onArrow),
-        builder: (context, focused) => ValueListenableBuilder(
-          valueListenable: accent,
-          builder: (_, a, _) {
-            final fg = focused ? C.accentText : (active ? C.ink : C.ink3);
-            final labelColor = focused ? C.accentText : (active ? C.ink : C.ink2);
-            return Stack(clipBehavior: Clip.none, children: [
-              Container(
-                width: open ? 360 : 64,
-                height: 64,
-                padding: open ? EdgeInsets.fromLTRB(profile ? 6 : 16, 0, 16, 0) : null,
-                decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(32)),
-                alignment: open ? Alignment.centerLeft : Alignment.center,
-                child: open
-                    ? Row(children: [leading(fg), const SizedBox(width: 22), Expanded(child: text(labelColor))])
-                    : leading(fg),
+        builder: (context, focused) {
+          final a = AppTheme.of(context).accent;
+          final fg = focused ? C.accentText : (active ? C.ink : C.ink3);
+          final labelColor = focused ? C.accentText : (active ? C.ink : C.ink2);
+          return Stack(clipBehavior: Clip.none, children: [
+            Container(
+              width: open ? 360 : 64,
+              height: 64,
+              padding: open ? EdgeInsets.fromLTRB(profile ? 6 : 16, 0, 16, 0) : null,
+              decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(32)),
+              alignment: open ? Alignment.centerLeft : Alignment.center,
+              child: open
+                  ? Row(children: [leading(fg), const SizedBox(width: 22), Expanded(child: text(labelColor))])
+                  : leading(fg),
+            ),
+            if (active)
+              Positioned(
+                left: -16,
+                top: 18,
+                child: Container(width: 5, height: 28, decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(3))),
               ),
-              if (active)
-                Positioned(
-                  left: -16,
-                  top: 18,
-                  child: Container(width: 5, height: 28, decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(3))),
-                ),
-            ]);
-          },
-        ),
+          ]);
+        },
       );
 }
 
@@ -294,52 +298,45 @@ class _AccountMenu extends StatelessWidget {
   final void Function() onClose;
 
   @override
-  Widget build(BuildContext context) => Positioned(
-        left: 52,
-        top: 140,
-        width: 384,
-        child: FocusLayer(
-          prefix: '$scope-account',
-          portal: false,
-          onBack: onClose,
-          builder: (context, _) => Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(D.rPanel)),
-            child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-              for (final (i, o) in options.indexed)
-                Focusable(
-                  options: FocusOptions(
-                    autofocus: i == 0,
-                    label: o.label,
-                    onSelect: () {
-                      onClose();
-                      o.onSelect();
-                    },
-                    onArrow: (d) {
-                      if (d == Direction.left) onClose();
-                      return d == Direction.left || d == Direction.right;
-                    },
-                  ),
-                  builder: (context, focused) => ValueListenableBuilder(
-                    valueListenable: accent,
-                    builder: (_, a, _) {
-                      final fg = focused ? C.accentText : (o.selected ? C.ink : C.ink2);
-                      return Container(
-                        height: 64,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(32)),
-                        child: Row(children: [
-                          Icon(o.icon, size: 32, color: fg),
-                          const SizedBox(width: 22),
-                          Expanded(child: Text(o.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg))),
-                          if (o.selected) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
-                        ]),
-                      );
-                    },
-                  ),
+  Widget build(BuildContext context) => FocusLayer(
+        prefix: '$scope-account',
+        portal: false,
+        onBack: onClose,
+        builder: (context, _) => Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(D.rPanel)),
+          child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
+            for (final (i, o) in options.indexed)
+              Focusable(
+                options: FocusOptions(
+                  autofocus: i == 0,
+                  label: o.label,
+                  onSelect: () {
+                    onClose();
+                    o.onSelect();
+                  },
+                  onArrow: (d) {
+                    if (d == Direction.left) onClose();
+                    return d == Direction.left || d == Direction.right;
+                  },
                 ),
-            ]),
-          ),
+                builder: (context, focused) {
+                  final a = AppTheme.of(context).accent;
+                  final fg = focused ? C.accentText : (o.selected ? C.ink : C.ink2);
+                  return Container(
+                    height: 64,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(32)),
+                    child: Row(children: [
+                      Icon(o.icon, size: 32, color: fg),
+                      const SizedBox(width: 22),
+                      Expanded(child: Text(o.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg))),
+                      if (o.selected) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
+                    ]),
+                  );
+                },
+              ),
+          ]),
         ),
       );
 }

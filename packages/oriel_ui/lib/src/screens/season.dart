@@ -267,13 +267,14 @@ class _SeasonState extends State<Season> {
     final shift = scrolled ? top + _strip - _scrolledTop : 0.0;
     final shown = _shown;
     final failed = s == null && show.error != null;
+    final move = AppTheme.of(context).move;
     return Stack(clipBehavior: Clip.none, children: [
       Positioned.fill(child: Backdrop(art: s?.item.art.backdrop, colors: s?.item.art.colors)),
-      ScrollDim(on: scrolled),
+      Positioned.fill(child: ScrollDim(on: scrolled)),
       if (failed)
-        DetailFailed(retry: show.reload)
+        Positioned(left: D.detailX, top: 300, child: DetailFailed(retry: show.reload))
       else ...[
-        if (_tabbed) _tabs(scrolled),
+        if (_tabbed) _tabs(scrolled, move),
         Positioned(
           left: D.detailX,
           top: top,
@@ -284,7 +285,7 @@ class _SeasonState extends State<Season> {
             curve: ease,
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _logo(s?.item, s?.logo),
-              if (shown == null) ..._detailsSkeleton() else ..._details(shown),
+              if (shown == null) ..._detailsSkeleton() else ..._details(context, shown),
             ]),
           ),
         ),
@@ -295,7 +296,7 @@ class _SeasonState extends State<Season> {
             curve: ease,
             builder: (_, y, child) => Transform.translate(offset: Offset(0, -y), child: child),
             child: Stack(clipBehavior: Clip.none, children: [
-              Positioned(left: D.safeX, right: 0, top: top + _strip - 24, child: _stripView()),
+              Positioned(left: D.safeX, right: 0, top: top + _strip - 24, child: _stripView(move)),
               if (shown != null) Positioned(left: D.detailX, right: D.safeX, top: top + 628, child: _actions(shown, s?.item)),
               if (_showCast && (s?.item.cast ?? const []).isNotEmpty)
                 Positioned(
@@ -325,14 +326,18 @@ class _SeasonState extends State<Season> {
         if (panel == _Panel.description && shown != null)
           Reader(title: clean(shown.title), text: shown.summary ?? '', onClose: () => setState(() => panel = _Panel.more)),
       ],
-      DetailHead(
-        onHome: (e) => _home = e,
-        down: () => _stills[col],
+      Positioned(
+        right: D.safeX,
+        top: 64,
+        child: DetailHead(
+          onHome: (e) => _home = e,
+          down: () => _stills[col],
+        ),
       ),
     ]);
   }
 
-  Widget _tabs(bool scrolled) {
+  Widget _tabs(bool scrolled, Duration move) {
     final list = _seasons!;
     return Positioned(
       top: 60,
@@ -403,17 +408,15 @@ class _SeasonState extends State<Season> {
         Block(width: 700, height: 22, top: 14),
       ];
 
-  List<Widget> _details(Item e) {
+  List<Widget> _details(BuildContext context, Item e) {
     final f = full?.value;
     final badgeList = f != null && f.id == e.id ? badges(f) : const <String>[];
-    final seen = ValueListenableBuilder(
-      valueListenable: accent,
-      builder: (_, a, _) => Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon('check', size: 22, color: a, strokeWidth: 3),
-        const SizedBox(width: 6),
-        Text(t('episode.watched'), style: inter(T.meta, weight: FontWeight.w600, color: a)),
-      ]),
-    );
+    final a = AppTheme.of(context).accent;
+    final seen = Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon('check', size: 22, color: a, strokeWidth: 3),
+      const SizedBox(width: 6),
+      Text(t('episode.watched'), style: inter(T.meta, weight: FontWeight.w600, color: a)),
+    ]);
     final summary = clean(episodeText(e, e.summary));
     return [
       Padding(
@@ -443,7 +446,7 @@ class _SeasonState extends State<Season> {
 
   // Clipped at the page's safe edge, so stills scrolled past leave the page;
   // the padding leaves room for the focus ring and zoom.
-  Widget _stripView() {
+  Widget _stripView(Duration move) {
     final list = _list;
     final below = zone == _Zone.actions || zone == _Zone.cast;
     Widget body;
@@ -569,6 +572,7 @@ class _Still extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
     final p = progress(item);
     final card = DecoratedBox(
       decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rCard)),
@@ -602,7 +606,7 @@ class _Still extends StatelessWidget {
                 height: 36,
                 decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: ValueListenableBuilder(valueListenable: accent, builder: (_, a, _) => Icon('check', size: 22, color: a, strokeWidth: 3)),
+                child: Icon('check', size: 22, color: theme.accent, strokeWidth: 3),
               ),
             ),
           if (p > 0)
@@ -618,12 +622,9 @@ class _Still extends StatelessWidget {
                     alignment: Alignment.centerLeft,
                     child: FractionallySizedBox(
                       widthFactor: p,
-                      child: ValueListenableBuilder(
-                        valueListenable: accent,
-                        builder: (_, a, _) => DecoratedBox(
-                          decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(3)),
-                          child: const SizedBox.expand(),
-                        ),
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(color: theme.accent, borderRadius: BorderRadius.circular(3)),
+                        child: const SizedBox.expand(),
                       ),
                     ),
                   ),
@@ -645,8 +646,8 @@ class _Still extends StatelessWidget {
         onArrow: onArrow,
       ),
       builder: (context, focused) => AnimatedScale(
-        scale: focused ? zoom : 1,
-        duration: move,
+        scale: focused ? theme.zoom : 1,
+        duration: theme.move,
         curve: ease,
         child: Ring(
           on: focused || (below && current),

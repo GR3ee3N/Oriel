@@ -215,7 +215,7 @@ class _TileRowState extends State<TileRow> {
         width: double.infinity,
         child: TweenAnimationBuilder<double>(
           tween: Tween(end: -first * step),
-          duration: move,
+          duration: AppTheme.of(context).move,
           curve: ease,
           builder: (context, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
           child: Stack(clipBehavior: Clip.none, children: [

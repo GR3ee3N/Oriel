@@ -24,11 +24,39 @@ abstract final class C {
   static const ink3 = Color(0xff8d93a4);
 }
 
-/// The accent colour; Settings changes it.
-final accent = ValueNotifier<Color>(const Color(0xff8c9eff));
+/// Theme values that Settings can change at runtime.
+class AppThemeData {
+  const AppThemeData({this.accent = const Color(0xff8c9eff), this.reduceMotion = false});
 
-/// Reduce motion keeps rings and fills but drops zoom and slides.
-final reduceMotion = ValueNotifier<bool>(false);
+  /// The accent colour; Settings changes it.
+  final Color accent;
+
+  /// Reduce motion keeps rings and fills but drops zoom and slides.
+  final bool reduceMotion;
+
+  /// Focus movement: zoom and slides; none with reduced motion.
+  Duration get move => reduceMotion ? Duration.zero : const Duration(milliseconds: 200);
+  Duration get fadeTime => reduceMotion ? const Duration(milliseconds: 80) : const Duration(milliseconds: 400);
+  double get zoom => reduceMotion ? 1 : 1.05;
+
+  @override
+  bool operator ==(Object other) => other is AppThemeData && accent == other.accent && reduceMotion == other.reduceMotion;
+
+  @override
+  int get hashCode => Object.hash(accent, reduceMotion);
+}
+
+class AppTheme extends InheritedWidget {
+  const AppTheme({super.key, required this.data, required super.child});
+  final AppThemeData data;
+
+  static const fallback = AppThemeData();
+
+  static AppThemeData of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppTheme>()?.data ?? fallback;
+
+  @override
+  bool updateShouldNotify(AppTheme old) => data != old.data;
+}
 
 abstract final class T {
   static const display = 72.0;
@@ -55,11 +83,6 @@ abstract final class D {
 
 const ease = Cubic(0.2, 0.7, 0.2, 1);
 const fast = Duration(milliseconds: 120);
-
-/// Focus movement: zoom and slides; none with reduced motion.
-Duration get move => reduceMotion.value ? Duration.zero : const Duration(milliseconds: 200);
-Duration get fadeTime => reduceMotion.value ? const Duration(milliseconds: 80) : const Duration(milliseconds: 400);
-double get zoom => reduceMotion.value ? 1 : 1.05;
 
 /// Inter at the given size and weight.
 TextStyle inter(double size, {FontWeight weight = w450, Color color = C.text, double? height, double? letterSpacing, List<FontFeature>? features}) => TextStyle(

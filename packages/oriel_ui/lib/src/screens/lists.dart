@@ -27,7 +27,7 @@ class _TitlesState extends State<Titles> {
     final actions = widget.queue != null && (total ?? 0) > 0;
     return Stack(children: [
       const Positioned.fill(child: ScreenBg()),
-      PageHead(title: widget.title, left: D.detailX, note: total != null ? t('count.titles', {'n': total!}) : null),
+      Positioned(left: D.detailX, top: 72, child: PageHead(title: widget.title, note: total != null ? t('count.titles', {'n': total!}) : null)),
       if (actions)
         Positioned(
           left: D.detailX,
@@ -50,7 +50,7 @@ class _TitlesState extends State<Titles> {
           empty: Message(icon: 'movie', title: t('library.empty', {'library': widget.title})),
         ),
       ),
-      const DetailHead(),
+      const Positioned(right: D.safeX, top: 64, child: DetailHead()),
     ]);
   }
 }
@@ -62,7 +62,7 @@ class Playlists extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Stack(children: [
         const Positioned.fill(child: ScreenBg()),
-        PageHead(title: t('nav.playlists')),
+        Positioned(left: D.rootX, top: 72, child: PageHead(title: t('nav.playlists'))),
         Positioned(
           left: D.rootX - 24,
           top: 160,
@@ -75,8 +75,8 @@ class Playlists extends StatelessWidget {
             empty: Message(icon: 'playlist', title: t('playlists.empty'), body: t('playlists.emptyHint')),
           ),
         ),
-        const Status(),
-        const Rail(),
+        const Positioned(right: D.safeX, top: 64, child: Clock()),
+        const Positioned.fill(child: Rail()),
       ]);
 }
 
@@ -180,9 +180,13 @@ class _WatchlistState extends State<WatchlistPage> {
     final library = session.libraries.firstOrNull;
     return Stack(children: [
       const Positioned.fill(child: ScreenBg()),
-      PageHead(
-        title: t('nav.watchlist'),
-        note: all.isNotEmpty && known ? t('watchlist.summary', {'total': t('count.titles', {'n': all.length}), 'local': local, 'server': server}) : null,
+      Positioned(
+        left: D.rootX,
+        top: 72,
+        child: PageHead(
+          title: t('nav.watchlist'),
+          note: all.isNotEmpty && known ? t('watchlist.summary', {'total': t('count.titles', {'n': all.length}), 'local': local, 'server': server}) : null,
+        ),
       ),
       if (all.isEmpty && (loaded || failed))
         Positioned(
@@ -230,8 +234,8 @@ class _WatchlistState extends State<WatchlistPage> {
           ),
         ),
       ],
-      const Status(),
-      const Rail(),
+      const Positioned(right: D.safeX, top: 64, child: Clock()),
+      const Positioned.fill(child: Rail()),
       if (panel)
         Panel<_WatchlistSort>(
           title: t('library.sort'),
@@ -285,34 +289,39 @@ class _RemoteState extends State<Remote> {
     final item = v ?? Item(id: widget.guid, kind: Kind.movie, title: widget.title);
     return Stack(children: [
       Positioned.fill(child: Backdrop(art: v?.art.backdrop)),
-      DetailInfo(
-        scroll: 0,
-        child: Info(
-          item: item,
-          meta: v != null ? metaFor(v) : null,
-          badges: v != null ? badges(v) : const [],
-          summary: v?.summary,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 14),
-              child: Text((v?.genres ?? const []).take(3).join(' · '), maxLines: 1, softWrap: false, style: inter(T.caption, color: C.ink3, height: 1.35)),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 18),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 840),
-                child: Text(t('details.notOnServerHint', {'server': session.serverName ?? ''}), style: inter(T.meta, color: C.ink2, height: 1.5)),
+      Positioned(
+        left: D.detailX,
+        top: 104,
+        width: 1400,
+        child: DetailInfo(
+          scroll: 0,
+          child: Info(
+            item: item,
+            meta: v != null ? metaFor(v) : null,
+            badges: v != null ? badges(v) : const [],
+            summary: v?.summary,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text((v?.genres ?? const []).take(3).join(' · '), maxLines: 1, softWrap: false, style: inter(T.caption, color: C.ink3, height: 1.35)),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 34),
-              child: Button(icon: 'close', label: t('action.removeWatchlist'), autofocus: true, group: 'actions', onSelect: _remove),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.only(top: 18),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 840),
+                  child: Text(t('details.notOnServerHint', {'server': session.serverName ?? ''}), style: inter(T.meta, color: C.ink2, height: 1.5)),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 34),
+                child: Button(icon: 'close', label: t('action.removeWatchlist'), autofocus: true, group: 'actions', onSelect: _remove),
+              ),
+            ],
+          ),
         ),
       ),
       if (!loading && v == null) Positioned(left: D.detailX, top: 300, child: Text(clean(widget.title), style: inter(T.meta, color: C.ink2))),
-      const DetailHead(),
+      const Positioned(right: D.safeX, top: 64, child: DetailHead()),
     ]);
   }
 }

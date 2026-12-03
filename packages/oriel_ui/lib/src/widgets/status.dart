@@ -46,14 +46,6 @@ class _ClockState extends State<Clock> {
       );
 }
 
-/// Clock at the top right of browse pages.
-class Status extends StatelessWidget {
-  const Status({super.key});
-
-  @override
-  Widget build(BuildContext context) => const Positioned(right: D.safeX, top: 64, child: Clock());
-}
-
 /// Home button beside the clock at the top right of detail pages. Down
 /// returns to [down], the page's main button, rather than the nearest thing
 /// below the corner.
@@ -65,28 +57,24 @@ class DetailHead extends StatelessWidget {
   final void Function(FocusEntry e)? onHome;
 
   @override
-  Widget build(BuildContext context) => Positioned(
-        right: D.safeX,
-        top: 64,
-        child: Row(children: [
-          Button(
-            small: true,
-            icon: 'home',
-            label: t('action.home'),
-            group: 'head',
-            initial: false,
-            onEntry: onHome,
-            onSelect: goHome,
-            onArrow: (d) {
-              if (d != Direction.down) return false;
-              final target = down?.call();
-              if (target == null) return false;
-              nav.focusOn(target);
-              return true;
-            },
-          ),
-          const SizedBox(width: 18),
-          const Clock(),
-        ]),
-      );
+  Widget build(BuildContext context) => Row(children: [
+        Button(
+          small: true,
+          icon: 'home',
+          label: t('action.home'),
+          group: 'head',
+          initial: false,
+          onEntry: onHome,
+          onSelect: goHome,
+          onArrow: (d) {
+            if (d != Direction.down) return false;
+            final target = down?.call();
+            if (target == null) return false;
+            nav.focusOn(target);
+            return true;
+          },
+        ),
+        const SizedBox(width: 18),
+        const Clock(),
+      ]);
 }

@@ -175,7 +175,7 @@ class _StripState extends State<Strip> {
         builder: (context, focused) => SizedBox(
           width: 304,
           child: AnimatedScale(
-            scale: focused ? zoom : 1,
+            scale: focused ? AppTheme.of(context).zoom : 1,
             duration: fast,
             curve: ease,
             alignment: Alignment.bottomCenter,
@@ -328,7 +328,7 @@ class _StripState extends State<Strip> {
               maxWidth: double.infinity,
               child: TweenAnimationBuilder<double>(
                 tween: Tween(end: -first * _pitch),
-                duration: move,
+                duration: AppTheme.of(context).move,
                 curve: ease,
                 builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
                 child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, spacing: 24, children: cards),

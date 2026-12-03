@@ -19,17 +19,14 @@ class SplashButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Focusable(
         options: FocusOptions(autofocus: autofocus, label: label, onSelect: onSelect),
-        builder: (context, focused) => ValueListenableBuilder(
-          valueListenable: accent,
-          builder: (_, a, _) => Lift(
-            on: focused,
-            child: Container(
-              height: 64,
-              padding: const EdgeInsets.symmetric(horizontal: 32),
-              decoration: BoxDecoration(color: focused ? a : C.bgRaise2, borderRadius: BorderRadius.circular(8)),
-              alignment: Alignment.center,
-              child: Text(label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
-            ),
+        builder: (context, focused) => Lift(
+          on: focused,
+          child: Container(
+            height: 64,
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : C.bgRaise2, borderRadius: BorderRadius.circular(8)),
+            alignment: Alignment.center,
+            child: Text(label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
           ),
         ),
       );
@@ -248,10 +245,7 @@ class _BarState extends State<_Bar> with SingleTickerProviderStateMixin {
             alignment: Alignment.centerLeft,
             child: SlideTransition(
               position: position,
-              child: ValueListenableBuilder(
-                valueListenable: accent,
-                builder: (_, a, _) => Container(width: 280 * 0.35, height: 4, decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(2))),
-              ),
+              child: Container(width: 280 * 0.35, height: 4, decoration: BoxDecoration(color: AppTheme.of(context).accent, borderRadius: BorderRadius.circular(2))),
             ),
           ),
         ),

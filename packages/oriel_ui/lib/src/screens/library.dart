@@ -44,20 +44,15 @@ String _queryKey(TitleQuery q) {
 
 /// The page's title at the top left, as on library and list pages.
 class PageHead extends StatelessWidget {
-  const PageHead({super.key, required this.title, this.left = D.rootX, this.note});
+  const PageHead({super.key, required this.title, this.note});
   final String title;
-  final double left;
   final String? note;
 
   @override
-  Widget build(BuildContext context) => Positioned(
-        left: left,
-        top: 72,
-        child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Text(title, style: inter(T.title, weight: FontWeight.w700, height: 1.15)),
-          if (note != null) ...[const SizedBox(width: 24), Text(note!, style: inter(T.meta, color: C.ink3))],
-        ]),
-      );
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Text(title, style: inter(T.title, weight: FontWeight.w700, height: 1.15)),
+        if (note != null) ...[const SizedBox(width: 24), Text(note!, style: inter(T.meta, color: C.ink3))],
+      ]);
 }
 
 class LibraryPage extends StatefulWidget {
@@ -108,7 +103,7 @@ class _LibraryState extends State<LibraryPage> {
       Positioned.fill(
         child: v == LibraryView.recommended ? ListenableBuilder(listenable: hero, builder: (_, _) => Backdrop(art: hero.art, colors: hero.colors)) : const ScreenBg(),
       ),
-      PageHead(title: widget.title),
+      Positioned(left: D.rootX, top: 72, child: PageHead(title: widget.title)),
       Positioned(
         left: D.rootX - 22,
         top: 160,
@@ -130,8 +125,8 @@ class _LibraryState extends State<LibraryPage> {
         ]),
       ),
       switch (v) {
-        LibraryView.recommended => _Recommended(key: const ValueKey('recommended'), section: widget.section, hero: hero),
-        LibraryView.library => _Titles(key: const ValueKey('library'), section: widget.section, title: widget.title, type: type, state: state, update: update),
+        LibraryView.recommended => Positioned.fill(child: _Recommended(key: const ValueKey('recommended'), section: widget.section, hero: hero)),
+        LibraryView.library => Positioned.fill(child: _Titles(key: const ValueKey('library'), section: widget.section, title: widget.title, type: type, state: state, update: update)),
         LibraryView.collections => Positioned(
             key: const ValueKey('collections'),
             left: D.rootX - 24,
@@ -146,8 +141,8 @@ class _LibraryState extends State<LibraryPage> {
             ),
           ),
       },
-      const Status(),
-      const Rail(),
+      const Positioned(right: D.safeX, top: 64, child: Clock()),
+      const Positioned.fill(child: Rail()),
     ]);
   }
 }
@@ -185,18 +180,20 @@ class _RecommendedState extends State<_Recommended> {
   @override
   Widget build(BuildContext context) {
     final rows = hubs.value ?? const <media.Row>[];
-    return Positioned.fill(
-      child: Stack(children: [
-        Positioned(left: D.rootX, top: 232, width: 1300, height: 260, child: RepaintBoundary(child: HeroInfo(hero: widget.hero, compact: true))),
-        if (hubs.error != null)
-          Positioned(
-            left: D.rootX,
-            top: 560,
-            child: Message(icon: 'warning', title: t('error.server', {'server': session.serverName ?? ''}), body: t('error.serverHint')),
-          ),
-        Shelf(
-          top: 506,
-          left: 168,
+    return Stack(children: [
+      Positioned(left: D.rootX, top: 232, width: 1300, height: 260, child: RepaintBoundary(child: HeroInfo(hero: widget.hero, compact: true))),
+      if (hubs.error != null)
+        Positioned(
+          left: D.rootX,
+          top: 560,
+          child: Message(icon: 'warning', title: t('error.server', {'server': session.serverName ?? ''}), body: t('error.serverHint')),
+        ),
+      Positioned(
+        top: 506,
+        left: 168,
+        right: 0,
+        bottom: 0,
+        child: Shelf(
           inset: 24,
           children: [
             for (final (i, hub) in rows.indexed)
@@ -212,8 +209,8 @@ class _RecommendedState extends State<_Recommended> {
               ),
           ],
         ),
-      ]),
-    );
+      ),
+    ]);
   }
 }
 
@@ -302,70 +299,75 @@ class _TitlesState extends State<_Titles> {
   Widget build(BuildContext context) {
     final az = letters?.value;
     final set = filters.length;
-    return Positioned.fill(
-      child: Stack(children: [
-        Positioned(
-          left: D.rootX,
-          right: D.safeX,
-          top: 240,
-          child: Row(children: [
-            Chip(icon: 'sort', label: t('library.sort'), value: _sorts.where((s) => s.value == query.sort).firstOrNull?.label, group: 'tools', onSelect: () => setState(() => panel = _Panel.sort)),
-            const SizedBox(width: 14),
-            _FilterChip(filters: filters, section: widget.section, fallback: set > 1 ? '$set' : null, onSelect: () => setState(() => panel = _Panel.filter)),
-            const SizedBox(width: 14),
-            Chip(
-              label: t('library.show'),
-              value: query.unwatched ? t('library.unwatched') : t('library.all'),
-              on: query.unwatched,
-              group: 'tools',
-              onSelect: () => _setQuery(unwatched: !query.unwatched),
-            ),
-            const Spacer(),
-            Text(_count, style: inter(T.caption, color: C.ink3, features: const [FontFeature.tabularFigures()])),
-          ]),
+    return Stack(children: [
+      Positioned(
+        left: D.rootX,
+        right: D.safeX,
+        top: 240,
+        child: Row(children: [
+          Chip(icon: 'sort', label: t('library.sort'), value: _sorts.where((s) => s.value == query.sort).firstOrNull?.label, group: 'tools', onSelect: () => setState(() => panel = _Panel.sort)),
+          const SizedBox(width: 14),
+          _FilterChip(filters: filters, section: widget.section, fallback: set > 1 ? '$set' : null, onSelect: () => setState(() => panel = _Panel.filter)),
+          const SizedBox(width: 14),
+          Chip(
+            label: t('library.show'),
+            value: query.unwatched ? t('library.unwatched') : t('library.all'),
+            on: query.unwatched,
+            group: 'tools',
+            onSelect: () => _setQuery(unwatched: !query.unwatched),
+          ),
+          const Spacer(),
+          Text(_count, style: inter(T.caption, color: C.ink3, features: const [FontFeature.tabularFigures()])),
+        ]),
+      ),
+      Positioned(
+        left: D.rootX - 24,
+        top: 308,
+        width: 1488,
+        bottom: 0,
+        child: Grid(
+          listKey: '${widget.section}/${_queryKey(query)}',
+          load: (start, size) => provider().titles(widget.section, query, Page(start, size)),
+          onSelect: open,
+          onTotal: (n) => setState(() => total = n),
+          onPending: (p) => setState(() => pending = p),
+          jump: jump,
+          empty: filtered
+              ? Message(icon: 'filter', title: t('library.emptyFiltered', {'library': widget.title}), children: [
+                  Button(icon: 'restart', label: t('action.clearFilters'), autofocus: true, onSelect: () => _setQuery(filters: const {}, unwatched: false)),
+                ])
+              : Message(icon: 'movie', title: t('library.empty', {'library': widget.title})),
         ),
+      ),
+      if (query.sort == Sort.title && az != null && az.isNotEmpty)
         Positioned(
-          left: D.rootX - 24,
-          top: 308,
-          width: 1488,
-          bottom: 0,
-          child: Grid(
-            listKey: '${widget.section}/${_queryKey(query)}',
-            load: (start, size) => provider().titles(widget.section, query, Page(start, size)),
-            onSelect: open,
-            onTotal: (n) => setState(() => total = n),
-            onPending: (p) => setState(() => pending = p),
-            jump: jump,
-            empty: filtered
-                ? Message(icon: 'filter', title: t('library.emptyFiltered', {'library': widget.title}), children: [
-                    Button(icon: 'restart', label: t('action.clearFilters'), autofocus: true, onSelect: () => _setQuery(filters: const {}, unwatched: false)),
-                  ])
-                : Message(icon: 'movie', title: t('library.empty', {'library': widget.title})),
-          ),
+          left: 1736,
+          top: 332,
+          width: 64,
+          height: 660,
+          child: _Letters(letters: az, onJump: (index) => setState(() => jump = (index: index, n: ++jumps))),
         ),
-        if (query.sort == Sort.title && az != null && az.isNotEmpty) _Letters(letters: az, onJump: (index) => setState(() => jump = (index: index, n: ++jumps))),
-        if (panel == _Panel.sort)
-          Panel<Sort>(
-            title: t('library.sort'),
-            options: [for (final s in _sorts) PanelOption(label: s.label, value: s.value)],
-            selected: query.sort,
-            onChoose: (sort) {
-              setState(() => panel = null);
-              _setQuery(sort: sort);
-            },
-            onClose: () => setState(() => panel = null),
-          ),
-        if (panel == _Panel.filter)
-          _FilterPanel(
-            section: widget.section,
-            type: widget.type,
-            filters: filters,
-            matches: total,
-            onChange: (next) => _setQuery(filters: next),
-            onClose: () => setState(() => panel = null),
-          ),
-      ]),
-    );
+      if (panel == _Panel.sort)
+        Panel<Sort>(
+          title: t('library.sort'),
+          options: [for (final s in _sorts) PanelOption(label: s.label, value: s.value)],
+          selected: query.sort,
+          onChoose: (sort) {
+            setState(() => panel = null);
+            _setQuery(sort: sort);
+          },
+          onClose: () => setState(() => panel = null),
+        ),
+      if (panel == _Panel.filter)
+        _FilterPanel(
+          section: widget.section,
+          type: widget.type,
+          filters: filters,
+          matches: total,
+          onChange: (next) => _setQuery(filters: next),
+          onClose: () => setState(() => panel = null),
+        ),
+    ]);
   }
 }
 
@@ -556,45 +558,36 @@ class _LettersState extends State<_Letters> {
   Widget build(BuildContext context) {
     final n = widget.letters.length;
     final offset = (at - _visible ~/ 2).clamp(0, (n - _visible).clamp(0, 1 << 30)) * _step;
-    return Positioned(
-      left: 1736,
-      top: 332,
-      width: 64,
-      height: 660,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topCenter,
-          maxHeight: double.infinity,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: offset),
-            duration: move,
-            curve: ease,
-            builder: (_, y, child) => Transform.translate(offset: Offset(0, -y), child: child),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              for (final (i, l) in widget.letters.indexed)
-                Focusable(
-                  onEntry: (e) => _entries[i] = e,
-                  options: FocusOptions(
-                    group: 'az',
-                    area: 'az',
-                    label: l.key,
-                    onFocus: () => setState(() => at = i),
-                    onArrow: (d) => _arrow(i, d),
-                    onSelect: () => widget.onJump(l.start),
-                  ),
-                  builder: (context, focused) => ValueListenableBuilder(
-                    valueListenable: accent,
-                    builder: (_, a, _) => Container(
-                      width: 52,
-                      height: 44,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(22)),
-                      child: Text(l.key, style: inter(22, weight: FontWeight.w700, color: focused ? C.accentText : C.ink3)),
-                    ),
-                  ),
+    return ClipRect(
+      child: OverflowBox(
+        alignment: Alignment.topCenter,
+        maxHeight: double.infinity,
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: offset),
+          duration: AppTheme.of(context).move,
+          curve: ease,
+          builder: (_, y, child) => Transform.translate(offset: Offset(0, -y), child: child),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final (i, l) in widget.letters.indexed)
+              Focusable(
+                onEntry: (e) => _entries[i] = e,
+                options: FocusOptions(
+                  group: 'az',
+                  area: 'az',
+                  label: l.key,
+                  onFocus: () => setState(() => at = i),
+                  onArrow: (d) => _arrow(i, d),
+                  onSelect: () => widget.onJump(l.start),
                 ),
-            ]),
-          ),
+                builder: (context, focused) => Container(
+                  width: 52,
+                  height: 44,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : null, borderRadius: BorderRadius.circular(22)),
+                  child: Text(l.key, style: inter(22, weight: FontWeight.w700, color: focused ? C.accentText : C.ink3)),
+                ),
+              ),
+          ]),
         ),
       ),
     );

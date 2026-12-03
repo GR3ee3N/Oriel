@@ -49,13 +49,13 @@ String _creditsLabel(CreditsMode m) => switch (m) {
       CreditsMode.auto => t('settings.automatically'),
     };
 
-_Setting _quality(String label, String key, int Function() get) => _Setting.choice(
+_Setting _quality(String label, int Function() get, void Function(int) set) => _Setting.choice(
       label: label,
       hint: t('settings.qualityHint'),
       value: () => qualityOf(get()).label,
       options: () => [for (final q in qualities) PanelOption(label: q.label, value: q.kbps)],
       selected: get,
-      onChoose: (kbps) => setPref(key, kbps),
+      onChoose: (kbps) => set(kbps as int),
     );
 
 String _fontsStatus() {
@@ -86,14 +86,14 @@ class _SettingsState extends State<Settings> {
   @override
   void initState() {
     super.initState();
-    for (final l in <Listenable>[prefsVersion, spoilerVersion, appSteady]) {
+    for (final l in <Listenable>[prefs, spoilerVersion, appSteady]) {
       l.addListener(_changed);
     }
   }
 
   @override
   void dispose() {
-    for (final l in <Listenable>[prefsVersion, spoilerVersion, appSteady]) {
+    for (final l in <Listenable>[prefs, spoilerVersion, appSteady]) {
       l.removeListener(_changed);
     }
     super.dispose();
@@ -110,15 +110,15 @@ class _SettingsState extends State<Settings> {
       (
         label: t('settings.playback'),
         settings: [
-          _quality(t('settings.qualityLocal'), 'qualityLocal', () => prefs.qualityLocal),
-          _quality(t('settings.qualityRemote'), 'qualityRemote', () => prefs.qualityRemote),
-          _onOff(t('settings.skipIntros'), '', () => prefs.autoSkipIntro, (on) => setPref('autoSkipIntro', on), [t('settings.manually'), t('settings.automatically')]),
+          _quality(t('settings.qualityLocal'), () => prefs.qualityLocal, prefs.setQualityLocal),
+          _quality(t('settings.qualityRemote'), () => prefs.qualityRemote, prefs.setQualityRemote),
+          _onOff(t('settings.skipIntros'), '', () => prefs.autoSkipIntro, prefs.setAutoSkipIntro, [t('settings.manually'), t('settings.automatically')]),
           _Setting.choice(
             label: t('settings.skipCredits'),
             value: () => _creditsLabel(prefs.skipCredits),
-            options: () => [for (final m in CreditsMode.values) PanelOption(label: _creditsLabel(m), value: m.name)],
-            selected: () => prefs.skipCredits.name,
-            onChoose: (name) => setPref('skipCredits', name),
+            options: () => [for (final m in CreditsMode.values) PanelOption(label: _creditsLabel(m), value: m)],
+            selected: () => prefs.skipCredits,
+            onChoose: (mode) => prefs.setSkipCredits(mode as CreditsMode),
           ),
         ],
       ),
@@ -131,12 +131,12 @@ class _SettingsState extends State<Settings> {
             swatch: () => accentOf(prefs.accent).color,
             options: () => [for (final a in accents) PanelOption(label: a.label, value: a.id, swatch: a.color)],
             selected: () => prefs.accent,
-            onChoose: (id) => setPref('accent', id),
+            onChoose: (id) => prefs.setAccent(id as String),
           ),
           _onOff(t('settings.spoilers'), t('settings.spoilersHint'), () => hidesUnwatched(user?.id), (on) {
             if (user != null) setHidesUnwatched(user.id, on);
           }),
-          _onOff(t('settings.motion'), t('settings.motionHint'), () => prefs.reduceMotion, (on) => setPref('reduceMotion', on)),
+          _onOff(t('settings.motion'), t('settings.motionHint'), () => prefs.reduceMotion, prefs.setReduceMotion),
           if (fonts != null)
             _Setting.action(
               label: t('settings.fonts'),
@@ -165,7 +165,7 @@ class _SettingsState extends State<Settings> {
               selected: () => session.serverId ?? '',
               onChoose: (id) => chooseServer(id as String),
             ),
-          if (session.multiUser) _onOff(t('settings.autoSignIn'), t('settings.autoSignInHint'), () => prefs.autoSignIn, (on) => setPref('autoSignIn', on)),
+          if (session.multiUser) _onOff(t('settings.autoSignIn'), t('settings.autoSignInHint'), () => prefs.autoSignIn, prefs.setAutoSignIn),
           _Setting.action(label: t('action.signOut'), onSelect: () => setState(() => leaving = true)),
         ],
       ),
@@ -174,7 +174,7 @@ class _SettingsState extends State<Settings> {
         settings: [
           _Setting.action(label: t('settings.version'), value: () => '$product $version'),
           _Setting.action(label: t('settings.server'), hint: session.serverAddress, value: () => session.serverName ?? ''),
-          _onOff(t('settings.debugLog'), t('settings.debugLogHint'), () => prefs.debugLog, (on) => setPref('debugLog', on)),
+          _onOff(t('settings.debugLog'), t('settings.debugLogHint'), () => prefs.debugLog, prefs.setDebugLog),
         ],
       ),
     ];
@@ -195,7 +195,7 @@ class _SettingsState extends State<Settings> {
     final o = open;
     return Stack(children: [
       const Positioned.fill(child: ScreenBg()),
-      PageHead(title: t('nav.settings')),
+      Positioned(left: D.rootX, top: 72, child: PageHead(title: t('nav.settings'))),
       Positioned(
         left: D.rootX,
         top: 200,
@@ -205,9 +205,9 @@ class _SettingsState extends State<Settings> {
             Focusable(
               onEntry: (e) => _categories[i] = e,
               options: FocusOptions(group: 'categories', autofocus: i == 0, label: c.label, onFocus: () => setState(() => category = i)),
-              builder: (context, focused) => ValueListenableBuilder(
-                valueListenable: accent,
-                builder: (_, a, _) => Container(
+              builder: (context, focused) {
+                final a = AppTheme.of(context).accent;
+                return Container(
                   height: 64,
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   alignment: Alignment.centerLeft,
@@ -217,8 +217,8 @@ class _SettingsState extends State<Settings> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(c.label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : (i == category ? C.ink : C.ink2))),
-                ),
-              ),
+                );
+              },
             ),
         ]),
       ),
@@ -230,8 +230,8 @@ class _SettingsState extends State<Settings> {
           for (final (i, s) in current.settings.indexed) _row(s, i == 0),
         ]),
       ),
-      const Status(),
-      const Rail(),
+      const Positioned(right: D.safeX, top: 64, child: Clock()),
+      const Positioned.fill(child: Rail()),
       if (o != null)
         Panel<Object>(
           title: o.label,
@@ -284,40 +284,38 @@ class _SettingsState extends State<Settings> {
             return true;
           },
         ),
-        builder: (context, focused) => ValueListenableBuilder(
-          valueListenable: accent,
-          builder: (_, a, _) {
-            final fg = focused ? C.accentText : C.ink;
-            final dim = focused ? C.accentText : C.ink3;
-            final swatch = s.swatch?.call();
-            return Container(
-              constraints: const BoxConstraints(minHeight: 84),
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(12)),
-              child: Row(children: [
-                Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                    Text(s.label, style: inter(T.body, color: fg)),
-                    if (s.hint != null && s.hint!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(s.hint!, style: inter(T.caption, color: dim))),
-                  ]),
-                ),
-                const SizedBox(width: 40),
-                if (swatch != null) ...[
-                  Container(
-                    width: 28,
-                    height: 28,
-                    decoration: BoxDecoration(
-                      color: swatch,
-                      shape: BoxShape.circle,
-                      boxShadow: [BoxShadow(color: focused ? C.accentText : const Color(0x1fffffff), spreadRadius: 3)],
-                    ),
+        builder: (context, focused) {
+          final a = AppTheme.of(context).accent;
+          final fg = focused ? C.accentText : C.ink;
+          final dim = focused ? C.accentText : C.ink3;
+          final swatch = s.swatch?.call();
+          return Container(
+            constraints: const BoxConstraints(minHeight: 84),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(12)),
+            child: Row(children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                  Text(s.label, style: inter(T.body, color: fg)),
+                  if (s.hint != null && s.hint!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(s.hint!, style: inter(T.caption, color: dim))),
+                ]),
+              ),
+              const SizedBox(width: 40),
+              if (swatch != null) ...[
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: swatch,
+                    shape: BoxShape.circle,
+                    boxShadow: [BoxShadow(color: focused ? C.accentText : const Color(0x1fffffff), spreadRadius: 3)],
                   ),
-                  const SizedBox(width: 14),
-                ],
-                Text(s.value(), maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w500, color: focused ? C.accentText : C.ink2)),
-              ]),
-            );
-          },
-        ),
+                ),
+                const SizedBox(width: 14),
+              ],
+              Text(s.value(), maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w500, color: focused ? C.accentText : C.ink2)),
+            ]),
+          );
+        },
       );
 }

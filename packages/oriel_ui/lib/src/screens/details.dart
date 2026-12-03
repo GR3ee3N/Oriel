@@ -10,26 +10,24 @@ const detailLead = 588.0;
 /// The page's info, faded and moved up as far as the rows scroll, so it
 /// stays above them: out of Down's path, and Up from the top row reaches it last.
 class DetailInfo extends StatelessWidget {
-  const DetailInfo({super.key, required this.scroll, required this.child, this.top = 104});
-  final double scroll, top;
+  const DetailInfo({super.key, required this.scroll, required this.child});
+  final double scroll;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => Positioned(
-        left: D.detailX,
-        top: top,
-        width: 1400,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: scroll),
-          duration: move,
-          curve: ease,
-          builder: (_, y, child) => Transform.translate(
-            offset: Offset(0, -y),
-            child: AnimatedOpacity(opacity: scroll > 0 ? 0 : 1, duration: move, curve: ease, child: child),
-          ),
-          child: child,
-        ),
-      );
+  Widget build(BuildContext context) {
+    final move = AppTheme.of(context).move;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: scroll),
+      duration: move,
+      curve: ease,
+      builder: (_, y, child) => Transform.translate(
+        offset: Offset(0, -y),
+        child: AnimatedOpacity(opacity: scroll > 0 ? 0 : 1, duration: move, curve: ease, child: child),
+      ),
+      child: child,
+    );
+  }
 }
 
 /// Scrolled rows span the whole width, including the backdrop's bright
@@ -39,14 +37,12 @@ class ScrollDim extends StatelessWidget {
   final bool on;
 
   @override
-  Widget build(BuildContext context) => Positioned.fill(
-        child: IgnorePointer(
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: on ? 1 : 0),
-            duration: move,
-            curve: ease,
-            builder: (_, o, _) => o <= 0 ? const SizedBox.shrink() : ColoredBox(color: Color.fromRGBO(11, 13, 18, 0.878 * o)),
-          ),
+  Widget build(BuildContext context) => IgnorePointer(
+        child: TweenAnimationBuilder<double>(
+          tween: Tween(end: on ? 1 : 0),
+          duration: AppTheme.of(context).move,
+          curve: ease,
+          builder: (_, o, _) => o <= 0 ? const SizedBox.shrink() : ColoredBox(color: Color.fromRGBO(11, 13, 18, 0.878 * o)),
         ),
       );
 }
@@ -90,13 +86,9 @@ class DetailFailed extends StatelessWidget {
   final void Function() retry;
 
   @override
-  Widget build(BuildContext context) => Positioned(
-        left: D.detailX,
-        top: 300,
-        child: Message(icon: 'warning', title: t('details.loadFailed'), children: [
-          Button(icon: 'restart', label: t('action.retry'), autofocus: true, onSelect: retry),
-        ]),
-      );
+  Widget build(BuildContext context) => Message(icon: 'warning', title: t('details.loadFailed'), children: [
+        Button(icon: 'restart', label: t('action.retry'), autofocus: true, onSelect: retry),
+      ]);
 }
 
 /// Buttons in a row, 18px apart.

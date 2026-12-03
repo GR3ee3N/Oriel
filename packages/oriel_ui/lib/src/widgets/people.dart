@@ -34,7 +34,7 @@ class _PeopleState extends State<People> {
           width: double.infinity,
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: -col * (_size + _gap)),
-            duration: move,
+            duration: AppTheme.of(context).move,
             curve: ease,
             builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
             child: Stack(clipBehavior: Clip.none, children: [
@@ -95,17 +95,20 @@ class _PersonCard extends StatelessWidget {
         onFocus: onFocus,
         onSelect: onSelect,
       ),
-      builder: (context, focused) => Column(children: [
-        AnimatedScale(
-          scale: focused ? zoom : 1,
-          duration: move,
-          curve: ease,
-          child: Ring(on: focused, radius: _size / 2, child: portrait),
-        ),
-        const SizedBox(height: 16),
-        Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, textAlign: TextAlign.center, style: inter(T.caption, weight: FontWeight.w600, height: 1.35, color: focused ? C.ink : C.ink2)),
-        Text(person.role ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, textAlign: TextAlign.center, style: inter(T.caption, height: 1.35, color: focused ? C.ink2 : C.ink3)),
-      ]),
+      builder: (context, focused) {
+        final theme = AppTheme.of(context);
+        return Column(children: [
+          AnimatedScale(
+            scale: focused ? theme.zoom : 1,
+            duration: theme.move,
+            curve: ease,
+            child: Ring(on: focused, radius: _size / 2, child: portrait),
+          ),
+          const SizedBox(height: 16),
+          Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, textAlign: TextAlign.center, style: inter(T.caption, weight: FontWeight.w600, height: 1.35, color: focused ? C.ink : C.ink2)),
+          Text(person.role ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, textAlign: TextAlign.center, style: inter(T.caption, height: 1.35, color: focused ? C.ink2 : C.ink3)),
+        ]);
+      },
     );
   }
 }

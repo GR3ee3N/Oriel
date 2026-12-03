@@ -64,7 +64,7 @@ class MetaLine extends StatelessWidget {
       ],
       if (meta.accent != null && meta.accent!.isNotEmpty) ...[
         const SizedBox(width: 28),
-        ValueListenableBuilder(valueListenable: accent, builder: (_, a, _) => Text(meta.accent!, style: inter(T.meta, weight: FontWeight.w600, color: a))),
+        Text(meta.accent!, style: inter(T.meta, weight: FontWeight.w600, color: AppTheme.of(context).accent)),
       ],
     ]);
   }

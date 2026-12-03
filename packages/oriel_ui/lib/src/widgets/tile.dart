@@ -55,11 +55,8 @@ class Ring extends StatelessWidget {
             right: -(ring + gap),
             bottom: -(ring + gap),
             child: IgnorePointer(
-              child: ValueListenableBuilder(
-                valueListenable: accent,
-                builder: (context, a, _) => DecoratedBox(
-                  decoration: BoxDecoration(border: Border.all(color: color ?? a, width: ring), borderRadius: BorderRadius.circular(radius + ring + gap)),
-                ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(border: Border.all(color: color ?? AppTheme.of(context).accent, width: ring), borderRadius: BorderRadius.circular(radius + ring + gap)),
               ),
             ),
           ),
@@ -128,12 +125,13 @@ class Tile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
     final size = tileSizes[shape]!;
     final item = this.item;
     final lines = item == null ? null : _lines(item);
     final card = DecoratedBox(
       decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rCard)),
-      child: SizedBox(width: size.width, height: size.height, child: item == null ? null : _art(item, size)),
+      child: SizedBox(width: size.width, height: size.height, child: item == null ? null : _art(item, size, theme.accent)),
     );
     return Focusable(
       onEntry: onEntry,
@@ -158,8 +156,8 @@ class Tile extends StatelessWidget {
         width: size.width,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           AnimatedScale(
-            scale: focused ? zoom : 1,
-            duration: move,
+            scale: focused ? theme.zoom : 1,
+            duration: theme.move,
             curve: ease,
             child: Ring(on: focused, radius: D.rCard, child: card),
           ),
@@ -170,7 +168,7 @@ class Tile extends StatelessWidget {
     );
   }
 
-  Widget _art(Item item, Size size) {
+  Widget _art(Item item, Size size, Color accentColor) {
     final p = progress(item);
     final n = unwatched(item);
     return Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
@@ -196,12 +194,9 @@ class Tile extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: FractionallySizedBox(
                   widthFactor: p,
-                  child: ValueListenableBuilder(
-                    valueListenable: accent,
-                    builder: (_, a, _) => DecoratedBox(
-                      decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(3)),
-                      child: const SizedBox.expand(),
-                    ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(color: accentColor, borderRadius: BorderRadius.circular(3)),
+                    child: const SizedBox.expand(),
                   ),
                 ),
               ),
@@ -217,26 +212,23 @@ class Tile extends StatelessWidget {
             height: 36,
             decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
             alignment: Alignment.center,
-            child: ValueListenableBuilder(valueListenable: accent, builder: (_, a, _) => Icon('check', size: 22, color: a, strokeWidth: 3)),
+            child: Icon('check', size: 22, color: accentColor, strokeWidth: 3),
           ),
         ),
       if (n > 0)
         Positioned(
           top: 0,
           right: 0,
-          child: ValueListenableBuilder(
-            valueListenable: accent,
-            builder: (_, a, _) => Container(
-              constraints: const BoxConstraints(minWidth: 40),
-              height: 36,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: a,
-                borderRadius: const BorderRadius.only(topRight: Radius.circular(D.rCard), bottomLeft: Radius.circular(D.rCard)),
-              ),
-              alignment: Alignment.center,
-              child: Text('$n', style: inter(T.label, weight: w750, color: C.accentText)),
+          child: Container(
+            constraints: const BoxConstraints(minWidth: 40),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              color: accentColor,
+              borderRadius: const BorderRadius.only(topRight: Radius.circular(D.rCard), bottomLeft: Radius.circular(D.rCard)),
             ),
+            alignment: Alignment.center,
+            child: Text('$n', style: inter(T.label, weight: w750, color: C.accentText)),
           ),
         ),
     ]);

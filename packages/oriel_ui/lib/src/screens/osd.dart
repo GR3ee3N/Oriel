@@ -35,7 +35,7 @@ class Osd extends StatefulWidget {
 }
 
 class _OsdState extends State<Osd> {
-  late final Listenable _watched = Listenable.merge([appSteady, player, prompt, accent]);
+  late final Listenable _watched = Listenable.merge([appSteady, player, prompt]);
   bool expanded = false;
   double? target;
   Frame? thumb;
@@ -263,7 +263,7 @@ class _OsdState extends State<Osd> {
               height: 64,
               padding: const EdgeInsets.symmetric(horizontal: 32),
               clipBehavior: Clip.antiAlias,
-              decoration: BoxDecoration(color: focused ? accent.value : const Color(0xff2a2f3a), borderRadius: BorderRadius.circular(8)),
+              decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : const Color(0xff2a2f3a), borderRadius: BorderRadius.circular(8)),
               child: Stack(alignment: Alignment.center, children: [
                 if (which == Prompt.intro)
                   Positioned.fill(
@@ -558,7 +558,7 @@ class _OsdState extends State<Osd> {
               constraints: const BoxConstraints(minWidth: 68),
               padding: label ? const EdgeInsets.fromLTRB(24, 0, 30, 0) : const EdgeInsets.symmetric(horizontal: 20),
               decoration: BoxDecoration(
-                color: focused ? accent.value : const Color(0x73000000),
+                color: focused ? AppTheme.of(context).accent : const Color(0x73000000),
                 borderRadius: BorderRadius.circular(34),
                 border: Border.all(color: focused ? const Color(0x00000000) : _alpha(0.18), width: 1.5),
               ),
@@ -591,7 +591,7 @@ class _OsdState extends State<Osd> {
               height: 68,
               padding: const EdgeInsets.fromLTRB(20, 0, 18, 0),
               decoration: BoxDecoration(
-                color: focused ? accent.value : const Color(0x73000000),
+                color: focused ? AppTheme.of(context).accent : const Color(0x73000000),
                 borderRadius: BorderRadius.circular(14),
                 border: Border.all(color: focused ? const Color(0x00000000) : _alpha(0.18), width: 1.5),
               ),
