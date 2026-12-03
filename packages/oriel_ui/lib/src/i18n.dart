@@ -1,6 +1,7 @@
 // Look up interface text. Only English exists; another language adds a
 // table with the same keys and selects it in `_strings`.
 
+import 'config.dart';
 import 'en.dart';
 
 /// Interface language, sent to Plex so server-made titles such as
@@ -11,6 +12,16 @@ final _placeholder = RegExp(r'\{(\w+)\}');
 
 Map<String, Object> get _strings => en;
 
+String? _configVar(String name) => switch (name) {
+      'product' => product,
+      'media' => serverKind == ServerKind.plex ? 'Plex' : 'the server',
+      'mediaTitle' => serverKind == ServerKind.plex ? 'Plex' : 'The server',
+      'serverKind' => switch (serverKind) { ServerKind.plex => 'Plex', ServerKind.jellyfin => 'Jellyfin', ServerKind.silo => 'Silo' },
+      'serverPrefix' => serverKind == ServerKind.plex ? 'Plex ' : '',
+      'defaultPort' => serverKind == ServerKind.silo ? '8090' : '8096',
+      _ => null,
+    };
+
 String t(String key, [Map<String, Object> vars = const {}]) {
   final entry = _strings[key];
   if (entry == null) throw ArgumentError('no text for $key');
@@ -20,7 +31,11 @@ String t(String key, [Map<String, Object> vars = const {}]) {
     _ => throw ArgumentError(key),
   };
   if (!text.contains('{')) return text;
-  return text.replaceAllMapped(_placeholder, (m) => '${vars[m[1]] ?? ''}');
+  return text.replaceAllMapped(_placeholder, (m) {
+    final name = m[1]!;
+    final value = vars[name] ?? _configVar(name);
+    return value == null ? '' : '$value';
+  });
 }
 
 /// Whether [key] has text, for server row ids such as 'hub.home.continue'.

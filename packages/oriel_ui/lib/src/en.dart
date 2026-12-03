@@ -1,16 +1,7 @@
 // English interface text. Keys name the meaning, not the screen position. `{name}` placeholders are filled by t();
 // plural entries are chosen by the `n` value.
 
-import 'config.dart';
-
-/// What the error messages call the media server.
-String get _media => serverKind == ServerKind.plex ? 'Plex' : 'the server';
-
-/// The kind of server this app plays from.
-String get _kind => switch (serverKind) { ServerKind.plex => 'Plex', ServerKind.jellyfin => 'Jellyfin', ServerKind.silo => 'Silo' };
-
-/// Built on first use, once the app has set its name and server kind.
-final Map<String, Object> en = {
+const Map<String, Object> en = {
   'nav.search': 'Search',
   'nav.home': 'Home',
   'nav.watchlist': 'Watchlist',
@@ -122,7 +113,7 @@ final Map<String, Object> en = {
   'track.file': 'File',
   'track.number': 'track {n}',
   'details.trackHint': 'Saved for this title on {server}.',
-  'details.trackHintHere': 'Saved on this box until $product closes.',
+  'details.trackHintHere': 'Saved on this box until {product} closes.',
   'details.specials': 'Specials',
   'details.seasons': 'Seasons',
   'details.episodes': 'Episodes',
@@ -141,7 +132,7 @@ final Map<String, Object> en = {
   'watchlist.failed': 'Couldn\'t reach plex.tv. Your Watchlist didn\'t change.',
   'watchlist.loadFailed': 'Couldn\'t load your Watchlist from plex.tv',
   'playlists.empty': 'No playlists',
-  'playlists.emptyHint': 'Create a video playlist in $_kind.',
+  'playlists.emptyHint': 'Create a video playlist in {serverKind}.',
   'search.placeholder': 'Search',
   'search.space': 'Space',
   'search.delete': 'Delete',
@@ -175,7 +166,7 @@ final Map<String, Object> en = {
   'player.nextTag': 'Next',
   'player.position': '{n} of {total}',
   'player.shuffled': 'Shuffled · {n} of {total}',
-  'player.noDecoder': 'This box can’t decode {codec} video; $_media converts it',
+  'player.noDecoder': 'This box can’t decode {codec} video; {media} converts it',
   'player.failed': 'Kodi couldn’t play this item',
   'settings.playback': 'Playback',
   'settings.appearance': 'Appearance',
@@ -234,10 +225,10 @@ final Map<String, Object> en = {
   'start.addUser': 'Add profile',
   'address.title': 'Your server’s address',
   'address.placeholder': 'Address',
-  'address.hint': 'Use the server’s address, such as media.example.com or media.local:${serverKind == ServerKind.silo ? 8090 : 8096}.',
+  'address.hint': 'Use the server’s address, such as media.example.com or media.local:{defaultPort}.',
   'address.connect': 'Connect',
   'address.checking': 'Looking for a server…',
-  'address.notFound': 'No $_kind server answers at {address}.',
+  'address.notFound': 'No {serverKind} server answers at {address}.',
   'address.found': 'On this network',
   'address.typeHint': 'Or enter the server address.',
   'start.signInHint': 'Enter this code at {site} on a phone or computer.',
@@ -253,14 +244,14 @@ final Map<String, Object> en = {
   'start.welcome': 'Welcome back, {user}',
   'start.failed': 'Something went wrong',
   'start.chooseServer': 'Choose a server',
-  'start.noServer': 'No ${serverKind == ServerKind.plex ? 'Plex ' : ''}server is shared with {user}.',
+  'start.noServer': 'No {serverPrefix}server is shared with {user}.',
   'start.serverGone': 'That server is no longer shared with you.',
   'start.notAnswering': '{server} is not answering.',
   'start.fellBack': '{server} is not answering. Showing {other}.',
   'start.noneAnswering': 'None of your servers is answering ({servers}).',
-  'start.httpError': '${serverKind == ServerKind.plex ? 'Plex' : 'The server'} answered with an error (HTTP {status}). Try again in a moment.',
-  'start.offline': '$product can\'t reach $_media. Check the box\'s network connection, then try again.',
-  'exit.title': 'Exit $product?',
+  'start.httpError': '{mediaTitle} answered with an error (HTTP {status}). Try again in a moment.',
+  'start.offline': '{product} can\'t reach {media}. Check the box\'s network connection, then try again.',
+  'exit.title': 'Exit {product}?',
   'exit.body': 'You\'ll go back to Kodi.',
   'fonts.offerTitle': 'Unsupported characters detected',
   'fonts.offerBody': 'Extra fonts add missing characters & colour emoji ({size} MB). You can download them later under Settings → Appearance.',
