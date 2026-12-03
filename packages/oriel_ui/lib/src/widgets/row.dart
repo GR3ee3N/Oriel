@@ -141,8 +141,7 @@ class _TileRowState extends State<TileRow> {
         old.group != widget.group ||
         old.autofocus != widget.autofocus ||
         old.focusKey != widget.focusKey ||
-        old.lines != widget.lines ||
-        old.onArrow != widget.onArrow) {
+        old.lines != widget.lines) {
       _cells.clear();
     }
     if (identical(items, old.items)) return;
@@ -237,7 +236,7 @@ class _TileRowState extends State<TileRow> {
         entry: () => _isEntry(i, widget.items?[i]),
         autofocus: widget.focusKey != null ? item?.id == widget.focusKey : widget.autofocus && i == 0,
         lines: widget.lines,
-        onArrow: widget.onArrow,
+        onArrow: (d) => widget.onArrow?.call(d) ?? false,
         onEntry: (e) {
           entries[i] = e;
           final item = widget.items?[i];

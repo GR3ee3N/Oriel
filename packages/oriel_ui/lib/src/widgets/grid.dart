@@ -72,9 +72,9 @@ class _GridState extends State<Grid> {
   Timer? _settle;
   bool _defer = false;
   final _tiles = <int, FocusEntry>{};
-  // Built tiles by index, with the item each shows: moving focus and building
-  // new rows leave the other tiles as they are.
-  final _cells = <int, (Item?, Widget)>{};
+  // Built tiles by index, with the item and dim state each shows: moving focus
+  // and building new rows leave the other tiles as they are.
+  final _cells = <int, (Item?, bool, Widget)>{};
   AppThemeData _theme = AppTheme.fallback;
 
   @override
@@ -96,7 +96,7 @@ class _GridState extends State<Grid> {
   @override
   void didUpdateWidget(Grid old) {
     super.didUpdateWidget(old);
-    if (old.listKey != widget.listKey || old.dim != widget.dim || old.lines != widget.lines) _cells.clear();
+    if (old.listKey != widget.listKey || old.lines != widget.lines) _cells.clear();
     if (old.listKey != widget.listKey) {
       generation++;
       pages = {};
@@ -200,11 +200,13 @@ class _GridState extends State<Grid> {
     final to = n.clamp(0, (row + _after + 1) * _cols);
     _tiles.removeWhere((i, _) => i < from || i >= to);
     _cells.removeWhere((i, _) => i < from || i >= to);
-    // Fast path when every visible tile is already built with its current item.
+    bool isDim(Item? item) => item != null && (widget.dim?.call(item) ?? false);
+    // Fast path when every visible tile is already built with its current item and dim state.
     var dirty = false;
     for (var i = from; i < to; i++) {
+      final item = items[i];
       final built = _cells[i];
-      if (built == null || !identical(built.$1, items[i])) {
+      if (built == null || !identical(built.$1, item) || built.$2 != isDim(item)) {
         dirty = true;
         break;
       }
@@ -212,7 +214,7 @@ class _GridState extends State<Grid> {
     final cells = <int, Widget>{};
     if (!dirty) {
       for (var i = from; i < to; i++) {
-        cells[i] = _cells[i]!.$2;
+        cells[i] = _cells[i]!.$3;
       }
     } else {
       // Tiles in the focused row are always built immediately so focus lands
@@ -229,18 +231,19 @@ class _GridState extends State<Grid> {
 
       for (final i in [for (var i = from; i < to; i++) i]..sort((a, b) => rank(a).compareTo(rank(b)))) {
         final item = items[i];
+        final dimmed = isDim(item);
         final built = _cells[i];
-        if (built != null && identical(built.$1, item)) {
-          cells[i] = built.$2;
+        if (built != null && identical(built.$1, item) && built.$2 == dimmed) {
+          cells[i] = built.$3;
         } else if (i >= focusedRow.$1 && i < focusedRow.$2) {
-          cells[i] = _cell(i, item);
+          cells[i] = _cell(i, item, dimmed);
           if (budget > 0) budget--;
         } else if (!_defer && budget > 0) {
           budget--;
-          cells[i] = _cell(i, item);
+          cells[i] = _cell(i, item, dimmed);
         } else {
           // Keep the tile it had until its turn.
-          if (built != null) cells[i] = built.$2;
+          if (built != null) cells[i] = built.$3;
           waiting = true;
         }
       }
@@ -283,9 +286,9 @@ class _GridState extends State<Grid> {
     );
   }
 
-  Widget _cell(int index, Item? item) {
-    final cell = RepaintBoundary(child: _tile(index, item));
-    _cells[index] = (item, cell);
+  Widget _cell(int index, Item? item, bool dimmed) {
+    final cell = RepaintBoundary(child: _tile(index, item, dimmed));
+    _cells[index] = (item, dimmed, cell);
     return cell;
   }
 
@@ -299,14 +302,14 @@ class _GridState extends State<Grid> {
     });
   }
 
-  Widget _tile(int index, Item? item) {
+  Widget _tile(int index, Item? item, bool dimmed) {
     return Tile(
       item: item,
       group: 'grid',
       // Arrows from outside the grid return to the tile focused last.
       entry: () => index == last,
       autofocus: index == 0,
-      dim: item != null && (widget.dim?.call(item) ?? false),
+      dim: dimmed,
       lines: widget.lines,
       onEntry: (e) => _tiles[index] = e,
       onFocus: () {

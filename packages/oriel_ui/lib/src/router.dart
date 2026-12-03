@@ -132,5 +132,5 @@ void tab(Route route) {
 /// it keeps its focus and scroll position.
 void goHome() {
   if (root().route is! HomeRoute) return tab(const HomeRoute());
-  while (pop()) {}
+  if (stack.value.length > 1) stack.value = [stack.value.first];
 }
