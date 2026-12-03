@@ -61,28 +61,59 @@ final Listenable fontsOfferChanged = Listenable.merge([_textSeen, _asked, appSte
 
 List<String> _scripts = const [];
 RegExp? _missingScript;
+final _pending = <int>[];
+bool _flushScheduled = false;
+
+/// Code points Inter covers (Latin, Greek, Cyrillic, general punctuation,
+/// arrows, and common UI symbols) that never need an optional font slice.
+bool _inInter(int c) {
+  if (c < 0x500) return true;
+  if (c >= 0x1E00 && c <= 0x20CF) return true;
+  if (c >= 0x2150 && c <= 0x2199) return true;
+  return c == 0x2122 || c == 0x2212 || c == 0x2605 || c == 0x2606 || c == 0x2713 || c == 0x2717;
+}
+
+_Face? _faceFor(int c) {
+  for (final f in _faces) {
+    if (f.covers(c)) return f;
+  }
+  return null;
+}
 
 void _checkOffer(Iterable<int> chars) {
   if (_textSeen.value || _missingScript == null || chars.isEmpty) return;
   if (_missingScript!.hasMatch(String.fromCharCodes(chars))) {
-    // Text widgets request fonts during build. Show the dialog after layout.
-    scheduleMicrotask(() => _textSeen.value = true);
+    _textSeen.value = true;
   }
+}
+
+void _scheduleFlush() {
+  if (_flushScheduled) return;
+  _flushScheduled = true;
+  scheduleMicrotask(() {
+    _flushScheduled = false;
+    if (_pending.isEmpty) return;
+    final batch = List<int>.of(_pending);
+    _pending.clear();
+    _checkOffer(batch);
+    _need(batch);
+  });
 }
 
 /// Request the slices for this text and report whether it can use an extra font.
 bool needTextFonts(String text) {
   var usesFallback = false;
-  final fresh = <int>[];
+  var added = false;
   for (final c in text.runes) {
-    if (c < 0x250) continue;
+    if (_inInter(c)) continue;
+    if (_faces.isNotEmpty && _faceFor(c) == null) continue;
     usesFallback = true;
-    if (_seen.length < _seenMax && _seen.add(c)) fresh.add(c);
+    if (_seen.length < _seenMax && _seen.add(c)) {
+      _pending.add(c);
+      added = true;
+    }
   }
-  if (fresh.isNotEmpty) {
-    _checkOffer(fresh);
-    _need(fresh);
-  }
+  if (added) _scheduleFlush();
   return usesFallback;
 }
 
@@ -151,13 +182,7 @@ void _need(Iterable<int> chars) {
   if (_faces.isEmpty) return;
   final wanted = <_Face>{};
   for (final c in chars) {
-    _Face? first;
-    for (final f in _faces) {
-      if (f.covers(c)) {
-        first = f;
-        break;
-      }
-    }
+    final first = _faceFor(c);
     if (first != null && !first.loaded) wanted.add(first);
   }
   if (wanted.isEmpty) return;

@@ -21,8 +21,12 @@ void main() {
     ));
     await show('Arrival');
     expect(fontsOffered, isFalse);
+    await show('It’s “good” — 5★… → ✓ Кириллица Ελληνικά');
+    expect(fontsOffered, isFalse);
+    expect(needTextFonts('It’s “good” — 5★… → ✓ Кириллица Ελληνικά'), isFalse);
     await show('漢字');
     expect(fontsOffered, isTrue);
+    expect(needTextFonts('漢字'), isTrue);
     loadFontsAsked({'fontsAsked': true});
     expect(fontsOffered, isFalse);
   });
