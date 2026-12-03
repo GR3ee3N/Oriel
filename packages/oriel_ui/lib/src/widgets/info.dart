@@ -75,27 +75,29 @@ class Badges extends StatelessWidget {
   final List<String> badges;
   final bool late;
 
+  Widget _row(double opacity) => Row(mainAxisSize: MainAxisSize.min, spacing: 10, children: [
+        for (final b in badges)
+          Container(
+            height: 32,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: const Color(0xffffffff).withValues(alpha: 0x6b / 255 * opacity), width: 2),
+            ),
+            alignment: Alignment.center,
+            child: Text(b, style: inter(T.label, weight: FontWeight.w700, color: C.ink.withValues(alpha: opacity), letterSpacing: T.label * 0.02)),
+          ),
+      ]);
+
   @override
   Widget build(BuildContext context) {
-    final set = Row(mainAxisSize: MainAxisSize.min, children: [
-      for (final (i, b) in badges.indexed)
-        Container(
-          margin: EdgeInsets.only(left: i > 0 ? 10 : 0),
-          height: 32,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: const Color(0x6bffffff), width: 2)),
-          alignment: Alignment.center,
-          child: Text(b, style: inter(T.label, weight: FontWeight.w700, color: C.ink, letterSpacing: T.label * 0.02)),
-        ),
-    ]);
-    if (!late) return set;
+    if (!late) return _row(1);
     // A changed badge set fades in as one.
     return TweenAnimationBuilder<double>(
       key: ValueKey(badges.join(' ')),
       tween: Tween(begin: 0, end: 1),
       duration: const Duration(milliseconds: 220),
-      builder: (_, o, child) => Opacity(opacity: o, child: child),
-      child: set,
+      builder: (_, o, _) => _row(o),
     );
   }
 }

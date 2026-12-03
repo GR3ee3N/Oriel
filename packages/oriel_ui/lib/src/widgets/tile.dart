@@ -77,9 +77,13 @@ class NetImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (source == null) return fallback;
-    return Opacity(
-      opacity: opacity,
-      child: Image(image: imageProvider(source!), key: ValueKey(source!.cacheKey), fit: fit, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => fallback),
+    return Image(
+      image: imageProvider(source!),
+      key: ValueKey(source!.cacheKey),
+      opacity: opacity == 1 ? null : AlwaysStoppedAnimation(opacity),
+      fit: fit,
+      filterQuality: FilterQuality.medium,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 }

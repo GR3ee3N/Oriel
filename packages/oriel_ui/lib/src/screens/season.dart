@@ -479,28 +479,26 @@ class _SeasonState extends State<Season> {
               duration: move,
               curve: ease,
               builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
-              child: RepaintBoundary(
-                child: Stack(clipBehavior: Clip.none, children: [
-                  for (var i = (first - 2).clamp(0, list.length); i < (first + _visible + 2).clamp(0, list.length); i++)
-                    Positioned(
-                      key: ValueKey(list[i].id),
-                      left: i * _step,
-                      top: 0,
-                      child: RepaintBoundary(
-                        child: _Still(
-                          item: list[i],
-                          current: i == col,
-                          below: below,
-                          entry: () => i == col,
-                          onEntry: (e) => _stills[i] = e,
-                          onFocus: () => _focusStill(i),
-                          onSelect: () => starter.start(list[i]),
-                          onArrow: _stillArrow,
-                        ),
+              child: Stack(clipBehavior: Clip.none, children: [
+                for (var i = (first - 2).clamp(0, list.length); i < (first + _visible + 2).clamp(0, list.length); i++)
+                  Positioned(
+                    key: ValueKey(list[i].id),
+                    left: i * _step,
+                    top: 0,
+                    child: RepaintBoundary(
+                      child: _Still(
+                        item: list[i],
+                        current: i == col,
+                        below: below,
+                        entry: () => i == col,
+                        onEntry: (e) => _stills[i] = e,
+                        onFocus: () => _focusStill(i),
+                        onSelect: () => starter.start(list[i]),
+                        onArrow: _stillArrow,
                       ),
                     ),
-                ]),
-              ),
+                  ),
+              ]),
             ),
           );
         },
@@ -541,7 +539,7 @@ class _SeasonState extends State<Season> {
         ),
     ];
     return Row(children: [
-      for (final (i, b) in buttons.indexed) Padding(padding: EdgeInsets.only(left: i > 0 ? 18 : 0), child: b),
+      actionRow(buttons),
       const Spacer(),
       // Audio, subtitle and version chips at the row's right end.
       TrackChips(key: ValueKey(e.id), item: e, group: 'ep-actions'),

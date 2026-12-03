@@ -102,7 +102,7 @@ class Button extends StatelessWidget {
                     if (showLabel) Text(label!, style: inter(small ? T.caption : T.meta, weight: w650, color: fg)),
                     if (sub != null && showLabel) ...[
                       const SizedBox(width: 14),
-                      Opacity(opacity: focused ? 0.75 : 1, child: Text(sub!, style: inter(small ? T.caption : T.meta, weight: FontWeight.w500, color: focused ? C.accentText : C.ink2))),
+                      Text(sub!, style: inter(small ? T.caption : T.meta, weight: FontWeight.w500, color: focused ? C.accentText.withValues(alpha: 0.75) : C.ink2)),
                     ],
                   ],
                 ),
@@ -181,7 +181,7 @@ class TabButton extends StatelessWidget {
                 Text(label, style: inter(T.meta, weight: FontWeight.w600, color: focused ? C.accentText : (active ? C.ink : C.ink2))),
                 if (count != null) ...[
                   const SizedBox(width: 10),
-                  Opacity(opacity: focused ? 0.7 : 1, child: Text(count!, style: inter(20, weight: FontWeight.w600, color: focused ? C.accentText : C.ink3))),
+                  Text(count!, style: inter(20, weight: FontWeight.w600, color: focused ? C.accentText.withValues(alpha: 0.7) : C.ink3)),
                 ],
               ]),
               if (active && !focused) Positioned(left: 0, right: 0, bottom: 2, child: Container(height: 4, decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(2)))),
@@ -207,7 +207,7 @@ class Message extends StatelessWidget {
           if (showIcon) ...[Icon(icon, size: 64, color: C.ink3), const SizedBox(height: 32)],
           Text(title, style: inter(T.heading, weight: w650, height: 1.15)),
           if (body != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(body!, style: inter(T.meta, color: C.ink2, height: 1.5))),
-          if (children.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 32), child: Row(children: [for (final (i, c) in children.indexed) Padding(padding: EdgeInsets.only(left: i > 0 ? 18 : 0), child: c)])),
+          if (children.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 32), child: Row(spacing: 18, children: children)),
         ]),
       );
 }
@@ -228,7 +228,12 @@ class Avatar extends StatelessWidget {
           alignment: Alignment.center,
           child: Stack(fit: StackFit.expand, children: [
             Center(child: Text((name ?? '').isEmpty ? '' : name![0].toUpperCase(), style: inter(fontSize, weight: w750, color: C.ink))),
-            if (photo != null) Image(image: netImage(photo!), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+            if (photo != null)
+              Image(
+                image: ResizeImage(netImage(photo!), width: size.round()),
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox.shrink(),
+              ),
           ]),
         ),
       );

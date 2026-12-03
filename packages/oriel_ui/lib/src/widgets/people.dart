@@ -37,8 +37,7 @@ class _PeopleState extends State<People> {
             duration: move,
             curve: ease,
             builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
-            child: RepaintBoundary(
-              child: Stack(clipBehavior: Clip.none, children: [
+            child: Stack(clipBehavior: Clip.none, children: [
               for (final (i, p) in widget.people.indexed)
                 if (i >= col - 2 && i < col + 10)
                   Positioned(
@@ -58,7 +57,6 @@ class _PeopleState extends State<People> {
                     ),
                   ),
             ]),
-            ),
           ),
         ),
       ]);

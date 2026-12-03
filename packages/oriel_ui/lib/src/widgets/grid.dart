@@ -261,18 +261,15 @@ class _GridState extends State<Grid> {
             duration: move,
             curve: ease,
             builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
-            // Scrolling moves the painted tiles without painting them again.
-            child: RepaintBoundary(
-              child: Stack(clipBehavior: Clip.none, children: [
-                for (final MapEntry(key: i, value: cell) in cells.entries)
-                  Positioned(
-                    key: ValueKey(i),
-                    left: (i % _cols) * (w + _gap),
-                    top: (i ~/ _cols) * _pitch,
-                    child: cell,
-                  ),
-              ]),
-            ),
+            child: Stack(clipBehavior: Clip.none, children: [
+              for (final MapEntry(key: i, value: cell) in cells.entries)
+                Positioned(
+                  key: ValueKey(i),
+                  left: (i % _cols) * (w + _gap),
+                  top: (i ~/ _cols) * _pitch,
+                  child: cell,
+                ),
+            ]),
           ),
         ),
       ]),

@@ -218,12 +218,9 @@ class _TileRowState extends State<TileRow> {
           duration: move,
           curve: ease,
           builder: (context, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
-          // Scrolling moves the painted tiles without painting them again.
-          child: RepaintBoundary(
-            child: Stack(clipBehavior: Clip.none, children: [
-              for (final i in indices) Positioned(key: ValueKey(i), left: i * step, top: 0, child: _cell(i, items?[i])),
-            ]),
-          ),
+          child: Stack(clipBehavior: Clip.none, children: [
+            for (final i in indices) Positioned(key: ValueKey(i), left: i * step, top: 0, child: _cell(i, items?[i])),
+          ]),
         ),
       ),
     ]);

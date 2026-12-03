@@ -99,6 +99,7 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
   ImageStream? _stream;
   ImageStreamListener? _listener;
   ImageInfo? _info;
+  final _shader = _ShaderCache();
   bool _failed = false;
 
   @override
@@ -116,6 +117,7 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
   @override
   void dispose() {
     _unsubscribe();
+    _shader.dispose();
     _info?.dispose();
     _info = null;
     super.dispose();
@@ -133,6 +135,7 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
     _unsubscribe();
     final source = widget.source;
     if (source == null) {
+      _shader.dispose();
       _info?.dispose();
       _info = null;
       _failed = false;
@@ -144,6 +147,7 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
     final listener = ImageStreamListener(
       (info, sync) {
         final prev = _info;
+        _shader.dispose();
         _info = info;
         _failed = false;
         prev?.dispose();
@@ -151,6 +155,7 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
       },
       onError: (_, _) {
         final prev = _info;
+        _shader.dispose();
         _info = null;
         _failed = true;
         prev?.dispose();
@@ -167,23 +172,24 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
     if (widget.source == null || _failed) return widget.fallback;
     if (image == null) return const SizedBox.expand();
     return CustomPaint(
-      painter: _RoundedImagePainter(image, widget.radius, widget.opacity),
+      painter: _RoundedImagePainter(image, _shader, widget.radius, widget.opacity),
       size: Size.infinite,
     );
   }
 }
 
-class _RoundedImagePainter extends CustomPainter {
-  _RoundedImagePainter(this.image, this.radius, this.opacity);
-  final ui.Image image;
-  final double radius;
-  final double opacity;
+class _ShaderCache {
+  ui.Image? _image;
+  Size? _size;
+  ui.ImageShader? _shader;
 
-  @override
-  void paint(Canvas canvas, Size size) {
+  ui.ImageShader get(ui.Image image, Size size) {
+    if (identical(_image, image) && _size == size && _shader != null) {
+      return _shader!;
+    }
+    dispose();
     final iw = image.width.toDouble();
     final ih = image.height.toDouble();
-    if (iw <= 0 || ih <= 0 || size.isEmpty) return;
     final scale = math.max(size.width / iw, size.height / ih);
     final dx = (size.width - iw * scale) * 0.5;
     final dy = (size.height - ih * scale) * 0.5;
@@ -194,8 +200,30 @@ class _RoundedImagePainter extends CustomPainter {
       ..[12] = dx
       ..[13] = dy
       ..[15] = 1;
-    final paint = Paint()
-      ..shader = ui.ImageShader(image, TileMode.clamp, TileMode.clamp, matrix, filterQuality: FilterQuality.medium);
+    _image = image;
+    _size = size;
+    return _shader = ui.ImageShader(image, TileMode.clamp, TileMode.clamp, matrix, filterQuality: FilterQuality.medium);
+  }
+
+  void dispose() {
+    _shader?.dispose();
+    _shader = null;
+    _image = null;
+    _size = null;
+  }
+}
+
+class _RoundedImagePainter extends CustomPainter {
+  _RoundedImagePainter(this.image, this.cache, this.radius, this.opacity);
+  final ui.Image image;
+  final _ShaderCache cache;
+  final double radius;
+  final double opacity;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (image.width <= 0 || image.height <= 0 || size.isEmpty) return;
+    final paint = Paint()..shader = cache.get(image, size);
     if (opacity < 1) {
       paint.color = Color.fromRGBO(0, 0, 0, opacity);
     }
