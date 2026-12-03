@@ -842,12 +842,90 @@ fn path_cstring(path: &Path) -> CString {
     CString::new(path.as_os_str().as_bytes()).unwrap_or_else(|_| die!("{} contains a NUL byte", path.display()))
 }
 
+#[repr(C)]
+struct SchedAttr {
+    size: u32,
+    sched_policy: u32,
+    sched_flags: u64,
+    sched_nice: i32,
+    sched_priority: u32,
+    sched_runtime: u64,
+    sched_deadline: u64,
+    sched_period: u64,
+    sched_util_min: u32,
+    sched_util_max: u32,
+}
+
+const SCHED_FLAG_KEEP_POLICY: u64 = 0x08;
+const SCHED_FLAG_KEEP_PARAMS: u64 = 0x10;
+const SCHED_FLAG_UTIL_CLAMP_MIN: u64 = 0x20;
+
+/// On asymmetric CPUs, steer the embedder and the threads it spawns onto the
+/// faster cores via uclamp, falling back to CPU affinity when the kernel lacks
+/// uclamp and at least two faster cores are online.
+fn prefer_big_cores() {
+    let Ok(entries) = std::fs::read_dir("/sys/devices/system/cpu") else { return };
+    let mut caps = Vec::new();
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(rest) = name.to_str().and_then(|s| s.strip_prefix("cpu")) else { continue };
+        let Ok(id) = rest.parse::<usize>() else { continue };
+        let path = entry.path();
+        if let Ok(online) = std::fs::read_to_string(path.join("online"))
+            && online.trim() == "0"
+        {
+            continue;
+        }
+        if let Ok(raw) = std::fs::read_to_string(path.join("cpu_capacity"))
+            && let Ok(cap) = raw.trim().parse::<u32>()
+        {
+            caps.push((id, cap));
+        }
+    }
+    let Some(min_cap) = caps.iter().map(|&(_, c)| c).min() else { return };
+    let Some(next_cap) = caps.iter().map(|&(_, c)| c).filter(|&c| c > min_cap).min() else { return };
+    let max_cap = caps.iter().map(|&(_, c)| c).max().unwrap_or(next_cap);
+    let floor = ((min_cap + next_cap) / 2).clamp(min_cap + 1, 1024);
+    let attr = SchedAttr {
+        size: size_of::<SchedAttr>() as u32,
+        sched_policy: 0,
+        sched_flags: SCHED_FLAG_KEEP_POLICY | SCHED_FLAG_KEEP_PARAMS | SCHED_FLAG_UTIL_CLAMP_MIN,
+        sched_nice: 0,
+        sched_priority: 0,
+        sched_runtime: 0,
+        sched_deadline: 0,
+        sched_period: 0,
+        sched_util_min: floor,
+        sched_util_max: 1024,
+    };
+    let rc = unsafe { libc::syscall(libc::SYS_sched_setattr, 0 as libc::pid_t, &raw const attr, 0 as libc::c_uint) };
+    if rc == 0 {
+        say!("scheduler uclamp_min {floor} (core capacities {min_cap}..{max_cap})");
+        return;
+    }
+    let fast: Vec<usize> =
+        caps.iter().filter(|&&(id, c)| c > min_cap && id < libc::CPU_SETSIZE as usize).map(|&(id, _)| id).collect();
+    if fast.len() < 2 {
+        return;
+    }
+    unsafe {
+        let mut set: libc::cpu_set_t = std::mem::zeroed();
+        for &id in &fast {
+            libc::CPU_SET(id, &mut set);
+        }
+        if libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &raw const set) == 0 {
+            say!("scheduler affinity {} fast cores (capacity > {min_cap})", fast.len());
+        }
+    }
+}
+
 fn main() {
     let args: Vec<_> = std::env::args_os().collect();
     if args.len() < 2 {
         die!("usage: oriel-app <bundle-dir> [engine flags...]");
     }
     let bundle = Path::new(&args[1]);
+    prefer_big_cores();
     let wake = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
     if wake < 0 {
         die!("eventfd: {}", std::io::Error::last_os_error());
