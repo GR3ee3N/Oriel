@@ -52,16 +52,35 @@ class ServerChoice {
 /// Lets a caller stop a running sign-in.
 class Cancel {
   final _done = Completer<void>();
+  final _waiters = <void Function()>{};
   bool get cancelled => _done.isCompleted;
 
   /// Completes once cancelled.
   Future<void> get whenCancelled => _done.future;
   void cancel() {
-    if (!_done.isCompleted) _done.complete();
+    if (_done.isCompleted) return;
+    _done.complete();
+    for (final f in List.of(_waiters)) {
+      f();
+    }
+    _waiters.clear();
   }
 
   /// Wait [d], or less when cancelled.
-  Future<void> wait(Duration d) => Future.any([Future<void>.delayed(d), whenCancelled]);
+  Future<void> wait(Duration d) {
+    if (cancelled) return Future.value();
+    final done = Completer<void>();
+    late final Timer timer;
+    void stop() {
+      timer.cancel();
+      _waiters.remove(stop);
+      if (!done.isCompleted) done.complete();
+    }
+
+    _waiters.add(stop);
+    timer = Timer(d, stop);
+    return done.future;
+  }
 }
 
 /// For accounts that live on one server, which the user names first.

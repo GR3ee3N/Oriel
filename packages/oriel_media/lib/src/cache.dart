@@ -4,6 +4,9 @@ class ReplyCache {
   /// Replies are reused for a minute.
   static const maxAge = Duration(minutes: 1);
 
+  /// Bound cached replies during fast browsing on small-RAM boxes.
+  static const maxEntries = 64;
+
   // Entries stay in the order they were stored, oldest first.
   final _entries = <String, ({DateTime at, Future<Object?> value})>{};
 
@@ -15,6 +18,9 @@ class ReplyCache {
     _entries.removeWhere((_, e) => now.difference(e.at) >= maxAge);
     final value = load();
     _entries.remove(key);
+    while (_entries.length >= maxEntries) {
+      _entries.remove(_entries.keys.first);
+    }
     _entries[key] = (at: now, value: value);
     // Only this request's own entry goes: a newer one under the key stays.
     value.then((_) {}, onError: (_) {

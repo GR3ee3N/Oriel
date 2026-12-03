@@ -124,7 +124,7 @@ class Server {
   /// The reply's MediaContainer.
   Future<Map<String, dynamic>> get(String path, [Params params = const {}, String method = 'GET']) async {
     final body = await request(uri + path, token: token, params: params, method: method);
-    return (body?['MediaContainer'] as Map?)?.cast<String, dynamic>() ?? const {};
+    return body?['MediaContainer'] as Map<String, dynamic>? ?? const {};
   }
 
   /// Check HTTP success without reading the reply, for commands such as

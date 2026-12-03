@@ -15,14 +15,23 @@ String? channelLayout(int? channels) {
 
 /// ISO 639-2 codes, both forms, and the two-letter tags Kodi and the
 /// interface use for them.
-final Map<String, String> _languages = {
-  for (final pair in ('ara ar,bul bg,cat ca,ces cs,cze cs,chi zh,zho zh,dan da,deu de,ger de,ell el,gre el,eng en,est et,eus eu,baq eu,fas fa,per fa,'
-          'fin fi,fra fr,fre fr,glg gl,heb he,hin hi,hrv hr,hun hu,ind id,isl is,ice is,ita it,jpn ja,kor ko,lav lv,lit lt,msa ms,may ms,'
-          'nld nl,dut nl,nob nb,nno nn,nor no,pol pl,por pt,ron ro,rum ro,rus ru,slk sk,slo sk,slv sl,spa es,srp sr,swe sv,tam ta,tel te,'
-          'tha th,tur tr,ukr uk,vie vi,ben bn')
-      .split(','))
-    pair.split(' ')[0]: pair.split(' ')[1],
+const _languages = {
+  'ara': 'ar', 'bul': 'bg', 'cat': 'ca', 'ces': 'cs', 'cze': 'cs', 'chi': 'zh', 'zho': 'zh', 'dan': 'da',
+  'deu': 'de', 'ger': 'de', 'ell': 'el', 'gre': 'el', 'eng': 'en', 'est': 'et', 'eus': 'eu', 'baq': 'eu',
+  'fas': 'fa', 'per': 'fa', 'fin': 'fi', 'fra': 'fr', 'fre': 'fr', 'glg': 'gl', 'heb': 'he', 'hin': 'hi',
+  'hrv': 'hr', 'hun': 'hu', 'ind': 'id', 'isl': 'is', 'ice': 'is', 'ita': 'it', 'jpn': 'ja', 'kor': 'ko',
+  'lav': 'lv', 'lit': 'lt', 'msa': 'ms', 'may': 'ms', 'nld': 'nl', 'dut': 'nl', 'nob': 'nb', 'nno': 'nn',
+  'nor': 'no', 'pol': 'pl', 'por': 'pt', 'ron': 'ro', 'rum': 'ro', 'rus': 'ru', 'slk': 'sk', 'slo': 'sk',
+  'slv': 'sl', 'spa': 'es', 'srp': 'sr', 'swe': 'sv', 'tam': 'ta', 'tel': 'te', 'tha': 'th', 'tur': 'tr',
+  'ukr': 'uk', 'vie': 'vi', 'ben': 'bn',
 };
+
+final _deRating = RegExp(r'^(?:FSK|DE)-?(\d+)$', caseSensitive: false);
+final _naturalParts = RegExp(r'\d+|\D+');
+final _localHost = RegExp(r'^(10|127)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^\[?f[cd]', caseSensitive: false);
+final _trailingSlashes = RegExp(r'/+$');
+final _httpScheme = RegExp(r'^https?://', caseSensitive: false);
+final _portSuffix = RegExp(r':\d+$');
 
 /// A track language as the interface uses it: ISO 639-2 codes become their
 /// two-letter tags; other codes stay as they are.
@@ -32,7 +41,7 @@ String languageTag(String code) => _languages[code.toLowerCase()] ?? code;
 /// "TV-14", stay as they are.
 AgeRating? parseAgeRating(String? rating) {
   if (rating == null || rating.isEmpty) return null;
-  final de = RegExp(r'^(?:FSK|DE)-?(\d+)$', caseSensitive: false).firstMatch(rating);
+  final de = _deRating.firstMatch(rating);
   return de != null ? AgeRating(de[1]!, 'de') : AgeRating(rating);
 }
 
@@ -41,9 +50,8 @@ String ageRatingLabel(AgeRating? rating) => rating == null ? '' : (rating.countr
 
 /// Text order with digit runs compared as numbers, so "FSK 6" comes before "FSK 18".
 int compareNatural(String a, String b) {
-  final parts = RegExp(r'\d+|\D+');
-  final x = parts.allMatches(a.toLowerCase()).map((m) => m[0]!).toList();
-  final y = parts.allMatches(b.toLowerCase()).map((m) => m[0]!).toList();
+  final x = _naturalParts.allMatches(a.toLowerCase()).map((m) => m[0]!).toList();
+  final y = _naturalParts.allMatches(b.toLowerCase()).map((m) => m[0]!).toList();
   for (var i = 0; i < x.length && i < y.length; i++) {
     final m = int.tryParse(x[i]), n = int.tryParse(y[i]);
     final c = m != null && n != null ? m.compareTo(n) : x[i].compareTo(y[i]);
@@ -60,15 +68,14 @@ Row rowOf(String id, String title, List<Item> items) => Row(id: id, title: title
 
 /// Whether a server's host is on the box's own network, which selects the
 /// local playback quality.
-bool isLocalHost(String host) =>
-    host == 'localhost' || host.endsWith('.local') || RegExp(r'^(10|127)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^\[?f[cd]', caseSensitive: false).hasMatch(host);
+bool isLocalHost(String host) => host == 'localhost' || host.endsWith('.local') || _localHost.hasMatch(host);
 
 /// Addresses to try for what the user typed: as given with a scheme,
 /// otherwise HTTPS, then HTTP on the server's own [port].
 List<String> addressCandidates(String text, int port) {
-  final typed = text.trim().replaceFirst(RegExp(r'/+$'), '');
-  if (RegExp(r'^https?://', caseSensitive: false).hasMatch(typed)) return [typed];
-  if (RegExp(r':\d+$').hasMatch(typed)) return ['http://$typed', 'https://$typed'];
+  final typed = text.trim().replaceFirst(_trailingSlashes, '');
+  if (_httpScheme.hasMatch(typed)) return [typed];
+  if (_portSuffix.hasMatch(typed)) return ['http://$typed', 'https://$typed'];
   return ['https://$typed', 'http://$typed:$port', 'http://$typed'];
 }
 

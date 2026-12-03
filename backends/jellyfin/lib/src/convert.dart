@@ -7,7 +7,7 @@ import 'package:oriel_media/oriel_media.dart';
 import 'blurhash.dart';
 import 'client.dart';
 
-List<Json> jsonList(Object? v) => [for (final e in (v as List? ?? const [])) (e as Map).cast<String, dynamic>()];
+List<Json> jsonList(Object? v) => [for (final e in (v as List? ?? const [])) e as Json];
 int? _int(Object? v) => v is num ? v.toInt() : null;
 
 const _kinds = {
@@ -42,7 +42,7 @@ Item item(Json j, [String? library]) {
   } else if (kind == Kind.season && j['SeriesId'] != null) {
     show = Ref(j['SeriesId'] as String, title: j['SeriesName'] as String? ?? '');
   }
-  final user = (j['UserData'] as Map?)?.cast<String, dynamic>();
+  final user = j['UserData'] as Json?;
   Episodes? episodes;
   if (kind == Kind.show || kind == Kind.season) {
     final total = _int(j['RecursiveItemCount']) ?? (kind == Kind.season ? _int(j['ChildCount']) : null);
@@ -169,11 +169,17 @@ VideoStream _videoStream(Json s) {
 }
 
 const _layouts = {'mono': '1.0', 'stereo': '2.0'};
+final _parenSuffix = RegExp(r'\(.*\)$');
+final _layout = RegExp(r'^\d\.\d$');
+final _atmos = RegExp('atmos', caseSensitive: false);
+final _dtsx = RegExp('dts:x', caseSensitive: false);
+final _ma = RegExp(r'\bMA\b');
+final _hra = RegExp(r'\bHRA\b');
 
 String? _channels(Json s) {
-  final layout = (s['ChannelLayout'] as String?)?.toLowerCase().replaceFirst(RegExp(r'\(.*\)$'), '');
+  final layout = (s['ChannelLayout'] as String?)?.toLowerCase().replaceFirst(_parenSuffix, '');
   if (layout != null && _layouts[layout] != null) return _layouts[layout];
-  if (layout != null && RegExp(r'^\d\.\d$').hasMatch(layout)) return layout;
+  if (layout != null && _layout.hasMatch(layout)) return layout;
   return channelLayout(_int(s['Channels']));
 }
 
@@ -188,12 +194,12 @@ AudioStream _audioStream(Json s, int? preferred) {
   return AudioStream(
     id: index,
     index: index,
-    atmos: RegExp('atmos', caseSensitive: false).hasMatch(named),
-    dtsx: RegExp('dts:x', caseSensitive: false).hasMatch(named),
+    atmos: _atmos.hasMatch(named),
+    dtsx: _dtsx.hasMatch(named),
     selected: index == preferred,
     codec: c,
     channels: layout,
-    dtsHd: c == 'dts' && RegExp(r'\bMA\b').hasMatch(profile) ? DtsHd.ma : (c == 'dts' && RegExp(r'\bHRA\b').hasMatch(profile) ? DtsHd.hra : null),
+    dtsHd: c == 'dts' && _ma.hasMatch(profile) ? DtsHd.ma : (c == 'dts' && _hra.hasMatch(profile) ? DtsHd.hra : null),
     language: _language(s['Language']),
     title: (s['Title'] as String?)?.isNotEmpty == true ? s['Title'] as String : null,
     format: c == null ? null : [c.toUpperCase(), ?layout].join(' '),

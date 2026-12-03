@@ -6,7 +6,7 @@ import 'package:oriel_media/oriel_media.dart';
 
 typedef Json = Map<String, dynamic>;
 
-List<Json> _list(Object? v) => [for (final e in (v as List? ?? const [])) (e as Map).cast<String, dynamic>()];
+List<Json> _list(Object? v) => [for (final e in (v as List? ?? const [])) e as Json];
 String? _str(Object? v) => v?.toString();
 int? _int(Object? v) => v is num ? v.toInt() : (v is String ? int.tryParse(v) : null);
 
@@ -54,7 +54,7 @@ Item item(Json m) {
     markers: m['Marker'] == null ? null : _list(m['Marker']).expand(_marker).toList(),
     chapters: m['Chapter'] == null ? null : _list(m['Chapter']).map(_chapter).toList(),
     extras: (m['Extras'] as Map?)?['Metadata'] == null ? null : _list((m['Extras'] as Map)['Metadata']).map(item).toList(),
-    next: onDeck is Map ? item(onDeck.cast()) : null,
+    next: onDeck is Json ? item(onDeck) : null,
   );
 }
 
@@ -78,7 +78,7 @@ Library? library(Json d) {
 ArtRef? _art(Object? v) => v is String && v.isNotEmpty ? ArtRef(v) : null;
 
 Artwork _artwork(Json m) {
-  final colors = (m['UltraBlurColors'] as Map?)?.cast<String, dynamic>();
+  final colors = m['UltraBlurColors'] as Json?;
   final logo = _list(m['Image']).where((i) => i['type'] == 'clearLogo').firstOrNull?['url'];
   return Artwork(
     image: _art(m['thumb']),
@@ -123,11 +123,22 @@ Iterable<Marker> _marker(Json m) sync* {
   yield Marker(type == 'intro' ? MarkerKind.intro : MarkerKind.credits, _int(m['startTimeOffset']) ?? 0, _int(m['endTimeOffset']) ?? 0, isFinal: m['final'] == true);
 }
 
+final _chapterMedia = RegExp(r'^/library/media/(\d+)/');
+final _dovi = RegExp(r'dovi|dolby vision', caseSensitive: false);
+final _hdr10plus = RegExp(r'hdr10\+', caseSensitive: false);
+final _hlg = RegExp('hlg', caseSensitive: false);
+final _hdr = RegExp('hdr', caseSensitive: false);
+final _atmos = RegExp(r'\batmos\b', caseSensitive: false);
+final _dtsx = RegExp('dts:x', caseSensitive: false);
+final _channels = RegExp(r'\b(Mono|Stereo|\d\.\d)\b');
+final _parenSuffix = RegExp(r'\s*\(.*\)$');
+final _parenContent = RegExp(r'\(([^)]*)\)\s*$');
+
 /// Chapter images name the version the times belong to:
 /// '/library/media/<mediaId>/chapterImages/<n>'.
 Chapter _chapter(Json c) {
   final thumb = c['thumb'] as String?;
-  final media = thumb == null ? null : RegExp(r'^/library/media/(\d+)/').firstMatch(thumb)?.group(1);
+  final media = thumb == null ? null : _chapterMedia.firstMatch(thumb)?.group(1);
   return Chapter(start: _int(c['startTimeOffset']) ?? 0, title: c['tag'] as String?, end: _int(c['endTimeOffset']), image: _art(thumb), version: media);
 }
 
@@ -162,11 +173,10 @@ VideoStream _videoStream(Json s) {
 /// "4K DoVi/HDR10+"; the transfer function tells HLG from HDR10.
 Range _range(Json video) {
   final title = video['displayTitle'] as String? ?? '';
-  bool has(String pattern) => RegExp(pattern, caseSensitive: false).hasMatch(title);
-  if (video['DOVIPresent'] == true || has(r'dovi|dolby vision')) return Range.dv;
-  if (has(r'hdr10\+')) return Range.hdr10plus;
-  if (video['colorTrc'] == 'arib-std-b67' || has('hlg')) return Range.hlg;
-  if (video['colorTrc'] == 'smpte2084' || has('hdr')) return Range.hdr10;
+  if (video['DOVIPresent'] == true || _dovi.hasMatch(title)) return Range.dv;
+  if (_hdr10plus.hasMatch(title)) return Range.hdr10plus;
+  if (video['colorTrc'] == 'arib-std-b67' || _hlg.hasMatch(title)) return Range.hlg;
+  if (video['colorTrc'] == 'smpte2084' || _hdr.hasMatch(title)) return Range.hdr10;
   return Range.sdr;
 }
 
@@ -179,8 +189,8 @@ Sound _sound(String? codec, String? profile, String? title, String channels) {
   return Sound(
     codec: codec,
     channels: channels.isEmpty ? null : channels,
-    atmos: p.contains('atmos') || RegExp(r'\batmos\b', caseSensitive: false).hasMatch(title ?? ''),
-    dtsx: p.contains('dts:x') || RegExp('dts:x', caseSensitive: false).hasMatch(title ?? ''),
+    atmos: p.contains('atmos') || _atmos.hasMatch(title ?? ''),
+    dtsx: p.contains('dts:x') || _dtsx.hasMatch(title ?? ''),
     dtsHd: dts && (p.contains('ma') || codec == 'dca-ma') ? DtsHd.ma : (dts && p.contains('hra') ? DtsHd.hra : null),
   );
 }
@@ -188,7 +198,7 @@ Sound _sound(String? codec, String? profile, String? title, String channels) {
 /// Plex's display title names the layout, such as "Stereo" or "5.1"; the
 /// channel count can be missing for DTS.
 String _channelsOf(Json s) {
-  final named = RegExp(r'\b(Mono|Stereo|\d\.\d)\b').firstMatch(s['displayTitle'] as String? ?? '')?.group(1);
+  final named = _channels.firstMatch(s['displayTitle'] as String? ?? '')?.group(1);
   if (named == 'Mono') return '1.0';
   if (named == 'Stereo') return '2.0';
   return named ?? channelLayout(_int(s['channels'])) ?? '';
@@ -196,12 +206,12 @@ String _channelsOf(Json s) {
 
 /// "Deutsch (EAC3 5.1)" names the language, then the format in brackets.
 String? _nameOf(Json s) {
-  final name = (s['displayTitle'] as String?)?.replaceFirst(RegExp(r'\s*\(.*\)$'), '');
+  final name = (s['displayTitle'] as String?)?.replaceFirst(_parenSuffix, '');
   return name == null || name.isEmpty ? null : name;
 }
 
 String? _formatOf(Json s) =>
-    RegExp(r'\(([^)]*)\)\s*$').firstMatch(s['displayTitle'] as String? ?? '')?.group(1) ?? (s['codec'] as String?)?.toUpperCase();
+    _parenContent.firstMatch(s['displayTitle'] as String? ?? '')?.group(1) ?? (s['codec'] as String?)?.toUpperCase();
 
 AudioStream _audioStream(Json s) {
   final sound = _sound(s['codec'] as String?, s['profile'] as String?, s['displayTitle'] as String?, _channelsOf(s));

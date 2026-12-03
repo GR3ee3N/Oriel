@@ -17,9 +17,11 @@ final _question = utf8.encode('who is JellyfinServer?');
 /// Servers on the same network answer within milliseconds.
 const _listen = Duration(milliseconds: 1500);
 
+final _trailingSlashes = RegExp(r'/+$');
+
 /// The advertised address, then the same scheme and port at the sender.
 List<String> _addresses(String advertised, String sender) {
-  final out = [advertised.replaceFirst(RegExp(r'/+$'), '')];
+  final out = [advertised.replaceFirst(_trailingSlashes, '')];
   final parts = Uri.tryParse(advertised);
   if (parts == null) return out;
   if (parts.host != sender) out.add('${parts.scheme.isEmpty ? 'http' : parts.scheme}://$sender${parts.hasPort ? ':${parts.port}' : ''}');

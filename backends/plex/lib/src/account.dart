@@ -79,7 +79,7 @@ class _PlexAccount implements Account {
       final pin = await createPin();
       show(SignInCode(code: pin.code, title: _t('start.signIn'), hint: _t('start.signInHint', {'site': 'plex.tv/link'})));
       while (!cancel.cancelled && DateTime.now().isBefore(pin.expiresAt.subtract(const Duration(seconds: 5)))) {
-        await Future<void>.delayed(const Duration(seconds: 2));
+        await cancel.wait(const Duration(seconds: 2));
         if (cancel.cancelled) return;
         String? token;
         try {

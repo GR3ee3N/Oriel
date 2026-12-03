@@ -43,9 +43,11 @@ String ageRating(AgeRating? rating) {
   return rating.country == 'de' ? 'FSK ${rating.value}' : rating.value;
 }
 
+final _isoDate = RegExp(r'^(\d{4})-(\d{2})-(\d{2})');
+
 /// A YYYY-MM-DD date as "6 Nov 2021"; blank when absent or malformed.
 String airDate(String? date) {
-  final m = date == null ? null : RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(date);
+  final m = date == null ? null : _isoDate.firstMatch(date);
   if (m == null) return '';
   final months = t('date.months').split(' ');
   final i = int.parse(m[2]!) - 1;

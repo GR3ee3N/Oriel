@@ -16,10 +16,12 @@ import 'provider.dart';
 typedef _Saved = ({String address, String id, String name});
 typedef _Tokens = ({String access, String refresh});
 
+final _nonDigits = RegExp(r'\D');
+
 /// "3531-3317" or "35313317" as "3531 3317": a space lets the code break
 /// across lines.
 String _spaced(String code) {
-  final digits = code.replaceAll(RegExp(r'\D'), '');
+  final digits = code.replaceAll(_nonDigits, '');
   return digits.length == 8 ? '${digits.substring(0, 4)} ${digits.substring(4)}' : code;
 }
 
@@ -86,7 +88,7 @@ class _SiloAccount implements Account {
 
   Future<List<Profile>> _listProfiles() async {
     final at = _signedIn();
-    _household = [for (final p in ((await at.get('/profiles')) as Map)['items'] as List) (p as Map).cast<String, dynamic>()];
+    _household = [for (final p in ((await at.get('/profiles')) as Map)['items'] as List) p as Json];
     return [for (final p in _household) _profileOf(p, at)];
   }
 

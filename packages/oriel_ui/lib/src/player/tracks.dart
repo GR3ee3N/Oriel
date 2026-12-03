@@ -52,7 +52,8 @@ String _language(String? tag, String? name) {
   return (name?.isNotEmpty ?? false) ? name! : t('track.unknown');
 }
 
-String _plain(String s) => s.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+final _nonAlnum = RegExp('[^a-z0-9]');
+String _plain(String s) => s.toLowerCase().replaceAll(_nonAlnum, '');
 
 // The server's format summary with the track title, unless the title
 // already contains it, e.g. "TrueHD 7.1 (Atmos)".

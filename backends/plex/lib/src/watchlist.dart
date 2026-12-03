@@ -34,8 +34,8 @@ class PlexWatchlist implements Watchlist {
       final all = <Json>[];
       for (var start = 0;; start += _page) {
         final body = await request('$_discover/library/sections/watchlist/all', token: token(), params: {'X-Plex-Container-Start': start, 'X-Plex-Container-Size': _page, 'sort': 'watchlistedAt:desc'});
-        final mc = (body['MediaContainer'] as Map).cast<String, dynamic>();
-        final page = [for (final m in (mc['Metadata'] as List? ?? const [])) (m as Map).cast<String, dynamic>()];
+        final mc = body['MediaContainer'] as Json;
+        final page = [for (final m in (mc['Metadata'] as List? ?? const [])) m as Json];
         all.addAll(page);
         if (page.isEmpty || all.length >= ((mc['totalSize'] as int?) ?? 0)) return all;
       }
@@ -61,7 +61,7 @@ class PlexWatchlist implements Watchlist {
     await Future.wait(batches.map((batch) async {
       final mc = await server.get('/library/all', {'guid': batch.join(',')});
       for (final m in (mc['Metadata'] as List? ?? const [])) {
-        final j = (m as Map).cast<String, dynamic>();
+        final j = m as Json;
         if (j['guid'] != null) found[j['guid'] as String] = item(j);
       }
     }));

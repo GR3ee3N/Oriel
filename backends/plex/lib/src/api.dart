@@ -19,7 +19,7 @@ Params _paging(Page? page) => page == null ? {} : {'X-Plex-Container-Start': pag
 // for the first page.
 String _pageKey(Page? page) => page == null ? 'all' : '${page.start}+${page.size}';
 
-List<Json> _list(Object? v) => [for (final e in (v as List? ?? const [])) (e as Map).cast<String, dynamic>()];
+List<Json> _list(Object? v) => [for (final e in (v as List? ?? const [])) e as Json];
 
 /// Movie and show libraries only.
 Future<List<Json>> sections(Server server) async {

@@ -12,7 +12,7 @@ import 'api.dart';
 import 'client.dart';
 import 'thumbhash.dart';
 
-List<Json> jsonList(Object? v) => [for (final e in (v as List? ?? const [])) (e as Map).cast<String, dynamic>()];
+List<Json> jsonList(Object? v) => [for (final e in (v as List? ?? const [])) e as Json];
 int? _int(Object? v) => v is num ? v.toInt() : null;
 String? _text(Object? v) => v is String && v.isNotEmpty ? v : null;
 
@@ -42,9 +42,9 @@ Item item(Json j, [String? library]) {
   final kind = _kinds[j['type']] ?? Kind.other;
   final series = j['series_id'] as String?;
   final seasonNumber = _int(j['season_number']);
-  final user = (j['user_state'] as Map?)?.cast<String, dynamic>();
+  final user = j['user_state'] as Json?;
   final detail = j.containsKey('versions');
-  final rollup = detail ? (j['user_data'] as Map?)?.cast<String, dynamic>() : null;
+  final rollup = detail ? j['user_data'] as Json? : null;
   final rating = (j['rating_imdb'] ?? j['rating_tmdb']) as num?;
   var plays = user == null ? null : (user['played'] == true ? 1 : 0);
   var position = _ms(j['position_seconds']);
@@ -183,7 +183,7 @@ Item season(Json s, Ref show, Artwork showArt) {
     show: show,
     number: number,
     summary: s['overview'] as String?,
-    episodes: _rollup((s['user_data'] as Map?)?.cast()),
+    episodes: _rollup(s['user_data'] as Json?),
     count: _int(s['episode_count']),
     art: showArt.copyWith(image: art(s['poster_url'], s['poster_thumbhash']) ?? showArt.showImage),
   );
@@ -191,7 +191,7 @@ Item season(Json s, Ref show, Artwork showArt) {
 
 /// An episode from a season's episode list; [parent] is the season's item.
 Item episode(Json e, Item parent) {
-  final user = (e['user_data'] as Map?)?.cast<String, dynamic>();
+  final user = e['user_data'] as Json?;
   return Item(
     id: e['content_id'] as String,
     kind: Kind.episode,
@@ -215,9 +215,17 @@ Item episode(Json e, Item parent) {
   );
 }
 
+final _uhd = RegExp('4k|uhd', caseSensitive: false);
+final _digits = RegExp(r'\d+');
+final _layout = RegExp(r'^\d\.\d$');
+final _atmos = RegExp('atmos', caseSensitive: false);
+final _dtsx = RegExp('dts:x', caseSensitive: false);
+final _ma = RegExp(r'\bMA\b');
+final _hra = RegExp(r'\bHRA\b');
+
 /// '2160p', '4K' or a height, as '4k', '1080', '720' or 'sd'.
 String? _resolution(String? text, int height) {
-  final h = RegExp('4k|uhd', caseSensitive: false).hasMatch(text ?? '') ? 2160 : int.tryParse(RegExp(r'\d+').firstMatch(text ?? '')?[0] ?? '') ?? height;
+  final h = _uhd.hasMatch(text ?? '') ? 2160 : int.tryParse(_digits.firstMatch(text ?? '')?[0] ?? '') ?? height;
   if (h >= 1500) return '4k';
   if (h >= 900) return '1080';
   if (h >= 650) return '720';
@@ -256,16 +264,16 @@ AudioStream _audioStream(Json s, int ordinal, int preferred) {
   final named = '$profile ${s['title'] ?? ''} ${s['embedded_title'] ?? ''}';
   final c = _codec(s['codec']);
   final layoutText = s['layout'] as String?;
-  final layout = layoutText != null && RegExp(r'^\d\.\d$').hasMatch(layoutText) ? layoutText : channelLayout(_int(s['channels']));
+  final layout = layoutText != null && _layout.hasMatch(layoutText) ? layoutText : channelLayout(_int(s['channels']));
   return AudioStream(
     id: ordinal + 1,
     index: ordinal,
-    atmos: RegExp('atmos', caseSensitive: false).hasMatch(named),
-    dtsx: RegExp('dts:x', caseSensitive: false).hasMatch(named),
+    atmos: _atmos.hasMatch(named),
+    dtsx: _dtsx.hasMatch(named),
     selected: ordinal == preferred,
     codec: c,
     channels: layout,
-    dtsHd: c == 'dca' && RegExp(r'\bMA\b').hasMatch(profile) ? DtsHd.ma : (c == 'dca' && RegExp(r'\bHRA\b').hasMatch(profile) ? DtsHd.hra : null),
+    dtsHd: c == 'dca' && _ma.hasMatch(profile) ? DtsHd.ma : (c == 'dca' && _hra.hasMatch(profile) ? DtsHd.hra : null),
     language: _language(s['language']),
     title: _text(s['embedded_title']) ?? _text(s['title']),
     format: c == null ? null : [c == 'dca' ? 'DTS' : c.toUpperCase(), ?layout].join(' '),

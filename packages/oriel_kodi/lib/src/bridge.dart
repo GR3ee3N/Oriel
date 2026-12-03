@@ -71,8 +71,8 @@ class AppState {
         run: j['run'] as String? ?? '',
         screensaver: j['screensaver'] as num?,
         mode: Mode.values.firstWhere((m) => m.name == j['mode'], orElse: () => Mode.browse),
-        player: Player.fromJson((j['player'] as Map?)?.cast<String, Object?>() ?? const {}),
-        fonts: j['fonts'] is Map ? Fonts.fromJson((j['fonts'] as Map).cast()) : null,
+        player: Player.fromJson(j['player'] as Map<String, Object?>? ?? const {}),
+        fonts: j['fonts'] is Map<String, Object?> ? Fonts.fromJson(j['fonts']! as Map<String, Object?>) : null,
       );
 
   /// Before the add-on's first message.
@@ -190,14 +190,14 @@ class Bridge {
   void _receive(String line) {
     final Map<String, Object?> m;
     try {
-      m = (jsonDecode(line) as Map).cast<String, Object?>();
+      m = jsonDecode(line) as Map<String, Object?>;
     } catch (e) {
       log('bridge: unreadable line: $e');
       return;
     }
     switch (m) {
-      case {'state': final Map state}:
-        _update(AppState.fromJson(state.cast()));
+      case {'state': final Map<String, Object?> state}:
+        _update(AppState.fromJson(state));
       case {'time': final num time}:
         _update(_state._at(time.toDouble()));
       case {'key': final String key}:

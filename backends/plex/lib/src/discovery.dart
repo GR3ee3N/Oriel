@@ -21,7 +21,7 @@ class Resource {
         sourceTitle = j['sourceTitle'] as String?,
         accessToken = j['accessToken'] as String?,
         httpsRequired = j['httpsRequired'] == true,
-        connections = [for (final c in (j['connections'] as List? ?? const [])) (c as Map).cast<String, dynamic>()];
+        connections = [for (final c in (j['connections'] as List? ?? const [])) c as Map<String, dynamic>];
   final String name, clientIdentifier, provides;
   final bool owned, httpsRequired;
   final String? sourceTitle, accessToken;

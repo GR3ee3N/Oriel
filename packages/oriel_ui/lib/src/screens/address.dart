@@ -11,8 +11,10 @@ const _keys = 'abcdefghijklmnopqrstuvwxyz1234567890.:/-';
 /// Servers can start after the screen opens, so the search repeats.
 const _searchEvery = Duration(seconds: 10);
 
+final _scheme = RegExp(r'^https?://');
+
 /// Host and port of a server's first address, for its button.
-String _where(FoundServer server) => server.addresses.first.replaceFirst(RegExp(r'^https?://'), '');
+String _where(FoundServer server) => server.addresses.first.replaceFirst(_scheme, '');
 
 class Address extends StatefulWidget {
   const Address({super.key});

@@ -7,6 +7,8 @@ import 'en.dart';
 /// "Continue Watching" match the rest of the interface.
 const language = 'en';
 
+final _placeholder = RegExp(r'\{(\w+)\}');
+
 Map<String, Object> get _strings => en;
 
 String t(String key, [Map<String, Object> vars = const {}]) {
@@ -17,7 +19,8 @@ String t(String key, [Map<String, Object> vars = const {}]) {
     ({String one, String other}) p => (vars['n'] == 1) ? p.one : p.other,
     _ => throw ArgumentError(key),
   };
-  return text.replaceAllMapped(RegExp(r'\{(\w+)\}'), (m) => '${vars[m[1]] ?? ''}');
+  if (!text.contains('{')) return text;
+  return text.replaceAllMapped(_placeholder, (m) => '${vars[m[1]] ?? ''}');
 }
 
 /// Whether [key] has text, for server row ids such as 'hub.home.continue'.
