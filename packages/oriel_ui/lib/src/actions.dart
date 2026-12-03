@@ -124,12 +124,12 @@ Future<void> play(Item item, [bool fromStart = false]) async {
   }
   // Clips are extras such as trailers.
   if (item.kind != Kind.movie && item.kind != Kind.episode && item.kind != Kind.clip) return;
-  await startPlayback(item, fromStart, chosenVersion(item.id));
+  await player.start(item, fromStart, chosenVersion(item.id));
 }
 
 /// Play a whole collection or playlist in its order, or shuffled by the
 /// server, starting with the first entry from its start.
-Future<void> playAll(QueueSource source) => startQueue(source, true);
+Future<void> playAll(QueueSource source) => player.startQueue(source, true);
 
 Future<Item?> _firstEpisode(String show) async {
   final first = firstSeason(await provider().children(show));

@@ -34,7 +34,7 @@ class _OrielAppState extends State<OrielApp> {
     watchFonts();
     listenKeys(_onKey);
     bridge.connect();
-    startPlayer();
+    player.attach();
     start();
     // Tell the add-on once the first frame is drawn.
     afterFrame(() => bridge.ready());
@@ -57,7 +57,7 @@ class _OrielAppState extends State<OrielApp> {
     _adopted = key;
     final meta = k.meta, id = k.session;
     if (session.phase != Phase.ready || k.state == PlayerState.idle || meta == null || id == null || player.current != null) return;
-    adoptPlayback(meta, id).catchError((Object e) => log('adopt: $e'));
+    player.adopt(meta, id).catchError((Object e) => log('adopt: $e'));
   }
 
   // The browsing screensaver starts after Kodi's idle delay.

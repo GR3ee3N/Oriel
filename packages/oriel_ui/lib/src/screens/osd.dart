@@ -20,7 +20,7 @@ const _steps = [10, 10, 10, 30, 30, 60, 60, 120];
 
 /// Hide the controls and dismiss any prompt, including Up next autoplay.
 void osdBack() {
-  if (prompt.value != null) dismissPrompt();
+  if (player.prompt.value != null) player.dismissPrompt();
   bridge.send('osd-off');
 }
 
@@ -35,7 +35,7 @@ class Osd extends StatefulWidget {
 }
 
 class _OsdState extends State<Osd> {
-  late final Listenable _watched = Listenable.merge([appSteady, player, prompt]);
+  late final Listenable _watched = Listenable.merge([appSteady, player, player.prompt]);
   bool expanded = false;
   double? target;
   Frame? thumb;
@@ -92,7 +92,7 @@ class _OsdState extends State<Osd> {
   }
 
   void _follow() {
-    final now = prompt.value;
+    final now = player.prompt.value;
     final was = _going;
     if (appState.value.mode != Mode.osd || now != null) {
       _going = false;
@@ -106,8 +106,8 @@ class _OsdState extends State<Osd> {
 
   void _arm({bool force = false}) {
     final s = appState.value;
-    final idle = s.mode == Mode.osd && s.player.state == PlayerState.playing && menu == null && strip == null && target == null && prompt.value == null;
-    final key = (s.mode, s.player.state, menu, strip, target, prompt.value);
+    final idle = s.mode == Mode.osd && s.player.state == PlayerState.playing && menu == null && strip == null && target == null && player.prompt.value == null;
+    final key = (s.mode, s.player.state, menu, strip, target, player.prompt.value);
     if (!force && key == _idleKey) return;
     _idleKey = key;
     _hideTimer?.cancel();
@@ -134,7 +134,7 @@ class _OsdState extends State<Osd> {
       setState(() => thumb = null);
       return true;
     }
-    thumbs().then((b) {
+    player.thumbs().then((b) {
       if (mounted && target == at) setState(() => thumb = b?.frameAt(at));
     });
     return true;
@@ -143,7 +143,7 @@ class _OsdState extends State<Osd> {
   void _commitScrub() {
     final at = target;
     if (at == null) return;
-    seekTo(at);
+    player.seekTo(at);
     _set(() => target = null);
   }
 
@@ -190,7 +190,7 @@ class _OsdState extends State<Osd> {
   Widget build(BuildContext context) {
     final p = player.current;
     if (p == null) return const SizedBox.shrink();
-    final promptOnly = prompt.value != null && !expanded;
+    final promptOnly = player.prompt.value != null && !expanded;
     return Stack(children: [
       if (promptOnly) _prompt(p),
       if (!promptOnly && !_going) _panel(p),
@@ -201,7 +201,7 @@ class _OsdState extends State<Osd> {
           options: [for (final a in p.audio) PanelOption(label: a.label, value: a, detail: a.detail.isEmpty ? null : a.detail)],
           selected: p.audio.where((a) => a.id == p.audioId).firstOrNull,
           onChoose: (track) {
-            chooseAudio(track);
+            player.chooseAudio(track);
             _set(() => menu = null);
           },
           onClose: () => _set(() => menu = null),
@@ -213,7 +213,7 @@ class _OsdState extends State<Osd> {
           options: [for (final q in qualities) PanelOption(label: q.label, value: q.kbps)],
           selected: p.quality,
           onChoose: (kbps) {
-            chooseQuality(kbps);
+            player.chooseQuality(kbps);
             _set(() => menu = null);
           },
           onClose: () => _set(() => menu = null),
@@ -229,7 +229,7 @@ class _OsdState extends State<Osd> {
       options: [for (final s in all) PanelOption(label: s.label, value: s, detail: s.detail.isEmpty ? null : s.detail)],
       selected: all.where((s) => s.id == p.subtitleId).firstOrNull,
       onChoose: (track) {
-        chooseSubtitle(track);
+        player.chooseSubtitle(track);
         _set(() => menu = null);
       },
       onClose: () => _set(() => menu = null),
@@ -238,8 +238,8 @@ class _OsdState extends State<Osd> {
 
   // The corner card of an unexpanded prompt.
   Widget _prompt(Playback p) {
-    final which = prompt.value;
-    final next = which == Prompt.next ? nextEntry() : null;
+    final which = player.prompt.value;
+    final next = which == Prompt.next ? player.nextEntry : null;
     final playing = appSteady.value.player.state == PlayerState.playing;
     return Positioned(
       right: D.edge,
@@ -251,7 +251,7 @@ class _OsdState extends State<Osd> {
             scope: 'osd',
             autofocus: true,
             label: which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
-            onSelect: acceptPrompt,
+            onSelect: player.acceptPrompt,
             onArrow: (_) {
               _set(() => expanded = true);
               return true;
@@ -270,7 +270,7 @@ class _OsdState extends State<Osd> {
                     left: -32,
                     right: -32,
                     child: ValueListenableBuilder<int?>(
-                      valueListenable: introIn,
+                      valueListenable: player.introIn,
                       builder: (_, left, _) => left == null
                           ? const SizedBox.shrink()
                           : _CountdownFill(duration: const Duration(seconds: introAfter), playing: playing, color: _alpha(0.3)),
@@ -281,7 +281,7 @@ class _OsdState extends State<Osd> {
                       style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
                   if (which == Prompt.intro)
                     ValueListenableBuilder<int?>(
-                      valueListenable: introIn,
+                      valueListenable: player.introIn,
                       builder: (_, left, _) => left == null
                           ? const SizedBox.shrink()
                           : Padding(
@@ -299,7 +299,7 @@ class _OsdState extends State<Osd> {
         ),
         if (which == Prompt.next)
           ValueListenableBuilder<bool>(
-            valueListenable: nextTimed,
+            valueListenable: player.nextTimed,
             builder: (_, timed, _) {
               if (timed) {
                 return Padding(
@@ -314,7 +314,7 @@ class _OsdState extends State<Osd> {
                 );
               }
               return ValueListenableBuilder<double?>(
-                valueListenable: nextShare,
+                valueListenable: player.nextShare,
                 builder: (_, share, _) => share == null
                     ? const SizedBox.shrink()
                     : Padding(
@@ -366,7 +366,7 @@ class _OsdState extends State<Osd> {
             Text(entryTitle(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w700)),
             Text(entryLine(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.85))),
             ValueListenableBuilder<int?>(
-              valueListenable: nextIn,
+              valueListenable: player.nextIn,
               builder: (_, left, _) => left == null
                   ? const SizedBox.shrink()
                   : Padding(padding: const EdgeInsets.only(top: 6), child: Text(t('player.startsIn', {'n': left}), style: inter(19, color: _alpha(0.75)))),
@@ -456,8 +456,8 @@ class _OsdState extends State<Osd> {
               const SizedBox(height: 28),
               Row(children: [
                 _action(paused ? 'osdPlay' : 'osdPause', paused ? t('player.play') : t('player.pause'), () => bridge.send('set-paused', {'paused': !paused}), autofocus: true),
-                if (prompt.value == Prompt.intro) ...[const SizedBox(width: 14), _action('osdSkip', t('player.skipIntro'), acceptPrompt, named: true)],
-                if (nextEntry() != null) ...[const SizedBox(width: 14), _action('osdNext', t('player.next'), playNextNow)],
+                if (player.prompt.value == Prompt.intro) ...[const SizedBox(width: 14), _action('osdSkip', t('player.skipIntro'), player.acceptPrompt, named: true)],
+                if (player.nextEntry != null) ...[const SizedBox(width: 14), _action('osdNext', t('player.next'), player.playNextNow)],
                 const Spacer(),
                 if (p.audio.length > 1) ...[
                   _track('osdAudio', t('player.audio'), p.audio.where((a) => a.id == p.audioId).firstOrNull?.label ?? '—', () => _set(() => menu = _OsdMenu.audio)),

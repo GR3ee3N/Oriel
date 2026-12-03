@@ -80,7 +80,7 @@ class _SeasonState extends State<Season> {
     }
     seasons.addListener(_showActiveTab);
     nav.current.addListener(_focusMoved);
-    lastPlayed.addListener(_played);
+    player.lastPlayed.addListener(_played);
     lastSeason[widget.show] = season;
   }
 
@@ -96,7 +96,7 @@ class _SeasonState extends State<Season> {
     _col.dispose();
     revealed.removeListener(_changed);
     nav.current.removeListener(_focusMoved);
-    lastPlayed.removeListener(_played);
+    player.lastPlayed.removeListener(_played);
     for (final l in [show, seasons, starter, episodes, full]) {
       l?.dispose();
     }
@@ -165,7 +165,7 @@ class _SeasonState extends State<Season> {
 
   // Coming back from the player, show the episode that played last.
   void _played() {
-    final item = lastPlayed.value;
+    final item = player.lastPlayed.value;
     if (item?.kind != Kind.episode || item!.show?.id != widget.show || item.season == null) return;
     _pending = item.id;
     _landing = true;

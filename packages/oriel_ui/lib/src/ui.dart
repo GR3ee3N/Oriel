@@ -20,7 +20,6 @@ export 'session.dart';
 export 'spoilers.dart';
 export 'player/chapters.dart';
 export 'player/playback.dart';
-export 'player/prompts.dart';
 export 'player/queue.dart';
 export 'player/tracks.dart';
 export 'theme.dart';

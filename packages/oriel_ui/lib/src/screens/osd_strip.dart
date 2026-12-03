@@ -227,7 +227,7 @@ class _StripState extends State<Strip> {
             'c${c.n}',
             i,
             onSelect: () {
-              seekTo(c.start);
+              player.seekTo(c.start);
               widget.onClose();
             },
             pic: Stack(fit: StackFit.expand, children: [
@@ -250,8 +250,8 @@ class _StripState extends State<Strip> {
     void near(int i) {
       final entries = player.queue?.entries ?? const [];
       if (entries.isEmpty) return;
-      if (i >= entries.length - 4 && moreAfter(player.queue!)) loadAround(entries.last.entry);
-      if (i <= 3 && moreBefore(player.queue!)) loadAround(entries.first.entry);
+      if (i >= entries.length - 4 && moreAfter(player.queue!)) player.loadAround(entries.last.entry);
+      if (i <= 3 && moreBefore(player.queue!)) player.loadAround(entries.first.entry);
     }
 
     return _layout(count, [
@@ -263,7 +263,7 @@ class _StripState extends State<Strip> {
           return _card(
             e.entry,
             i,
-            onSelect: () => playing ? widget.onClose() : playEntry(e),
+            onSelect: () => playing ? widget.onClose() : player.playEntry(e),
             onFocus: () => near(_keys.indexOf(e.entry)),
             pic: Stack(fit: StackFit.expand, children: [
               _image(still(m), m, _num(m.kind == Kind.episode ? 'E${m.number ?? ''}' : '')),
