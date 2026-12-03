@@ -100,6 +100,4 @@ class DetailFailed extends StatelessWidget {
 }
 
 /// Buttons in a row, 18px apart.
-Widget actionRow(List<Widget> buttons) => Row(children: [
-      for (final (i, b) in buttons.indexed) Padding(padding: EdgeInsets.only(left: i > 0 ? 18 : 0), child: b),
-    ]);
+Widget actionRow(List<Widget> buttons) => Row(spacing: 18, children: buttons);

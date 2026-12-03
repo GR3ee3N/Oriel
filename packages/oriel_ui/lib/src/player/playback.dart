@@ -392,7 +392,7 @@ void chooseAudio(Track track) {
   if (p == null || s == null) return;
   p.audioId = track.id;
   player.changed();
-  final saved = s.playback.saveTrack(p.item, p.version, 'audio', track.id);
+  final saved = s.playback.saveTrack(p.item, p.version, TrackKind.audio, track.id);
   saved.catchError(_warn('save audio'));
   // Saved before restarting, for servers that convert with the saved track.
   if (p.transcoded) {
@@ -408,7 +408,7 @@ void chooseSubtitle(Track track) {
   if (p == null || s == null) return;
   p.subtitleId = track.id;
   player.changed();
-  final saved = s.playback.saveTrack(p.item, p.version, 'subtitle', track.id);
+  final saved = s.playback.saveTrack(p.item, p.version, TrackKind.subtitle, track.id);
   saved.catchError(_warn('save subtitles'));
   if (p.transcoded) {
     saved.then((_) => _restart(p)).catchError(_warn('subtitles'));
@@ -513,8 +513,8 @@ void _follow(AppState state) {
 }
 
 void _stopped(Player k, Playback p) {
-  final ended = k.ended == 'ended';
-  if (k.ended == 'error') notice(t('player.failed'));
+  final ended = k.ended == EndReason.ended;
+  if (k.ended == EndReason.error) notice(t('player.failed'));
   final finished = ended || _stopFinished;
   _stopFinished = false;
   final end = finished ? (k.duration ?? k.time) : k.time;

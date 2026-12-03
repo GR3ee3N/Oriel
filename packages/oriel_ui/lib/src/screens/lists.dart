@@ -89,19 +89,21 @@ class WatchlistPage extends StatefulWidget {
   State<WatchlistPage> createState() => _WatchlistState();
 }
 
+enum _WatchlistSort { added, title }
+
 class _WatchlistState extends State<WatchlistPage> {
   final list = provider().watchlist!;
   List<Item>? items;
   bool failed = false, loaded = false;
   // guid → the server's copy, or null when no library has the title.
   final copies = <String, Item?>{};
-  String sort = 'added';
+  _WatchlistSort sort = _WatchlistSort.added;
   bool localOnly = false, panel = false;
   int _request = 0;
 
   static final _sorts = [
-    PanelOption(label: t('sort.watchlistAdded'), value: 'added'),
-    PanelOption(label: t('sort.title'), value: 'title'),
+    PanelOption(label: t('sort.watchlistAdded'), value: _WatchlistSort.added),
+    PanelOption(label: t('sort.title'), value: _WatchlistSort.title),
   ];
 
   @override
@@ -157,7 +159,7 @@ class _WatchlistState extends State<WatchlistPage> {
   List<Item> get shown {
     var l = items ?? const <Item>[];
     if (localOnly) l = l.where((m) => copies[m.guid] != null).toList();
-    if (sort == 'title') l = [...l]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    if (sort == _WatchlistSort.title) l = [...l]..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     return l;
   }
 
@@ -217,7 +219,7 @@ class _WatchlistState extends State<WatchlistPage> {
           width: 1488,
           bottom: 0,
           child: Grid(
-            listKey: '$sort/$localOnly/${all.length}',
+            listKey: '${sort.name}/$localOnly/${all.length}',
             load: (start, size) {
               final l = shown;
               return Future.value(Paged(l.length, l.skip(start).take(size).toList()));
@@ -231,7 +233,7 @@ class _WatchlistState extends State<WatchlistPage> {
       const Status(),
       const Rail(),
       if (panel)
-        Panel<String>(
+        Panel<_WatchlistSort>(
           title: t('library.sort'),
           options: _sorts,
           selected: sort,

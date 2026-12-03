@@ -33,6 +33,8 @@ class SubtitleTrack {
 
 enum PlayerState { idle, loading, playing, paused }
 
+enum EndReason { ended, stopped, error }
+
 /// Null represents an unknown or absent value.
 class Player {
   const Player._({
@@ -56,10 +58,10 @@ class Player {
         time: (j['time'] as num?)?.toDouble() ?? 0,
         duration: (j['duration'] as num?)?.toDouble(),
         session: j['session'] as String?,
-        ended: j['ended'] as String?,
-        meta: (j['meta'] as Map?)?.cast<String, Object?>(),
-        audio: (j['audio'] as List?)?.map((a) => AudioTrack.fromJson((a as Map).cast())).toList(),
-        subtitles: (j['subtitles'] as List?)?.map((s) => SubtitleTrack.fromJson((s as Map).cast())).toList(),
+        ended: EndReason.values.where((r) => r.name == j['ended']).firstOrNull,
+        meta: j['meta'] as Map<String, Object?>?,
+        audio: (j['audio'] as List?)?.map((a) => AudioTrack.fromJson(a as Map<String, Object?>)).toList(),
+        subtitles: (j['subtitles'] as List?)?.map((s) => SubtitleTrack.fromJson(s as Map<String, Object?>)).toList(),
         audioIndex: j['audioIndex'] as int?,
         subtitleIndex: j['subtitleIndex'] as int?,
       );
@@ -87,8 +89,8 @@ class Player {
   final double? duration;
   final String? session;
 
-  /// End reason: 'ended', 'stopped' or 'error'; null until playback finishes.
-  final String? ended;
+  /// End reason; null until playback finishes.
+  final EndReason? ended;
 
   /// App metadata retained for restoring the app during playback.
   final Map<String, Object?>? meta;

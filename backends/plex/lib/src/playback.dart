@@ -67,7 +67,7 @@ class PlexPlayback implements PlaybackBackend {
 
   /// Without a centre the window surrounds the selected entry, whose position the reply gives.
   Queue _fromReply(Json mc) {
-    final items = [for (final m in (mc['Metadata'] as List? ?? const [])) (m as Map).cast<String, dynamic>()];
+    final items = [for (final m in (mc['Metadata'] as List? ?? const [])) m as Json];
     final at = items.indexWhere((m) => m['playQueueItemID'] == mc['playQueueSelectedItemID']);
     final offset = mc['playQueueSelectedItemOffset'] as int?;
     return Queue(
@@ -191,9 +191,9 @@ class PlexPlayback implements PlaybackBackend {
       });
 
   @override
-  Future<void> saveTrack(Item item, int version, String kind, int id) async {
+  Future<void> saveTrack(Item item, int version, TrackKind kind, int id) async {
     final (_, part) = _file(item, version);
-    await server.call('/library/parts/${part.id}', {kind == 'audio' ? 'audioStreamID' : 'subtitleStreamID': id, 'allParts': 1}, 'PUT');
+    await server.call('/library/parts/${part.id}', {kind == TrackKind.audio ? 'audioStreamID' : 'subtitleStreamID': id, 'allParts': 1}, 'PUT');
   }
 
   @override

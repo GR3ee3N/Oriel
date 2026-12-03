@@ -103,13 +103,13 @@ void main() {
     }
 
     await show(Mode.browse);
-    expect(hooked('2'), isTrue);
-    expect(hooked('4'), isTrue);
+    expect(hooked(RemoteKey.digit2), isTrue);
+    expect(hooked(RemoteKey.digit4), isTrue);
     await tester.pump(const Duration(milliseconds: 410));
     expect(server.queries, ['24']);
     final key = nav.current.value;
     await show(Mode.osd);
-    expect(hooked('8'), isFalse);
+    expect(hooked(RemoteKey.digit8), isFalse);
     await show(Mode.browse);
     dataVersion.value++;
     await tester.pump();

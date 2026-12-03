@@ -207,7 +207,7 @@ class _TrackChipsState extends State<TrackChips> {
     final f = full;
     setState(() => panel = null);
     if (f == null || file == null) return;
-    provider().playback.saveTrack(f, version, kind == _TrackPanel.audio ? 'audio' : 'subtitle', id).then((_) => refresh()).catchError((Object e) {
+    provider().playback.saveTrack(f, version, kind == _TrackPanel.audio ? TrackKind.audio : TrackKind.subtitle, id).then((_) => refresh()).catchError((Object e) {
       log('tracks: $e');
       notice(t('details.writeFailed', {'title': clean(f.title)}));
     });
@@ -234,7 +234,7 @@ class _TrackChipsState extends State<TrackChips> {
         Chip(icon: 'subtitles', label: t('details.subtitles'), value: _current(s)?.label ?? t('details.subtitlesOff'), group: widget.group, onSelect: () => setState(() => panel = _TrackPanel.subtitles)),
     ];
     return Row(mainAxisSize: MainAxisSize.min, children: [
-      for (final (i, c) in chips.indexed) Padding(padding: EdgeInsets.only(left: i > 0 ? 14 : 0), child: c),
+      if (chips.isNotEmpty) Row(mainAxisSize: MainAxisSize.min, spacing: 14, children: chips),
       if (panel == _TrackPanel.version)
         Panel<int>(
           title: t('details.version'),

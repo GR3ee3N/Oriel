@@ -177,21 +177,42 @@ class _SplashState extends State<Splash> {
   }
 }
 
-/// Fades and lifts its child in, as the splash's `splash-in` animation.
-class _In extends StatelessWidget {
+/// Fades and lifts its child in on first mount.
+class _In extends StatefulWidget {
   const _In({required this.child, required this.ms, this.delay = 0});
   final Widget child;
   final int ms, delay;
 
   @override
-  Widget build(BuildContext context) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0, end: 1),
-        duration: Duration(milliseconds: ms + delay),
-        builder: (_, v, child) {
-          final p = ease.transform(((v * (ms + delay) - delay) / ms).clamp(0, 1));
-          return Opacity(opacity: p, child: Transform.translate(offset: Offset(0, 16 * (1 - p)), child: Transform.scale(scale: 0.96 + 0.04 * p, child: child)));
-        },
-        child: child,
+  State<_In> createState() => _InState();
+}
+
+class _InState extends State<_In> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: Duration(milliseconds: widget.ms + widget.delay))..forward();
+  late final _curve = CurvedAnimation(
+    parent: _c,
+    curve: widget.delay > 0 ? Interval(widget.delay / (widget.ms + widget.delay), 1, curve: ease) : ease,
+  );
+  late final _scale = _curve.drive(Tween(begin: 0.96, end: 1.0));
+
+  @override
+  void dispose() {
+    _curve.dispose();
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+        opacity: _curve,
+        child: ScaleTransition(
+          scale: _scale,
+          child: AnimatedBuilder(
+            animation: _curve,
+            builder: (_, child) => Transform.translate(offset: Offset(0, 16 * (1 - _curve.value)), child: child),
+            child: widget.child,
+          ),
+        ),
       );
 }
 

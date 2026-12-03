@@ -3,19 +3,21 @@
 
 import 'model.dart';
 
+enum TrackKind { audio, subtitle }
+
 class TrackChoices {
   final _chosen = <String, ({int? audio, int? subtitle})>{};
 
   /// Forget all saved track choices, e.g. on profile switch or sign-out.
   void clear() => _chosen.clear();
 
-  /// Remember [id] as the [kind] ('audio' or 'subtitle') of [item]'s version.
-  void save(Item item, int version, String kind, int id) {
+  /// Remember [id] as the [kind] of [item]'s version.
+  void save(Item item, int version, TrackKind kind, int id) {
     final versions = item.versions ?? const [];
     if (version >= versions.length) return;
     final key = '${item.id}/${versions[version].id}';
     final was = _chosen[key];
-    _chosen[key] = kind == 'audio' ? (audio: id, subtitle: was?.subtitle) : (audio: was?.audio, subtitle: id);
+    _chosen[key] = kind == TrackKind.audio ? (audio: id, subtitle: was?.subtitle) : (audio: was?.audio, subtitle: id);
   }
 
   /// [item] with the tracks chosen on this box selected.

@@ -22,18 +22,15 @@ class SkeletonCards extends StatelessWidget {
   final double width, height;
 
   @override
-  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, spacing: 32, children: [
         for (var i = 0; i < count; i++)
-          Padding(
-            padding: EdgeInsets.only(left: i > 0 ? 32 : 0),
-            child: SizedBox(
-              width: width,
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Block(height: height),
-                Block(width: width * 0.7, height: 24, top: 16),
-                Block(width: width * 0.45, height: 20, top: 10),
-              ]),
-            ),
+          SizedBox(
+            width: width,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Block(height: height),
+              Block(width: width * 0.7, height: 24, top: 16),
+              Block(width: width * 0.45, height: 20, top: 10),
+            ]),
           ),
       ]);
 }

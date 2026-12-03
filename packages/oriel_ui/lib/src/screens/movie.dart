@@ -44,17 +44,19 @@ class _MovieState extends State<Movie> {
     if (mounted) setState(() {});
   }
 
-  List<PanelOption<String>> _moreOptions(Item m) => [
-        if ((m.summary ?? '').isNotEmpty) PanelOption(label: t('action.description'), value: 'description', icon: 'info'),
-        for (final c in m.collections ?? const <Tag>[]) PanelOption(label: t('details.inCollection', {'collection': c.title}), value: 'collection:${c.title}', icon: 'movie'),
+  List<PanelOption<VoidCallback>> _moreOptions(Item m) => [
+        if ((m.summary ?? '').isNotEmpty)
+          PanelOption(label: t('action.description'), value: () => setState(() => panel = _Panel.description), icon: 'info'),
+        for (final c in m.collections ?? const <Tag>[])
+          PanelOption(
+            label: t('details.inCollection', {'collection': c.title}),
+            value: () {
+              setState(() => panel = null);
+              if (c.id != null && m.library != null) push(TitlesRoute(m.library!, c.title, collection: c.id));
+            },
+            icon: 'movie',
+          ),
       ];
-
-  void _onMore(Item m, String value) {
-    if (value == 'description') return setState(() => panel = _Panel.description);
-    setState(() => panel = null);
-    final tag = (m.collections ?? const <Tag>[]).where((c) => 'collection:${c.title}' == value).firstOrNull;
-    if (tag?.id != null && m.library != null) push(TitlesRoute(m.library!, tag!.title, collection: tag.id));
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +94,7 @@ class _MovieState extends State<Movie> {
           ],
         ),
         if (panel == _Panel.more)
-          Panel<String>(title: clean(m.item.title), options: _moreOptions(m.item), onChoose: (v) => _onMore(m.item, v), onClose: () => setState(() => panel = null)),
+          Panel<VoidCallback>(title: clean(m.item.title), options: _moreOptions(m.item), onChoose: (run) => run(), onClose: () => setState(() => panel = null)),
         if (panel == _Panel.description) Reader(title: clean(m.item.title), text: m.item.summary ?? '', onClose: () => setState(() => panel = null)),
       ],
       DetailHead(down: () => _play),

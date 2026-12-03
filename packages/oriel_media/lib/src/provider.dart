@@ -3,6 +3,7 @@
 
 import 'dart:typed_data';
 
+import 'choices.dart' show TrackKind;
 import 'model.dart';
 import 'quality.dart';
 
@@ -216,7 +217,7 @@ abstract interface class PlaybackBackend {
   String sessionPath(String path, String session);
   Future<void> stopStream(String session);
   Future<void> report({required Item item, required String session, String? entry, required PlayState state, required int time, required int duration});
-  Future<void> saveTrack(Item item, int version, String kind, int id);
+  Future<void> saveTrack(Item item, int version, TrackKind kind, int id);
   Future<Thumbs?> thumbs(Item item, int version);
   Future<bool> ensureWatched(Item item);
 }

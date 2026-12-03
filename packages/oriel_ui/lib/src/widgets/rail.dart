@@ -136,20 +136,11 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
     tab(d.route);
   }
 
-  List<({String label, String value, String icon})> _accountOptions() => [
-        if (session.multiUser) (label: t('nav.switchUser'), value: 'users', icon: 'user'),
+  List<({String label, String icon, bool selected, void Function() onSelect})> _accountOptions() => [
+        if (session.multiUser) (label: t('nav.switchUser'), icon: 'user', selected: false, onSelect: changeUser),
         if (session.servers.length > 1)
-          for (final o in serverOptions()) (label: o.label, value: 'server:${o.value}', icon: 'server'),
+          for (final o in serverOptions()) (label: o.label, icon: 'server', selected: o.value == session.serverId, onSelect: () => chooseServer(o.value)),
       ];
-
-  void _onAccount(String value) {
-    _setMenu(false);
-    if (value == 'users') {
-      changeUser();
-    } else {
-      chooseServer(value.substring('server:'.length));
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -209,17 +200,19 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
                     leading: (_) => Avatar(name: user?.name, photo: user?.photo, size: 52, fontSize: 24),
                     text: (fg) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(user?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.body, weight: w650, color: fg, height: 1.25)),
-                      Opacity(
-                        opacity: fg == C.accentText ? 0.75 : 1,
-                        child: Text(session.serverName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.caption, weight: FontWeight.w500, color: fg == C.accentText ? fg : C.ink3, height: 1.25)),
+                      Text(
+                        session.serverName ?? '',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: inter(T.caption, weight: FontWeight.w500, color: fg == C.accentText ? fg.withValues(alpha: 0.75) : C.ink3, height: 1.25),
                       ),
                     ]),
                   ),
                   Expanded(
                     child: Align(
                       alignment: Alignment.centerLeft,
-                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        for (final (i, d) in destinations.indexed) Padding(padding: EdgeInsets.only(top: i > 0 ? 8 : 0), child: item(d)),
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+                        for (final d in destinations) item(d),
                       ]),
                     ),
                   ),
@@ -232,8 +225,6 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
             _AccountMenu(
               scope: scope,
               options: _accountOptions(),
-              selected: 'server:${session.serverId}',
-              onChoose: _onAccount,
               onClose: () => _setMenu(false),
             ),
         ]),
@@ -297,10 +288,9 @@ class _RailItem extends StatelessWidget {
 /// Account choices under the profile entry, in a focus scope of their own.
 /// Back or Left closes them and returns to the profile.
 class _AccountMenu extends StatelessWidget {
-  const _AccountMenu({required this.scope, required this.options, required this.selected, required this.onChoose, required this.onClose});
-  final String scope, selected;
-  final List<({String label, String value, String icon})> options;
-  final void Function(String value) onChoose;
+  const _AccountMenu({required this.scope, required this.options, required this.onClose});
+  final String scope;
+  final List<({String label, String icon, bool selected, void Function() onSelect})> options;
   final void Function() onClose;
 
   @override
@@ -315,38 +305,37 @@ class _AccountMenu extends StatelessWidget {
           builder: (context, _) => Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(D.rPanel)),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
               for (final (i, o) in options.indexed)
-                Padding(
-                  padding: EdgeInsets.only(top: i > 0 ? 4 : 0),
-                  child: Focusable(
-                    options: FocusOptions(
-                      autofocus: i == 0,
-                      label: o.label,
-                      onSelect: () => onChoose(o.value),
-                      onArrow: (d) {
-                        if (d == Direction.left) onClose();
-                        return d == Direction.left || d == Direction.right;
-                      },
-                    ),
-                    builder: (context, focused) => ValueListenableBuilder(
-                      valueListenable: accent,
-                      builder: (_, a, _) {
-                        final on = o.value == selected;
-                        final fg = focused ? C.accentText : (on ? C.ink : C.ink2);
-                        return Container(
-                          height: 64,
-                          padding: const EdgeInsets.symmetric(horizontal: 16),
-                          decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(32)),
-                          child: Row(children: [
-                            Icon(o.icon, size: 32, color: fg),
-                            const SizedBox(width: 22),
-                            Expanded(child: Text(o.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg))),
-                            if (on) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
-                          ]),
-                        );
-                      },
-                    ),
+                Focusable(
+                  options: FocusOptions(
+                    autofocus: i == 0,
+                    label: o.label,
+                    onSelect: () {
+                      onClose();
+                      o.onSelect();
+                    },
+                    onArrow: (d) {
+                      if (d == Direction.left) onClose();
+                      return d == Direction.left || d == Direction.right;
+                    },
+                  ),
+                  builder: (context, focused) => ValueListenableBuilder(
+                    valueListenable: accent,
+                    builder: (_, a, _) {
+                      final fg = focused ? C.accentText : (o.selected ? C.ink : C.ink2);
+                      return Container(
+                        height: 64,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(32)),
+                        child: Row(children: [
+                          Icon(o.icon, size: 32, color: fg),
+                          const SizedBox(width: 22),
+                          Expanded(child: Text(o.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg))),
+                          if (o.selected) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
+                        ]),
+                      );
+                    },
                   ),
                 ),
             ]),

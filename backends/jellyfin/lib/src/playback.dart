@@ -263,7 +263,7 @@ class JellyfinPlayback implements PlaybackBackend {
   }
 
   @override
-  Future<void> saveTrack(Item item, int version, String kind, int id) async => choices.save(item, version, kind, id);
+  Future<void> saveTrack(Item item, int version, TrackKind kind, int id) async => choices.save(item, version, kind, id);
 
   @override
   Future<Thumbs?> thumbs(Item item, int version) => _Trickplay.load(server, item.id, _sourceOf(item, version).id);
@@ -292,7 +292,7 @@ class _Trickplay implements Thumbs {
 
   static Future<Thumbs?> load(Server server, String item, String source) async {
     final j = (await server.get('/Items/$item', {'userId': server.userId, 'Fields': 'Trickplay'})) as Map;
-    final sizes = [for (final s in (((j['Trickplay'] as Map?)?[source] as Map?) ?? const {}).values) (s as Map).cast<String, dynamic>()]
+    final sizes = [for (final s in (((j['Trickplay'] as Map?)?[source] as Map?) ?? const {}).values) s as Json]
       ..sort((a, b) => (a['Width'] as num).compareTo(b['Width'] as num));
     // The smallest size at least as wide as the preview, else the widest.
     final info = sizes.where((s) => (s['Width'] as num) >= _previewWidth).firstOrNull ?? sizes.lastOrNull;

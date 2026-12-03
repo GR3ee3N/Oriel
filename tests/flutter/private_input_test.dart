@@ -26,10 +26,10 @@ void main() {
   testWidgets('password and PIN entry keep input out of the debug log', (tester) async {
     debugLogging = true;
     final logs = <String>[];
-    void press(String key) {
+    void press(RemoteKey key) {
       runZoned(() {
-        debugInput('key: $key');
-        if (key == 'right') nav.move(Direction.right);
+        debugInput('key: ${key.wire}');
+        if (key == RemoteKey.right) nav.move(Direction.right);
         hooked(key);
       }, zoneSpecification: ZoneSpecification(print: (_, _, _, line) => logs.add(line)));
     }
@@ -54,7 +54,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(nav.current.value?.options.label, 'a');
-    press('right');
+    press(RemoteKey.right);
     expect(nav.current.value?.options.label, 'b');
     expect(logs, isEmpty);
 
@@ -64,13 +64,13 @@ void main() {
       onCancel: () {}, onDone: (value) => entered = value,
     )));
     await tester.pump();
-    for (final digit in '4829'.split('')) {
+    for (final digit in [RemoteKey.digit4, RemoteKey.digit8, RemoteKey.digit2, RemoteKey.digit9]) {
       press(digit);
     }
     expect(entered, '4829');
     expect(logs, isEmpty);
     await tester.pumpWidget(const SizedBox());
-    press('back');
+    press(RemoteKey.back);
     expect(logs, ['key: back']);
   });
 }

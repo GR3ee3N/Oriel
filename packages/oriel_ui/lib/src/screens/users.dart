@@ -1,7 +1,5 @@
 // The profile picker and PIN pad.
 
-import 'dart:async';
-
 import '../ui.dart';
 
 const _pinLength = 4;
@@ -70,22 +68,15 @@ class _UsersState extends State<Users> {
     return Column(mainAxisSize: MainAxisSize.min, children: [
       Text(t('start.whoWatching'), style: inter(T.title, weight: FontWeight.w700, height: 1.15)),
       const SizedBox(height: 72),
-      Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 56, children: [
         for (final (i, user) in users.indexed)
-          Padding(
-            padding: EdgeInsets.only(left: i > 0 ? 56 : 0),
-            child: _User(
-              user: user,
-              // Focus the last profile, falling back to the first.
-              autofocus: last ? user.id == session.lastUser : i == 0,
-              onSelect: () => user.protected ? setState(() => asking = user) : _choose(user),
-            ),
+          _User(
+            user: user,
+            // Focus the last profile, falling back to the first.
+            autofocus: last ? user.id == session.lastUser : i == 0,
+            onSelect: () => user.protected ? setState(() => asking = user) : _choose(user),
           ),
-        if (session.canAddUser)
-          Padding(
-            padding: const EdgeInsets.only(left: 56),
-            child: _User(user: Profile(id: '', name: t('start.addUser')), add: true, autofocus: false, onSelect: addUser),
-          ),
+        if (session.canAddUser) _User(user: Profile(id: '', name: t('start.addUser')), add: true, autofocus: false, onSelect: addUser),
       ]),
       Padding(padding: const EdgeInsets.only(top: 24), child: Text(error, style: inter(T.body, color: C.danger, height: 1.35))),
     ]);
@@ -149,18 +140,35 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
   String pin = '';
   bool wrong = false;
   String _scope = 'main';
-  Timer? _shake;
   late final void Function() _removeKey;
   late final _shaker = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
+  late final _shakeX = _shaker.drive(_shakeOffset);
   late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+
+  static final _shakeOffset = TweenSequence<double>([
+    TweenSequenceItem(tween: Tween(begin: 0.0, end: -18.0).chain(CurveTween(curve: Curves.ease)), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: -18.0, end: 14.0).chain(CurveTween(curve: Curves.ease)), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 14.0, end: -9.0).chain(CurveTween(curve: Curves.ease)), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: -9.0, end: 5.0).chain(CurveTween(curve: Curves.ease)), weight: 1),
+    TweenSequenceItem(tween: Tween(begin: 5.0, end: 0.0).chain(CurveTween(curve: Curves.ease)), weight: 1),
+  ]);
 
   @override
   void initState() {
     super.initState();
+    _shaker.addStatusListener((status) {
+      if (status == AnimationStatus.completed && mounted) {
+        setState(() {
+          wrong = false;
+          pin = '';
+        });
+      }
+    });
     // Accept digit keys directly from the remote.
-    _removeKey = onKey((a) {
-      if (!isDigit(a) || nav.activeScope.value != _scope) return false;
-      _press(a);
+    _removeKey = onKey((key) {
+      final d = key.digit;
+      if (d == null || nav.activeScope.value != _scope) return false;
+      _press(d);
       return true;
     });
   }
@@ -178,13 +186,6 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
     if (widget.error.isNotEmpty && widget.error != old.error) {
       wrong = true;
       _shaker.forward(from: 0);
-      _shake?.cancel();
-      _shake = Timer(const Duration(milliseconds: 420), () {
-        if (mounted) setState(() {
-          wrong = false;
-          pin = '';
-        });
-      });
     }
     if (widget.busy && !_pulse.isAnimating) _pulse.repeat();
     if (!widget.busy) _pulse.reset();
@@ -193,7 +194,6 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
   @override
   void dispose() {
     _removeKey();
-    _shake?.cancel();
     _shaker.dispose();
     _pulse.dispose();
     super.dispose();
@@ -209,17 +209,10 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
     if (next.length == _pinLength) widget.onDone(next);
   }
 
-  // The rejected PIN's shake: a decaying side-to-side offset.
-  double _offset(double t) {
-    const keys = [(0.0, 0.0), (0.2, -18.0), (0.4, 14.0), (0.6, -9.0), (0.8, 5.0), (1.0, 0.0)];
-    for (var i = 1; i < keys.length; i++) {
-      if (t <= keys[i].$1) {
-        final (t0, v0) = keys[i - 1];
-        final (t1, v1) = keys[i];
-        return v0 + (v1 - v0) * Curves.ease.transform((t - t0) / (t1 - t0));
-      }
-    }
-    return 0;
+  double _dotAlpha(int i) {
+    if (!widget.busy) return 1;
+    final phase = ((_pulse.value * 900 - i * 150) % 900) / 450;
+    return 1 - 0.65 * Curves.easeInOut.transform(1 - (phase - 1).abs());
   }
 
   @override
@@ -236,25 +229,23 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
           child: AnimatedBuilder(
             animation: Listenable.merge([_shaker, _pulse]),
             builder: (_, _) => Transform.translate(
-              offset: Offset(wrong ? _offset(_shaker.value) : 0, 0),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
+              offset: Offset(wrong ? _shakeX.value : 0, 0),
+              child: Row(mainAxisSize: MainAxisSize.min, spacing: 28, children: [
                 for (var i = 0; i < _pinLength; i++)
-                  Padding(
-                    padding: EdgeInsets.only(left: i > 0 ? 28 : 0),
-                    child: Opacity(
-                      opacity: widget.busy ? 1 - 0.65 * Curves.easeInOut.transform(1 - ((((_pulse.value * 900 - i * 150) % 900) / 450) - 1).abs()) : 1,
-                      child: AnimatedContainer(
-                        duration: fast,
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: i < pin.length ? C.text : null,
-                          border: Border.all(width: 3, color: wrong ? C.danger : (i < pin.length ? C.text : C.text2)),
-                        ),
+                  () {
+                    final filled = i < pin.length;
+                    final alpha = _dotAlpha(i);
+                    return AnimatedContainer(
+                      duration: fast,
+                      width: 24,
+                      height: 24,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: filled ? C.text.withValues(alpha: alpha) : null,
+                        border: filled && !wrong ? null : Border.all(width: 3, color: (wrong ? C.danger : C.text2).withValues(alpha: alpha)),
                       ),
-                    ),
-                  ),
+                    );
+                  }(),
               ]),
             ),
           ),

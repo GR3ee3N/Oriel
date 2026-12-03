@@ -82,8 +82,8 @@ class _OrielAppState extends State<OrielApp> {
     _arm();
   }
 
-  void _onKey(String a) {
-    debugInput('key: $a');
+  void _onKey(RemoteKey key) {
+    debugInput('key: ${key.wire}');
     final mode = appState.value.mode;
     if (mode == Mode.video || _view.currentState?.inputMode != mode) return;
     _arm();
@@ -92,23 +92,23 @@ class _OrielAppState extends State<OrielApp> {
       _saver.value = false;
       return;
     }
-    if (hooked(a)) return;
+    if (hooked(key)) return;
     final osd = mode == Mode.osd;
     final ready = session.phase == Phase.ready;
-    switch (a) {
-      case 'left':
+    switch (key) {
+      case RemoteKey.left:
         // Rows and grids can extend below the rail's items; Left at a page's
         // left edge still reaches the rail.
         if (!nav.move(Direction.left) && !osd && ready) openRail();
-      case 'right':
+      case RemoteKey.right:
         nav.move(Direction.right);
-      case 'up':
+      case RemoteKey.up:
         nav.move(Direction.up);
-      case 'down':
+      case RemoteKey.down:
         nav.move(Direction.down);
-      case 'select':
+      case RemoteKey.select:
         nav.select();
-      case 'back':
+      case RemoteKey.back:
         if (nav.back()) break;
         if (osd) {
           osdBack();
@@ -122,8 +122,10 @@ class _OrielAppState extends State<OrielApp> {
         }
       // Kodi handles Play/Pause and Stop during playback; forwarded Play keys
       // activate the focused item while browsing.
-      case 'playpause':
+      case RemoteKey.playpause:
         nav.playFocused();
+      default:
+        break;
     }
   }
 

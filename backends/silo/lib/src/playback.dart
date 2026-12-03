@@ -252,14 +252,14 @@ class SiloPlayback implements PlaybackBackend {
       if (!direct && quality.kbps != original) 'bandwidth_cap_kbps': quality.kbps,
     };
     final d = (await server.send('POST', '/playback/start', body: body)) as Map;
-    final plan = (d['playback_plan'] as Map?)?.cast<String, dynamic>();
+    final plan = d['playback_plan'] as Json?;
     final sid = d['session_id'] as String?;
     if (d['outcome'] != 'playable' || plan == null || sid == null) {
       final reason = (d['terminal'] as Map?)?['reason'];
       throw Exception('The server can’t play this item${reason != null ? ' ($reason)' : ''}');
     }
     _playing[session] = _Playing(sid, plan, at / 1000);
-    final sub = (plan['subtitle'] as Map?)?.cast<String, dynamic>();
+    final sub = plan['subtitle'] as Json?;
     final burnt = sub?['mode'] == 'burn_in';
     final offset = ((plan['timeline'] as Map?)?['timeline_offset_seconds'] as num?) ?? 0;
     final warnings = (plan['degradation_warnings'] as List?) ?? const [];
@@ -296,7 +296,7 @@ class SiloPlayback implements PlaybackBackend {
   }
 
   @override
-  Future<void> saveTrack(Item item, int version, String kind, int id) async => choices.save(item, version, kind, id);
+  Future<void> saveTrack(Item item, int version, TrackKind kind, int id) async => choices.save(item, version, kind, id);
 
   @override
   Future<Thumbs?> thumbs(Item item, int version) => _Trickplay.load(server, item.id, _fileOf(item, version));
@@ -321,7 +321,7 @@ class _Trickplay implements Thumbs {
   final Map<int, String> _sheets;
 
   static Future<Thumbs?> load(Server server, String item, String file) async {
-    final info = ((await server.get('/watch/$item/trickplay', {'file_id': file})) as Map).cast<String, dynamic>();
+    final info = (await server.get('/watch/$item/trickplay', {'file_id': file})) as Json;
     final sheets = jsonList(info['sheets']);
     if ((info['thumbnail_count'] ?? 0) == 0 || (info['interval_ms'] ?? 0) == 0 || sheets.isEmpty) return null;
     return _Trickplay(info, {for (final s in sheets) (s['index'] as num).toInt(): server.url(s['url'] as String)});

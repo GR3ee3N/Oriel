@@ -34,9 +34,10 @@ class _SearchState extends State<Search> {
     super.initState();
     dataVersion.addListener(_reload);
     // The remote's number keys type while Search is the active screen.
-    _removeKeys = onKey((action) {
-      if (nav.activeScope.value != _scope || !isDigit(action)) return false;
-      _type(action);
+    _removeKeys = onKey((key) {
+      final d = key.digit;
+      if (nav.activeScope.value != _scope || d == null) return false;
+      _type(d);
       return true;
     });
   }
@@ -128,7 +129,7 @@ class _SearchState extends State<Search> {
     return Stack(children: [
       const Positioned.fill(child: ScreenBg()),
       PageHead(title: t('nav.search')),
-      Positioned(left: D.rootX, top: 200, width: 520, child: _keyboard()),
+      Positioned(left: D.rootX, top: 200, width: keyboardWidth, child: _keyboard()),
       ?note,
       Shelf(
         top: 176,
@@ -164,59 +165,14 @@ class _SearchState extends State<Search> {
         ]),
       );
 
-  Widget _keyboard() {
-    const gap = 10.0;
-    const unit = (520 - 5 * gap) / 6;
-    Widget key(String k, String label, {bool wide = false}) => Focusable(
-          options: FocusOptions(group: 'keyboard', area: 'keyboard', autofocus: k == 'a', label: label, onSelect: () => _type(k)),
-          builder: (context, focused) => ValueListenableBuilder(
-            valueListenable: accent,
-            builder: (_, a, _) => Container(
-              width: wide ? unit * 2 + gap : unit,
-              height: 64,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: focused ? a : C.surface, borderRadius: BorderRadius.circular(12)),
-              child: Text(
-                wide ? label : label.toUpperCase(),
-                style: inter(wide ? T.caption : T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.ink2),
-              ),
-            ),
-          ),
-        );
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Container(
-        height: 72,
-        padding: const EdgeInsets.symmetric(horizontal: 22),
-        decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(14)),
-        child: Row(children: [
-          const Icon('search', color: C.ink3),
-          const SizedBox(width: 14),
-          if (query.isEmpty)
-            Text(t('search.placeholder'), style: inter(T.body, weight: FontWeight.w500, color: C.ink3))
-          else
-            // A query wider than the field loses its start, keeping the newest characters beside the caret.
-            Flexible(
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                reverse: true,
-                physics: const NeverScrollableScrollPhysics(),
-                child: Text(query, maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w600)),
-              ),
-            ),
-          const SizedBox(width: 14),
-          Transform.translate(
-            offset: const Offset(-10, 0),
-            child: ValueListenableBuilder(valueListenable: accent, builder: (_, a, _) => Container(width: 3, height: 34, color: a)),
-          ),
+  Widget _keyboard() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        KeyField(icon: 'search', text: query, placeholder: t('search.placeholder')),
+        const SizedBox(height: 20),
+        KeyGrid(keys: [
+          for (final k in _keys.split('')) KeyCap(k, () => _type(k), autofocus: k == 'a'),
+          KeyCap(t('search.space'), () => _type(' '), wide: true),
+          KeyCap(t('search.delete'), () => _type('del'), wide: true),
+          KeyCap(t('search.clear'), () => _type('clear'), wide: true),
         ]),
-      ),
-      const SizedBox(height: 20),
-      Wrap(spacing: gap, runSpacing: gap, children: [
-        for (final k in _keys.split('')) key(k, k),
-        key(' ', t('search.space'), wide: true),
-        key('del', t('search.delete'), wide: true),
-        key('clear', t('search.clear'), wide: true),
-      ]),
-    ]);
-  }
+      ]);
 }

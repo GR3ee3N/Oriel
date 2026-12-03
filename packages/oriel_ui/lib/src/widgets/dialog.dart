@@ -92,36 +92,26 @@ class Dialog extends StatelessWidget {
         onBack: onCancel,
         builder: (context, scope) => Stack(children: [
           const Positioned.fill(child: ColoredBox(color: Color(0xb30b0d12))),
-          Positioned(
-            left: wide ? 360 : 600,
-            top: 0,
-            bottom: 0,
-            width: wide ? 1200 : 720,
-            child: Center(
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(44),
-                decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rPanel)),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(title, style: inter(34, weight: FontWeight.w700, height: 1.15)),
-                  if (body != null && body!.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(maxHeight: wide ? 600 : double.infinity),
-                        child: Text(body!, overflow: TextOverflow.fade, style: inter(T.meta, height: 1.5, color: C.ink2)),
-                      ),
+          Center(
+            child: Container(
+              width: wide ? 1200 : 720,
+              padding: const EdgeInsets.all(44),
+              decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rPanel)),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                Text(title, style: inter(34, weight: FontWeight.w700, height: 1.15)),
+                if (body != null && body!.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxHeight: wide ? 600 : double.infinity),
+                      child: Text(body!, overflow: TextOverflow.fade, style: inter(T.meta, height: 1.5, color: C.ink2)),
                     ),
-                  const SizedBox(height: 36),
-                  Row(children: [
-                    for (final (i, c) in choices.indexed)
-                      Padding(
-                        padding: EdgeInsets.only(left: i > 0 ? 18 : 0),
-                        child: Button(label: c.label, autofocus: i == 0, minWidth: 180, onSelect: c.onSelect),
-                      ),
-                  ]),
+                  ),
+                const SizedBox(height: 36),
+                Row(spacing: 18, children: [
+                  for (final (i, c) in choices.indexed) Button(label: c.label, autofocus: i == 0, minWidth: 180, onSelect: c.onSelect),
                 ]),
-              ),
+              ]),
             ),
           ),
         ]),

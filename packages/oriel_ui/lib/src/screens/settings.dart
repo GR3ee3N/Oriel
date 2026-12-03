@@ -200,26 +200,23 @@ class _SettingsState extends State<Settings> {
         left: D.rootX,
         top: 200,
         width: 380,
-        child: Column(children: [
+        child: Column(spacing: 6, children: [
           for (final (i, c) in cats.indexed)
-            Padding(
-              padding: EdgeInsets.only(top: i > 0 ? 6 : 0),
-              child: Focusable(
-                onEntry: (e) => _categories[i] = e,
-                options: FocusOptions(group: 'categories', autofocus: i == 0, label: c.label, onFocus: () => setState(() => category = i)),
-                builder: (context, focused) => ValueListenableBuilder(
-                  valueListenable: accent,
-                  builder: (_, a, _) => Container(
-                    height: 64,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    alignment: Alignment.centerLeft,
-                    decoration: BoxDecoration(
-                      // The category whose settings show keeps a surface while focus is in the list.
-                      color: focused ? a : (i == category ? C.surface2 : null),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(c.label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : (i == category ? C.ink : C.ink2))),
+            Focusable(
+              onEntry: (e) => _categories[i] = e,
+              options: FocusOptions(group: 'categories', autofocus: i == 0, label: c.label, onFocus: () => setState(() => category = i)),
+              builder: (context, focused) => ValueListenableBuilder(
+                valueListenable: accent,
+                builder: (_, a, _) => Container(
+                  height: 64,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  alignment: Alignment.centerLeft,
+                  decoration: BoxDecoration(
+                    // The category whose settings show keeps a surface while focus is in the list.
+                    color: focused ? a : (i == category ? C.surface2 : null),
+                    borderRadius: BorderRadius.circular(12),
                   ),
+                  child: Text(c.label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : (i == category ? C.ink : C.ink2))),
                 ),
               ),
             ),
@@ -229,8 +226,8 @@ class _SettingsState extends State<Settings> {
         left: 632,
         top: 200,
         width: 1060,
-        child: Column(key: ValueKey(category), children: [
-          for (final (i, s) in current.settings.indexed) Padding(padding: EdgeInsets.only(top: i > 0 ? 6 : 0), child: _row(s, i == 0)),
+        child: Column(key: ValueKey(category), spacing: 6, children: [
+          for (final (i, s) in current.settings.indexed) _row(s, i == 0),
         ]),
       ),
       const Status(),
