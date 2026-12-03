@@ -7,8 +7,9 @@
 import 'dart:async';
 
 import '../ui.dart';
-import '../widgets/menu.dart';
 import 'osd_strip.dart';
+
+enum _OsdMenu { audio, subtitles, quality }
 
 /// Idle time before the controls hide; not while paused, scrubbing, in a
 /// menu or showing a prompt.
@@ -34,11 +35,11 @@ class Osd extends StatefulWidget {
 }
 
 class _OsdState extends State<Osd> {
-  late final Listenable _watched = Listenable.merge([appState, player, prompt, introIn, nextIn, nextShare, nextTimed, accent]);
+  late final Listenable _watched = Listenable.merge([appSteady, player, prompt, accent]);
   bool expanded = false;
   double? target;
   Frame? thumb;
-  String? menu;
+  _OsdMenu? menu;
   StripPage? strip;
   // The control Down opened the strip from, where focus returns.
   FocusEntry? _stripFrom;
@@ -193,7 +194,7 @@ class _OsdState extends State<Osd> {
     return Stack(children: [
       if (promptOnly) _prompt(p),
       if (!promptOnly && !_going) _panel(p),
-      if (menu == 'audio')
+      if (menu == _OsdMenu.audio)
         Panel<Track>(
           title: t('player.audio'),
           hint: trackHint(),
@@ -205,13 +206,16 @@ class _OsdState extends State<Osd> {
           },
           onClose: () => _set(() => menu = null),
         ),
-      if (menu == 'subtitles') _subtitles(p),
-      if (menu == 'quality')
-        Menu<int>(
+      if (menu == _OsdMenu.subtitles) _subtitles(p),
+      if (menu == _OsdMenu.quality)
+        Panel<int>(
           title: t('player.quality'),
-          options: [for (final q in qualities) MenuOption(label: q.label, value: q.kbps)],
+          options: [for (final q in qualities) PanelOption(label: q.label, value: q.kbps)],
           selected: p.quality,
-          onChoose: chooseQuality,
+          onChoose: (kbps) {
+            chooseQuality(kbps);
+            _set(() => menu = null);
+          },
           onClose: () => _set(() => menu = null),
         ),
     ]);
@@ -236,8 +240,7 @@ class _OsdState extends State<Osd> {
   Widget _prompt(Playback p) {
     final which = prompt.value;
     final next = which == Prompt.next ? nextEntry() : null;
-    final playing = appState.value.player.state == PlayerState.playing;
-    final intro = which == Prompt.intro && introIn.value != null;
+    final playing = appSteady.value.player.state == PlayerState.playing;
     return Positioned(
       right: D.edge,
       bottom: 110,
@@ -262,36 +265,75 @@ class _OsdState extends State<Osd> {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(color: focused ? accent.value : const Color(0xff2a2f3a), borderRadius: BorderRadius.circular(8)),
               child: Stack(alignment: Alignment.center, children: [
-                if (intro) Positioned.fill(left: -32, right: -32, child: _IntroFill(playing: playing)),
+                if (which == Prompt.intro)
+                  Positioned.fill(
+                    left: -32,
+                    right: -32,
+                    child: ValueListenableBuilder<int?>(
+                      valueListenable: introIn,
+                      builder: (_, left, _) => left == null
+                          ? const SizedBox.shrink()
+                          : _CountdownFill(duration: const Duration(seconds: introAfter), playing: playing, color: _alpha(0.3)),
+                    ),
+                  ),
                 Row(mainAxisSize: MainAxisSize.min, children: [
                   Text(which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
                       style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
-                  if (intro) ...[
-                    const SizedBox(width: 12),
-                    Opacity(
-                      opacity: 0.7,
-                      child: Text('${introIn.value}', style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text, features: tabular)),
+                  if (which == Prompt.intro)
+                    ValueListenableBuilder<int?>(
+                      valueListenable: introIn,
+                      builder: (_, left, _) => left == null
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: Text(
+                                '$left',
+                                style: inter(T.body, weight: FontWeight.w600, color: (focused ? C.accentText : C.text).withValues(alpha: 0.7), features: tabular),
+                              ),
+                            ),
                     ),
-                  ],
                 ]),
               ]),
             ),
           ),
         ),
-        if (which == Prompt.next && nextShare.value != null) ...[
-          const SizedBox(height: 16),
-          Container(
-            width: 240,
-            height: 6,
-            clipBehavior: Clip.antiAlias,
-            decoration: BoxDecoration(color: _alpha(0.25), borderRadius: BorderRadius.circular(3)),
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: nextShare.value!),
-              duration: nextTimed.value ? const Duration(milliseconds: 100) : const Duration(seconds: 1),
-              builder: (_, v, _) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: v.clamp(0, 1), child: const ColoredBox(color: _white)),
-            ),
+        if (which == Prompt.next)
+          ValueListenableBuilder<bool>(
+            valueListenable: nextTimed,
+            builder: (_, timed, _) {
+              if (timed) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Container(
+                    width: 240,
+                    height: 6,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(color: _alpha(0.25), borderRadius: BorderRadius.circular(3)),
+                    child: _CountdownFill(duration: const Duration(seconds: nextAfter), playing: playing, reverse: true, color: _white),
+                  ),
+                );
+              }
+              return ValueListenableBuilder<double?>(
+                valueListenable: nextShare,
+                builder: (_, share, _) => share == null
+                    ? const SizedBox.shrink()
+                    : Padding(
+                        padding: const EdgeInsets.only(top: 16),
+                        child: Container(
+                          width: 240,
+                          height: 6,
+                          clipBehavior: Clip.antiAlias,
+                          decoration: BoxDecoration(color: _alpha(0.25), borderRadius: BorderRadius.circular(3)),
+                          child: TweenAnimationBuilder<double>(
+                            tween: Tween(end: share),
+                            duration: const Duration(seconds: 1),
+                            builder: (_, v, _) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: v.clamp(0, 1), child: const ColoredBox(color: _white)),
+                          ),
+                        ),
+                      ),
+              );
+            },
           ),
-        ],
         const SizedBox(height: 16),
         Text(t('player.dismiss'), style: inter(19, color: _alpha(0.7))),
       ]),
@@ -323,8 +365,12 @@ class _OsdState extends State<Osd> {
             Text(at, style: inter(19, color: _alpha(0.7))),
             Text(entryTitle(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w700)),
             Text(entryLine(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.85))),
-            if (nextIn.value != null)
-              Padding(padding: const EdgeInsets.only(top: 6), child: Text(t('player.startsIn', {'n': nextIn.value!}), style: inter(19, color: _alpha(0.75)))),
+            ValueListenableBuilder<int?>(
+              valueListenable: nextIn,
+              builder: (_, left, _) => left == null
+                  ? const SizedBox.shrink()
+                  : Padding(padding: const EdgeInsets.only(top: 6), child: Text(t('player.startsIn', {'n': left}), style: inter(19, color: _alpha(0.75)))),
+            ),
           ]),
         ),
       ]),
@@ -332,15 +378,13 @@ class _OsdState extends State<Osd> {
   }
 
   Widget _panel(Playback p) {
-    final k = appState.value.player;
+    final k = appSteady.value.player;
     final length = _length;
     final paused = k.state == PlayerState.paused;
     final scrubbing = target != null;
     final tall = strip != null;
     final pages = _pages;
     final playingAudio = p.audio.where((a) => a.id == p.audioId).firstOrNull?.audio;
-    final now = DateTime.now();
-    final ends = now.add(Duration(milliseconds: ((length - k.time) * 1000).round().clamp(0, 1 << 40)));
     return Positioned(
       left: 0,
       right: 0,
@@ -382,19 +426,32 @@ class _OsdState extends State<Osd> {
                 AnimatedOpacity(
                   opacity: scrubbing ? 0 : 1,
                   duration: fast,
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Text(hhmm(now), style: inter(40, weight: FontWeight.w700, features: tabular, height: 1.35)),
-                    Text(t('player.endsAt', {'time': hhmm(ends)}), style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
-                  ]),
+                  child: ValueListenableBuilder<AppState>(
+                    valueListenable: appState,
+                    builder: (_, s, _) {
+                      final now = DateTime.now();
+                      final ends = now.add(Duration(milliseconds: ((length - s.player.time) * 1000).round().clamp(0, 1 << 40)));
+                      return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        Text(hhmm(now), style: inter(40, weight: FontWeight.w700, features: tabular, height: 1.35)),
+                        Text(t('player.endsAt', {'time': hhmm(ends)}), style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
+                      ]);
+                    },
+                  ),
                 ),
               ]),
               const SizedBox(height: 26),
               Row(children: [
-                Text(clock(target ?? k.time), style: inter(T.fsMeta, color: _alpha(0.8), features: tabular)),
+                ValueListenableBuilder<AppState>(
+                  valueListenable: appState,
+                  builder: (_, s, _) => Text(clock(target ?? s.player.time), style: inter(T.fsMeta, color: _alpha(0.8), features: tabular)),
+                ),
                 const SizedBox(width: 24),
-                Expanded(child: _bar(p, length, k.time)),
+                Expanded(child: _bar(p, length)),
                 const SizedBox(width: 24),
-                Text('-${clock(length - (target ?? k.time))}', style: inter(T.fsMeta, color: _alpha(0.8), features: tabular)),
+                ValueListenableBuilder<AppState>(
+                  valueListenable: appState,
+                  builder: (_, s, _) => Text('-${clock(length - (target ?? s.player.time))}', style: inter(T.fsMeta, color: _alpha(0.8), features: tabular)),
+                ),
               ]),
               const SizedBox(height: 28),
               Row(children: [
@@ -403,15 +460,15 @@ class _OsdState extends State<Osd> {
                 if (nextEntry() != null) ...[const SizedBox(width: 14), _action('osdNext', t('player.next'), playNextNow)],
                 const Spacer(),
                 if (p.audio.length > 1) ...[
-                  _track('osdAudio', t('player.audio'), p.audio.where((a) => a.id == p.audioId).firstOrNull?.label ?? '—', () => _set(() => menu = 'audio')),
+                  _track('osdAudio', t('player.audio'), p.audio.where((a) => a.id == p.audioId).firstOrNull?.label ?? '—', () => _set(() => menu = _OsdMenu.audio)),
                   const SizedBox(width: 14),
                 ],
                 if (p.subtitles.isNotEmpty) ...[
                   _track('osdSubtitles', t('player.subtitles'), p.subtitles.where((s) => s.id == p.subtitleId).firstOrNull?.label ?? t('settings.off'),
-                      () => _set(() => menu = 'subtitles')),
+                      () => _set(() => menu = _OsdMenu.subtitles)),
                   const SizedBox(width: 14),
                 ],
-                _track('osdQuality', t('player.quality'), qualityOf(p.quality).label, () => _set(() => menu = 'quality')),
+                _track('osdQuality', t('player.quality'), qualityOf(p.quality).label, () => _set(() => menu = _OsdMenu.quality)),
               ]),
               if (strip != null)
                 Strip(key: ValueKey(strip), page: strip!, pages: pages, onPage: (page) => _set(() => strip = page), onClose: _closeStrip),
@@ -426,7 +483,7 @@ class _OsdState extends State<Osd> {
     );
   }
 
-  Widget _bar(Playback p, double length, double time) => Focusable(
+  Widget _bar(Playback p, double length) => Focusable(
         options: FocusOptions(scope: 'osd', label: 'scrubber', onArrow: _scrub, onSelect: _commitScrub),
         builder: (context, focused) => LayoutBuilder(builder: (context, box) {
           final w = box.maxWidth;
@@ -456,7 +513,16 @@ class _OsdState extends State<Osd> {
                     // The intro and every credits marker, as lighter stretches.
                     for (final m in [if (p.intro != null) p.intro!, ...p.allCredits])
                       Positioned(left: x(m.start / 1000), width: x(m.end / 1000) - x(m.start / 1000), top: 0, bottom: 0, child: ColoredBox(color: _alpha(0.45))),
-                    Positioned(left: 0, top: 0, bottom: 0, width: x(time), child: const ColoredBox(color: C.text)),
+                    Positioned.fill(
+                      child: ValueListenableBuilder<AppState>(
+                        valueListenable: appState,
+                        builder: (_, s, _) => FractionallySizedBox(
+                          alignment: Alignment.centerLeft,
+                          widthFactor: length > 0 ? (s.player.time / length).clamp(0.0, 1.0) : 0.0,
+                          child: const ColoredBox(color: C.text),
+                        ),
+                      ),
+                    ),
                   ]),
                 ),
               ),
@@ -505,8 +571,7 @@ class _OsdState extends State<Osd> {
                     tween: Tween(begin: 0, end: 1),
                     duration: const Duration(milliseconds: 200),
                     curve: ease,
-                    builder: (_, v, child) => Opacity(opacity: v, child: child),
-                    child: Text(name, style: inter(T.fsMeta, weight: w650, color: fg)),
+                    builder: (_, v, _) => Text(name, style: inter(T.fsMeta, weight: w650, color: fg.withValues(alpha: v))),
                   ),
                 ],
               ]),
@@ -547,32 +612,42 @@ class _OsdState extends State<Osd> {
       );
 }
 
-/// The intro button's fill over the countdown, paused with playback.
-class _IntroFill extends StatefulWidget {
-  const _IntroFill({required this.playing});
+/// A countdown fill bar driven by an [AnimationController], paused with playback.
+class _CountdownFill extends StatefulWidget {
+  const _CountdownFill({required this.duration, required this.playing, required this.color, this.reverse = false});
+  final Duration duration;
   final bool playing;
+  final Color color;
+  final bool reverse;
 
   @override
-  State<_IntroFill> createState() => _IntroFillState();
+  State<_CountdownFill> createState() => _CountdownFillState();
 }
 
-class _IntroFillState extends State<_IntroFill> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(seconds: introAfter));
+class _CountdownFillState extends State<_CountdownFill> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(vsync: this, duration: widget.duration, value: widget.reverse ? 1 : 0);
+
+  void _drive() {
+    if (!widget.playing) {
+      _c.stop();
+    } else if (widget.reverse) {
+      _c.reverse();
+    } else {
+      _c.forward();
+    }
+  }
 
   @override
   void initState() {
     super.initState();
-    if (widget.playing) _c.forward();
+    _drive();
   }
 
   @override
-  void didUpdateWidget(_IntroFill old) {
+  void didUpdateWidget(_CountdownFill old) {
     super.didUpdateWidget(old);
-    if (widget.playing) {
-      _c.forward();
-    } else {
-      _c.stop();
-    }
+    if (old.duration != widget.duration) _c.duration = widget.duration;
+    _drive();
   }
 
   @override
@@ -584,27 +659,45 @@ class _IntroFillState extends State<_IntroFill> with SingleTickerProviderStateMi
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: _c,
-        builder: (_, _) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: _c.value, child: ColoredBox(color: _alpha(0.3))),
+        builder: (_, _) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: _c.value, child: ColoredBox(color: widget.color)),
       );
 }
 
 /// A scrub preview: an image, or one tile of a sheet seen through a window
 /// the size of one tile.
-class _Preview extends StatelessWidget {
+class _Preview extends StatefulWidget {
   const _Preview(this.frame);
   final Frame frame;
 
-  ImageProvider? get _image {
+  @override
+  State<_Preview> createState() => _PreviewState();
+}
+
+class _PreviewState extends State<_Preview> {
+  ImageProvider? _image;
+
+  ImageProvider? _resolve(Frame frame) {
     if (frame.url != null) return netImage(frame.url!, headers: frame.headers);
     final b = frame.bytes;
-    if (b == null) return null;
-    return MemoryImage(b);
+    return b == null ? null : MemoryImage(b);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _image = _resolve(widget.frame);
+  }
+
+  @override
+  void didUpdateWidget(_Preview old) {
+    super.didUpdateWidget(old);
+    if (old.frame != widget.frame) _image = _resolve(widget.frame);
   }
 
   @override
   Widget build(BuildContext context) {
     final image = _image;
-    final tile = frame.tile;
+    final tile = widget.frame.tile;
     const w = 320.0;
     final h = tile != null ? w * tile.height / tile.width : 180.0;
     return Container(

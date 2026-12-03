@@ -53,6 +53,7 @@ class _StripState extends State<Strip> {
   String? _focusedKey;
   int _focusedAt = 0;
   bool _opened = false;
+  int _chapter = -1;
 
   int get _at => widget.pages.indexOf(widget.page);
 
@@ -86,6 +87,10 @@ class _StripState extends State<Strip> {
   }
 
   void _onAppState() {
+    if (widget.page != StripPage.chapters) return;
+    final now = currentChapter(p.chapters, appState.value.player.time);
+    if (now == _chapter) return;
+    _chapter = now;
     if (mounted) setState(() {});
   }
 
@@ -97,6 +102,7 @@ class _StripState extends State<Strip> {
   void _sync() {
     if (widget.page == StripPage.chapters) {
       final now = currentChapter(p.chapters, appState.value.player.time);
+      _chapter = now;
       _keys = [for (final c in p.chapters) 'c${c.n}'];
       _open(now.clamp(0, 1 << 30));
       return;
@@ -237,7 +243,6 @@ class _StripState extends State<Strip> {
 
   Widget _queue() {
     final q = player.queue!;
-    final k = appState.value.player;
     final playingAt = q.entries.indexWhere((e) => e.entry == p.entry);
     final n = position(q, p.entry) ?? 1;
     final count = t(q.shuffled ? 'player.shuffled' : 'player.position', {'n': n, 'total': q.total});
@@ -254,7 +259,7 @@ class _StripState extends State<Strip> {
         () {
           final m = e.item;
           final playing = e.entry == p.entry;
-          final share = playing ? k.time / ((k.duration ?? 0) > 0 ? k.duration! : 1) : ((m.position ?? 0) > 0 && (m.duration ?? 0) > 0 ? m.position! / m.duration! : 0.0);
+          final share = !playing && (m.position ?? 0) > 0 && (m.duration ?? 0) > 0 ? m.position! / m.duration! : 0.0;
           return _card(
             e.entry,
             i,
@@ -264,7 +269,26 @@ class _StripState extends State<Strip> {
               _image(still(m), m, _num(m.kind == Kind.episode ? 'E${m.number ?? ''}' : '')),
               if (playing) _tag(t('player.playing')),
               if (i == playingAt + 1) _tag(t('player.nextTag'), soft: true),
-              if (share > 0)
+              if (playing)
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 6,
+                  child: ValueListenableBuilder<AppState>(
+                    valueListenable: appState,
+                    builder: (_, s, _) {
+                      final k = s.player;
+                      final live = (k.duration ?? 0) > 0 ? (k.time / k.duration!).clamp(0.0, 1.0) : 0.0;
+                      if (live <= 0) return const SizedBox.shrink();
+                      return ColoredBox(
+                        color: _alpha(0.3),
+                        child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: live, child: const ColoredBox(color: _white)),
+                      );
+                    },
+                  ),
+                )
+              else if (share > 0)
                 Positioned(
                   left: 0,
                   right: 0,
@@ -307,9 +331,7 @@ class _StripState extends State<Strip> {
                 duration: move,
                 curve: ease,
                 builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  for (final (i, c) in cards.indexed) Padding(padding: EdgeInsets.only(left: i > 0 ? 24 : 0), child: c),
-                ]),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, spacing: 24, children: cards),
               ),
             ),
           ),

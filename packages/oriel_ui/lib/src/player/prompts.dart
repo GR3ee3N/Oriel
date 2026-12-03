@@ -25,19 +25,20 @@ const introAfter = 5;
 // follows the end; Back on Up next cancels that. With Skip credits set to
 // Automatically, Up next counts down _nextAfter s of playback in the credits,
 // then starts the next entry.
-const _nextAfter = 10;
+/// Automatic Up next delay in seconds during credits; pausing also pauses it.
+const nextAfter = 10;
 const _nextBeforeEnd = 30;
 
 /// Remaining intro countdown in seconds; null when inactive.
 final introIn = ValueNotifier<int?>(null);
 
 /// Seconds until the next entry starts, and the share of the countdown left
-/// (0–1); null while Up next isn't showing.
+/// (0–1) when counting Kodi's position; null while Up next isn't showing.
 final nextIn = ValueNotifier<int?>(null);
 final nextShare = ValueNotifier<double?>(null);
 
-/// The countdown runs on the clock (credits), updating every 100 ms rather
-/// than with Kodi's position.
+/// True when the Up next countdown runs on the clock (credits) rather than
+/// with Kodi's position.
 final nextTimed = ValueNotifier(false);
 
 /// What the prompts need from playback.
@@ -129,11 +130,21 @@ class _Countdown {
     if (!now.$1) return stopped();
     changed(left!);
     if (!playing) return;
+    if (left == 0 && end()) return;
     _since = Stopwatch()..start();
-    _timer = Timer.periodic(const Duration(milliseconds: 100), (timer) {
+    _arm();
+  }
+
+  void _arm() {
+    final rem = left;
+    if (rem == null) return;
+    final step = rem % 1000;
+    final wait = rem == 0 ? 1000 : (step == 0 ? 1000 : step);
+    _timer = Timer(Duration(milliseconds: wait), () {
       _runDown();
       changed(left!);
-      if (left == 0 && end()) timer.cancel();
+      if (left == 0 && end()) return;
+      _arm();
     });
   }
 
@@ -163,10 +174,7 @@ void startPrompts(PromptHost h) {
   );
   _next = _Countdown(
     counting: () => prompt.value == Prompt.next && _nextOnCredits,
-    changed: (left) {
-      nextIn.value = (left / 1000).ceil();
-      nextShare.value = left / (_nextAfter * 1000);
-    },
+    changed: (left) => nextIn.value = (left / 1000).ceil(),
     stopped: () {
       if (prompt.value == Prompt.next) return;
       nextIn.value = null;
@@ -224,7 +232,8 @@ void _choose(AppState state) {
       if (want == Prompt.next) {
         _nextOnCredits = credits != null && prefs.skipCredits == CreditsMode.auto;
         nextTimed.value = _nextOnCredits;
-        _next.set(_nextOnCredits ? _nextAfter * 1000 : null);
+        if (_nextOnCredits) nextShare.value = null;
+        _next.set(_nextOnCredits ? nextAfter * 1000 : null);
         _next.restart();
         _nextStarted = false;
       }
