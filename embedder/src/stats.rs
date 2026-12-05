@@ -22,7 +22,7 @@ pub struct Reading {
 impl Usage {
     pub fn read(&mut self, span: f64) -> Reading {
         let (busy, total) = gpu_time().unwrap_or((0, 0));
-        let gpu_pct = if total > self.gpu_total && self.gpu_total > 0 {
+        let gpu_pct = if total > self.gpu_total && self.gpu_total > 0 && busy >= self.gpu_busy {
             100.0 * (busy - self.gpu_busy) as f64 / (total - self.gpu_total) as f64
         } else {
             -1.0
@@ -30,7 +30,7 @@ impl Usage {
         self.gpu_busy = busy;
         self.gpu_total = total;
         let cpu = cpu_ms();
-        let cpu_pct = if self.cpu_ms > 0.0 { (cpu - self.cpu_ms) / (span * 10.0) } else { -1.0 };
+        let cpu_pct = if self.cpu_ms > 0.0 && span > 0.0 { (cpu - self.cpu_ms) / (span * 10.0) } else { -1.0 };
         self.cpu_ms = cpu;
         let (pss_mb, gpu_mb) = memory();
         Reading { gpu_pct, cpu_pct, pss_mb, gpu_mb }

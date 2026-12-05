@@ -1408,7 +1408,10 @@ unsafe extern "C" {
     pub fn FlutterEngineCollectAOTData(data: FlutterEngineAOTData) -> FlutterEngineResult;
 }
 unsafe extern "C" {
-    pub fn FlutterEngineRun(
+    pub fn FlutterEngineShutdown(engine: FlutterEngine) -> FlutterEngineResult;
+}
+unsafe extern "C" {
+    pub fn FlutterEngineInitialize(
         version: usize,
         config: *const FlutterRendererConfig,
         args: *const FlutterProjectArgs,
@@ -1417,7 +1420,7 @@ unsafe extern "C" {
     ) -> FlutterEngineResult;
 }
 unsafe extern "C" {
-    pub fn FlutterEngineShutdown(engine: FlutterEngine) -> FlutterEngineResult;
+    pub fn FlutterEngineRunInitialized(engine: FlutterEngine) -> FlutterEngineResult;
 }
 unsafe extern "C" {
     pub fn FlutterEngineSendWindowMetricsEvent(

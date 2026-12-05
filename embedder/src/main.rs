@@ -30,7 +30,8 @@
 //!                       whether the frame was requested while a prior frame
 //!                       was still in flight (1) or after idle (0)
 
-use std::collections::VecDeque;
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, VecDeque};
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::fmt;
 use std::fs::File;
@@ -64,6 +65,9 @@ const WIDTH: u32 = 1920;
 const HEIGHT: u32 = 1080;
 const MAX_BUFFERS: usize = 6;
 const FRAME_NS: u64 = 16_666_667;
+/// Time before an unanswered vsync or undrawn frame stops blocking new frames.
+/// Long enough for 24 Hz playback (~42 ms/frame) and slow draws.
+const WATCHDOG_NS: u64 = 200_000_000;
 /// The add-on's exit status for a display that went away.
 const DISPLAY_GONE: i32 = 4;
 
@@ -160,12 +164,63 @@ struct Shared {
     baton_since: u64,
     baton_req_at: f64,
     baton_continuous: bool,
+    last_vsync: u64,
     /// Per-frame timing queued between fire_vsync and fbo_for_frame.
     pending_frames: VecDeque<(f64, f64, bool)>,
-    /// Platform tasks and the engine time they are due.
-    tasks: Vec<(fl::FlutterTask, u64)>,
+    /// Platform tasks ordered by due time, FIFO within the same timestamp.
+    tasks: TaskQueue,
     counts: Counts,
     frame_log: Option<LineWriter<File>>,
+}
+
+struct ScheduledTask {
+    target: u64,
+    seq: u64,
+    task: fl::FlutterTask,
+}
+
+impl PartialEq for ScheduledTask {
+    fn eq(&self, other: &Self) -> bool {
+        self.target == other.target && self.seq == other.seq
+    }
+}
+
+impl Eq for ScheduledTask {}
+
+impl PartialOrd for ScheduledTask {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for ScheduledTask {
+    fn cmp(&self, other: &Self) -> Ordering {
+        (other.target, other.seq).cmp(&(self.target, self.seq))
+    }
+}
+
+#[derive(Default)]
+struct TaskQueue {
+    heap: BinaryHeap<ScheduledTask>,
+    next_seq: u64,
+}
+
+impl TaskQueue {
+    fn push(&mut self, task: fl::FlutterTask, target: u64) {
+        let seq = self.next_seq;
+        self.next_seq += 1;
+        self.heap.push(ScheduledTask { target, seq, task });
+    }
+
+    fn pop_due(&mut self, now: u64) -> Option<fl::FlutterTask> {
+        if self.heap.peek()?.target <= now { Some(self.heap.pop()?.task) } else { None }
+    }
+
+    fn next_timeout_ms(&self, now: u64) -> Option<i32> {
+        let next = self.heap.peek()?.target;
+        let wait_ms = next.saturating_sub(now) / 1_000_000;
+        Some(wait_ms.min(i32::MAX as u64 - 1) as i32 + 1)
+    }
 }
 
 // EGL syncs, GBM handles and Flutter tasks are valid on any thread.
@@ -180,6 +235,8 @@ struct App {
     engine: AtomicPtr<fl::_FlutterEngine>,
     main_thread: libc::pthread_t,
     producer: OwnedFd,
+    /// Serialises multi-packet producer sends without holding `shared`.
+    send_lock: Mutex<()>,
     nbuffers: usize,
     stats_every: f64,
     shared: Mutex<Shared>,
@@ -236,7 +293,7 @@ fn connect_producer() -> OwnedFd {
     let len = (std::mem::offset_of!(libc::sockaddr_un, sun_path) + 1 + protocol::SOCKET.len()) as libc::socklen_t;
     if unsafe { libc::connect(fd, (&raw const addr).cast(), len) } < 0 {
         die!(
-            "connect {}: {} (is vfs.oriel.display enabled, and Oriel closed?)",
+            "connect {}: {} (is vfs.oriel.display enabled, and no other app running?)",
             String::from_utf8_lossy(protocol::SOCKET),
             std::io::Error::last_os_error()
         );
@@ -244,7 +301,7 @@ fn connect_producer() -> OwnedFd {
     socket
 }
 
-fn send(a: &App, msg: &Msg, fd: Option<c_int>) {
+fn send_msg(a: &App, msg: &Msg, fd: Option<c_int>) -> std::io::Result<()> {
     let bytes = msg.to_bytes();
     let mut iov = libc::iovec { iov_base: bytes.as_ptr().cast_mut().cast(), iov_len: bytes.len() };
     let mut control = [0u64; 4];
@@ -265,11 +322,17 @@ fn send(a: &App, msg: &Msg, fd: Option<c_int>) {
     }
     let sent = unsafe { libc::sendmsg(a.producer.as_raw_fd(), &header, libc::MSG_NOSIGNAL) };
     if sent != bytes.len() as isize {
-        die!("producer send: {}", std::io::Error::last_os_error());
+        return Err(std::io::Error::last_os_error());
     }
+    Ok(())
 }
 
-fn send_buffer(a: &App, b: &mut Buffer) {
+struct PendingSend {
+    buffer: Option<(Msg, c_int)>,
+    frame: Msg,
+}
+
+fn buffer_msg(b: &Buffer) -> Msg {
     let mut msg = Msg::new(kind::BUFFER, b.id);
     msg.width = WIDTH as i32;
     msg.height = HEIGHT as i32;
@@ -278,8 +341,28 @@ fn send_buffer(a: &App, b: &mut Buffer) {
     msg.offsets[0] = b.offset;
     msg.strides[0] = b.stride;
     msg.modifier = b.modifier;
-    send(a, &msg, Some(b.dmabuf.as_raw_fd()));
-    b.imported = true;
+    msg
+}
+
+/// Send a prepared buffer/frame pair outside `app.shared`. If the display
+/// socket closed, signal clean shutdown with DISPLAY_GONE instead of exiting.
+fn send_ready(a: &App, pending: PendingSend) {
+    let _guard = a.send_lock.lock().unwrap();
+    let result = match pending.buffer {
+        Some((msg, fd)) => send_msg(a, &msg, Some(fd)).and_then(|()| send_msg(a, &pending.frame, None)),
+        None => send_msg(a, &pending.frame, None),
+    };
+    if let Err(e) = result {
+        if matches!(e.kind(), std::io::ErrorKind::BrokenPipe | std::io::ErrorKind::ConnectionReset) {
+            say!("producer socket closed");
+            EXIT_CODE.store(DISPLAY_GONE, SeqCst);
+        } else {
+            say!("producer send: {e}");
+            let _ = EXIT_CODE.compare_exchange(0, 1, SeqCst, SeqCst);
+        }
+        QUIT.store(true, SeqCst);
+        wake_main();
+    }
 }
 
 // ------------------------------------------------------------------ vsync
@@ -302,8 +385,10 @@ fn fire_vsync<'a>(a: &'a App, mut g: MutexGuard<'a, Shared>) -> MutexGuard<'a, S
         g.pending_frames.pop_front();
     }
     g.pending_frames.push_back((req_at, fire_at, continuous));
+    let now = now_ns();
     g.open += 1;
-    g.open_since = now_ns();
+    g.open_since = now;
+    g.last_vsync = now;
     drop(g);
     let t = unsafe { fl::FlutterEngineGetCurrentTime() };
     unsafe { fl::FlutterEngineOnVsync(a.engine(), baton, t, t + FRAME_NS) };
@@ -422,13 +507,13 @@ fn create_buffers(a: &App, g: &mut Shared) {
     };
     if g.samples > 1 {
         let extensions = api.string(gl::GL_EXTENSIONS);
-        let mut most = 0;
-        unsafe { (api.glGetIntegerv)(gl::GL_MAX_SAMPLES_EXT, &mut most) };
         if multisample.is_none() || !extensions.split(' ').any(|e| e == "GL_EXT_multisampled_render_to_texture") {
             say!("no GL_EXT_multisampled_render_to_texture; edges stay jagged");
             g.samples = 1;
-        } else if g.samples > most {
-            g.samples = most;
+        } else {
+            let mut most = 0;
+            unsafe { (api.glGetIntegerv)(gl::GL_MAX_SAMPLES_EXT, &mut most) };
+            g.samples = g.samples.min(most.max(1));
         }
     }
     say!("{} samples per pixel", g.samples);
@@ -492,6 +577,9 @@ unsafe extern "C" fn fbo_for_frame(_: *mut c_void, info: *const fl::FlutterFrame
     }
     let mut waited = 0.0;
     let pick = loop {
+        if QUIT.load(SeqCst) {
+            return 0;
+        }
         if let Some(i) = g.buffers.iter().position(|b| b.state == Use::Free) {
             break i;
         }
@@ -522,24 +610,27 @@ unsafe extern "C" fn fbo_for_frame(_: *mut c_void, info: *const fl::FlutterFrame
     g.buffers[pick].fbo
 }
 
-/// Send the frame the GPU finished, unless Kodi is showing the page and has
-/// yet to draw the frame before it: Kodi keeps one frame pending for its next
-/// draw.
-fn submit_ready(a: &App, g: &mut Shared) {
-    let Some(i) = g.ready else { return };
+/// Prepare the frame the GPU finished for sending, unless Kodi is showing
+/// the window and has yet to draw the frame before it: Kodi keeps one frame
+/// pending for its next draw.
+fn take_ready(g: &mut Shared) -> Option<PendingSend> {
+    let i = g.ready?;
     if g.shown && g.awaiting_draw.is_some() {
-        return;
+        return None;
     }
     g.ready = None;
     g.awaiting_draw = Some(i);
     let b = &mut g.buffers[i];
     b.needs_draw_reply = true;
-    if !b.imported {
-        send_buffer(a, b);
-    }
+    let buffer = if !b.imported {
+        b.imported = true;
+        Some((buffer_msg(b), b.dmabuf.as_raw_fd()))
+    } else {
+        None
+    };
     b.state = Use::Submitted;
     b.sent_at = now_s();
-    send(a, &Msg::new(kind::FRAME, b.id), None);
+    Some(PendingSend { buffer, frame: Msg::new(kind::FRAME, b.id) })
 }
 
 /// The add-on reads a buffer as soon as it receives the frame, so each frame
@@ -548,7 +639,10 @@ fn submit_ready(a: &App, g: &mut Shared) {
 fn submit_thread(a: &App) {
     let mut g = a.lock();
     loop {
-        g = a.queued.wait_while(g, |g| g.queue.is_empty()).unwrap();
+        g = a.queued.wait_while(g, |g| g.queue.is_empty() && !QUIT.load(SeqCst)).unwrap();
+        if QUIT.load(SeqCst) {
+            break;
+        }
         let i = g.queue.pop_front().unwrap();
         let fence = std::mem::replace(&mut g.buffers[i].fence, gl::NONE);
         drop(g);
@@ -557,6 +651,9 @@ fn submit_thread(a: &App) {
                 (a.api.eglClientWaitSyncKHR)(a.dpy, fence, 0, gl::EGL_FOREVER_KHR);
                 (a.api.eglDestroySyncKHR)(a.dpy, fence);
             }
+        }
+        if QUIT.load(SeqCst) {
+            break;
         }
         let rendered = now_s();
         g = a.lock();
@@ -567,7 +664,11 @@ fn submit_thread(a: &App) {
             g.undrawn -= 1;
             a.freed.notify_all();
         }
-        submit_ready(a, &mut g);
+        if let Some(pending) = take_ready(&mut g) {
+            drop(g);
+            send_ready(a, pending);
+            g = a.lock();
+        }
     }
 }
 
@@ -623,7 +724,14 @@ fn on_producer(a: &App) {
         g.undrawn -= 1;
         if g.awaiting_draw == Some(i) {
             g.awaiting_draw = None;
-            submit_ready(a, &mut g);
+            if let Some(pending) = take_ready(&mut g) {
+                drop(g);
+                send_ready(a, pending);
+                if QUIT.load(SeqCst) {
+                    return;
+                }
+                g = a.lock();
+            }
         }
     }
     match m.kind {
@@ -646,7 +754,7 @@ fn on_producer(a: &App) {
                 g.started = true;
                 say!("first frame drawn");
             }
-            if g.undrawn + g.open < IN_FLIGHT {
+            if g.undrawn + g.open < IN_FLIGHT && (g.shown || now_ns().saturating_sub(g.last_vsync) >= FRAME_NS) {
                 g = fire_vsync(a, g);
             }
         }
@@ -668,8 +776,13 @@ fn on_producer(a: &App) {
         }
         kind::HIDDEN => {
             g.shown = false;
-            submit_ready(a, &mut g);
+            let pending = take_ready(&mut g);
             say!("hidden");
+            drop(g);
+            if let Some(pending) = pending {
+                send_ready(a, pending);
+            }
+            return;
         }
         kind::SHOWN => {
             g.shown = true;
@@ -689,7 +802,7 @@ unsafe extern "C" fn on_main_thread(_: *mut c_void) -> bool {
 }
 
 unsafe extern "C" fn post_task(task: fl::FlutterTask, target: u64, _: *mut c_void) {
-    app().lock().tasks.push((task, target));
+    app().lock().tasks.push(task, target);
     wake_main();
 }
 
@@ -698,12 +811,9 @@ fn run_tasks(a: &App) -> Option<i32> {
     loop {
         let mut g = a.lock();
         let t = unsafe { fl::FlutterEngineGetCurrentTime() };
-        let due = g.tasks.iter().enumerate().filter(|(_, (_, at))| *at <= t).min_by_key(|(_, (_, at))| *at);
-        let Some((i, _)) = due else {
-            let next = g.tasks.iter().map(|(_, at)| *at).min()?;
-            return Some(((next - t) / 1_000_000) as i32 + 1);
+        let Some(task) = g.tasks.pop_due(t) else {
+            return g.tasks.next_timeout_ms(t);
         };
-        let (task, _) = g.tasks.swap_remove(i);
         drop(g);
         unsafe { fl::FlutterEngineRunTask(a.engine(), &task) };
     }
@@ -718,14 +828,20 @@ unsafe extern "C" fn on_platform_message(msg: *const fl::FlutterPlatformMessage,
 }
 
 unsafe extern "C" fn on_log(_: *const c_char, message: *const c_char, _: *mut c_void) {
+    if message.is_null() {
+        return;
+    }
     let message = unsafe { CStr::from_ptr(message) }.to_string_lossy();
     write_line(format!("dart: {message}\n"));
 }
 
 fn report(a: &App, usage: &mut stats::Usage, last: bool) {
+    if a.stats_every <= 0.0 {
+        return;
+    }
     let t = now_s();
     let since = a.lock().counts.since;
-    if a.stats_every <= 0.0 || (!last && t - since < a.stats_every) {
+    if !last && t - since < a.stats_every {
         return;
     }
     let span = t - since;
@@ -738,7 +854,7 @@ fn report(a: &App, usage: &mut stats::Usage, last: bool) {
         say!(
             "stats: {:.1} fps drawn, draw latency avg {:.1} max {:.1} ms, buffer waits {} ({:.0} ms), \
              gpu {:.0}%, cpu {:.0}% of one core, pss {:.0} MB, gpu mem {:.0} MB",
-            c.drawn as f64 / span,
+            if span > 0.0 { c.drawn as f64 / span } else { 0.0 },
             if c.drawn > 0 { c.latency_sum / c.drawn as f64 } else { 0.0 },
             c.latency_max,
             c.waits,
@@ -802,9 +918,16 @@ fn init_egl(api: &gl::Api) -> Egl {
         if (api.eglInitialize)(dpy, &mut major, &mut minor) == 0 {
             die!("eglInitialize: {:#x}", (api.eglGetError)());
         }
-        let vendor = CStr::from_ptr((api.eglQueryString)(dpy, gl::EGL_VENDOR)).to_string_lossy();
+        let vendor_ptr = (api.eglQueryString)(dpy, gl::EGL_VENDOR);
+        let vendor = if vendor_ptr.is_null() {
+            std::borrow::Cow::Borrowed("")
+        } else {
+            CStr::from_ptr(vendor_ptr).to_string_lossy()
+        };
         say!("EGL {major}.{minor} {vendor}");
-        (api.eglBindAPI)(gl::EGL_OPENGL_ES_API);
+        if (api.eglBindAPI)(gl::EGL_OPENGL_ES_API) == 0 {
+            die!("eglBindAPI: {:#x}", (api.eglGetError)());
+        }
         #[rustfmt::skip]
         let config_attrs = [
             gl::EGL_RED_SIZE, 8, gl::EGL_GREEN_SIZE, 8, gl::EGL_BLUE_SIZE, 8, gl::EGL_ALPHA_SIZE, 8,
@@ -823,7 +946,9 @@ fn init_egl(api: &gl::Api) -> Egl {
         if ctx.is_null() || resource_ctx.is_null() {
             die!("eglCreateContext: {:#x}", (api.eglGetError)());
         }
-        (api.eglMakeCurrent)(dpy, gl::NONE, gl::NONE, ctx);
+        if (api.eglMakeCurrent)(dpy, gl::NONE, gl::NONE, ctx) == 0 {
+            die!("eglMakeCurrent: {:#x}", (api.eglGetError)());
+        }
         say!("GL {} / {}", api.string(gl::GL_RENDERER), api.string(gl::GL_VERSION));
         (api.eglMakeCurrent)(dpy, gl::NONE, gl::NONE, gl::NONE);
         Egl { gbm, dpy, ctx, resource_ctx }
@@ -937,6 +1062,9 @@ fn main() {
     }
     let samples = env_number("ORIEL_MSAA", 4).max(1);
     let stats_every: f64 = env_number("ORIEL_STATS", 5.0);
+    if !stats_every.is_finite() {
+        die!("ORIEL_STATS must be finite");
+    }
     unsafe {
         let handler = on_signal as extern "C" fn(c_int) as libc::sighandler_t;
         libc::signal(libc::SIGTERM, handler);
@@ -961,6 +1089,7 @@ fn main() {
         engine: AtomicPtr::new(null_mut()),
         main_thread: unsafe { libc::pthread_self() },
         producer,
+        send_lock: Mutex::new(()),
         nbuffers,
         stats_every,
         shared: Mutex::new(Shared {
@@ -979,15 +1108,18 @@ fn main() {
             baton_since: 0,
             baton_req_at: 0.0,
             baton_continuous: false,
+            last_vsync: 0,
             pending_frames: VecDeque::with_capacity(4),
-            tasks: Vec::new(),
+            tasks: TaskQueue::default(),
             counts: Counts::default(),
             frame_log,
         }),
         freed: Condvar::new(),
         queued: Condvar::new(),
     });
-    send(app, &Msg::new(kind::HELLO, protocol::VERSION), None);
+    if let Err(e) = send_msg(app, &Msg::new(kind::HELLO, protocol::VERSION), None) {
+        die!("producer send: {e}");
+    }
 
     let assets = path_cstring(&bundle.join("flutter_assets"));
     let icu = path_cstring(&bundle.join("icudtl.dat"));
@@ -1063,12 +1195,16 @@ fn main() {
 
     let mut engine = null_mut();
     let result = unsafe {
-        fl::FlutterEngineRun(fl::FLUTTER_ENGINE_VERSION as usize, &renderer, &project, null_mut(), &mut engine)
+        fl::FlutterEngineInitialize(fl::FLUTTER_ENGINE_VERSION as usize, &renderer, &project, null_mut(), &mut engine)
     };
     if result != fl::kSuccess {
-        die!("FlutterEngineRun failed: {result}");
+        die!("FlutterEngineInitialize failed: {result}");
     }
     app.engine.store(engine, SeqCst);
+    let result = unsafe { fl::FlutterEngineRunInitialized(engine) };
+    if result != fl::kSuccess {
+        die!("FlutterEngineRunInitialized failed: {result}");
+    }
 
     let metrics = fl::FlutterWindowMetricsEvent {
         struct_size: size_of::<fl::FlutterWindowMetricsEvent>(),
@@ -1078,7 +1214,7 @@ fn main() {
         ..Default::default()
     };
     unsafe { fl::FlutterEngineSendWindowMetricsEvent(engine, &metrics) };
-    std::thread::Builder::new()
+    let submit_handle = std::thread::Builder::new()
         .name("oriel-submit".into())
         .spawn(move || submit_thread(app))
         .unwrap_or_else(|e| die!("submit thread: {e}"));
@@ -1092,23 +1228,28 @@ fn main() {
         if g.baton.is_some() {
             // Start the next frame once fewer than IN_FLIGHT are rendering or
             // waiting for Kodi. A vsync that produced no frame, or a frame Kodi
-            // never draws, stops blocking after a few refreshes.
+            // never draws, stops blocking after WATCHDOG_NS. When hidden, pace
+            // vsyncs to FRAME_NS so superseded frames do not spin uncapped.
             let t = now_ns();
-            if g.open > 0 && t - g.open_since > 3 * FRAME_NS {
+            if g.open > 0 && g.rendering.is_none() && t.saturating_sub(g.open_since) > WATCHDOG_NS {
                 g.open = 0;
                 g.pending_frames.clear();
             }
-            let age = t - g.baton_since;
-            if g.undrawn + g.open < IN_FLIGHT || age > 3 * FRAME_NS {
+            let since_last = t.saturating_sub(g.last_vsync);
+            let age = t.saturating_sub(g.baton_since);
+            if !g.shown && since_last < FRAME_NS {
+                let ms = ((FRAME_NS - since_last) / 1_000_000) as i32 + 1;
+                timeout = Some(timeout.map_or(ms, |t| t.min(ms)));
+            } else if g.undrawn + g.open < IN_FLIGHT || age > WATCHDOG_NS {
                 g = fire_vsync(app, g);
             } else {
-                let ms = ((3 * FRAME_NS - age) / 1_000_000) as i32 + 1;
+                let ms = ((WATCHDOG_NS - age) / 1_000_000) as i32 + 1;
                 timeout = Some(timeout.map_or(ms, |t| t.min(ms)));
             }
         }
         drop(g);
         if stats_every > 0.0 {
-            let ms = (stats_every * 1000.0) as i32;
+            let ms = (stats_every * 1000.0).clamp(1.0, i32::MAX as f64) as i32;
             timeout = Some(timeout.map_or(ms, |t| t.min(ms)));
         }
         let mut fds = [
@@ -1131,8 +1272,17 @@ fn main() {
         report(app, &mut usage, false);
     }
 
+    // Wake and join helper threads before tearing down the engine so no thread
+    // touches EGL or the producer socket concurrently with shutdown.
+    drop(app.lock());
+    app.queued.notify_all();
+    app.freed.notify_all();
+    let _ = submit_handle.join();
     report(app, &mut usage, true);
     say!("shutting down");
     unsafe { fl::FlutterEngineShutdown(engine) };
+    if !project.aot_data.is_null() {
+        unsafe { fl::FlutterEngineCollectAOTData(project.aot_data) };
+    }
     std::process::exit(EXIT_CODE.load(SeqCst));
 }

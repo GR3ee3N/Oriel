@@ -141,8 +141,13 @@ impl Api {
         let libgles = open_first(&[c"libGLESv2.so.2", c"libGLESv2.so", c"libMali.so"]);
         let libgbm = open_first(&[c"libgbm.so.1", c"libMali.so"]);
         if libegl.is_null() || libgles.is_null() || libgbm.is_null() {
-            let error = unsafe { CStr::from_ptr(libc::dlerror()) };
-            die!("cannot load EGL/GLES/GBM: {}", error.to_string_lossy());
+            let err = unsafe { libc::dlerror() };
+            let msg = if err.is_null() {
+                std::borrow::Cow::Borrowed("unknown error")
+            } else {
+                unsafe { CStr::from_ptr(err) }.to_string_lossy()
+            };
+            die!("cannot load EGL/GLES/GBM: {msg}");
         }
         let eglGetProcAddress: unsafe extern "C" fn(*const c_char) -> *mut c_void =
             need(dlsym(libegl, c"eglGetProcAddress"), c"eglGetProcAddress");
