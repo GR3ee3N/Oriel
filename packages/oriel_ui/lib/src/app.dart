@@ -23,7 +23,8 @@ class OrielApp extends StatefulWidget {
 
 class _OrielAppState extends State<OrielApp> {
   final _view = GlobalKey<PlaybackViewState>();
-  late final Listenable _watched = Listenable.merge([appSteady, session, stack]);
+  late final Listenable _watched = Listenable.merge([appSteady, session]);
+  late final Listenable _fontsOffer = Listenable.merge([fontsOfferChanged, homeReady, exitAsked]);
   late final void Function() _stopState;
   late final void Function() _stopFonts;
   late final void Function() _stopKeys;
@@ -141,29 +142,34 @@ class _OrielAppState extends State<OrielApp> {
         builder: (context, _) {
           final mode = appState.value.mode;
           final browse = mode == Mode.browse;
+          final browseView = Splash(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: session.phase == Phase.ready ? null : const RadialGradient(center: Alignment(-0.4, -0.6), radius: 1.2, colors: [Color(0xff2b3350), Color(0xff11141d), C.bg], stops: [0, 0.55, 1]),
+              ),
+              child: Scope(
+                name: 'main',
+                child: switch (session.phase) {
+                  Phase.address => const Address(),
+                  Phase.signin => const SignIn(),
+                  Phase.users => const Users(),
+                  Phase.ready => const Screens(),
+                  _ => const SizedBox.expand(),
+                },
+              ),
+            ),
+          );
           return Stack(children: [
             Positioned.fill(
-              child: PlaybackView(
-                key: _view,
-                mode: mode,
-                page: session.phase == Phase.ready ? top().scope : 'main',
-                controls: const Osd(),
-                browse: Splash(
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: session.phase == Phase.ready ? null : const RadialGradient(center: Alignment(-0.4, -0.6), radius: 1.2, colors: [Color(0xff2b3350), Color(0xff11141d), C.bg], stops: [0, 0.55, 1]),
-                    ),
-                    child: Scope(
-                      name: 'main',
-                      child: switch (session.phase) {
-                        Phase.address => const Address(),
-                        Phase.signin => const SignIn(),
-                        Phase.users => const Users(),
-                        Phase.ready => const Screens(),
-                        _ => const SizedBox.expand(),
-                      },
-                    ),
-                  ),
+              child: ValueListenableBuilder<List<Entry>>(
+                valueListenable: stack,
+                child: browseView,
+                builder: (_, _, child) => PlaybackView(
+                  key: _view,
+                  mode: mode,
+                  page: session.phase == Phase.ready ? top().scope : 'main',
+                  controls: const Osd(),
+                  browse: child!,
                 ),
               ),
             ),
@@ -199,7 +205,7 @@ class _OrielAppState extends State<OrielApp> {
             // Offered once Home has appeared: the dialog takes focus, and Home's
             // backdrop and the end of the splash wait for a focused tile.
             ListenableBuilder(
-              listenable: Listenable.merge([fontsOfferChanged, homeReady, exitAsked]),
+              listenable: _fontsOffer,
               builder: (_, _) => fontsOffered && session.phase == Phase.ready && homeReady.value && browse && !exitAsked.value
                   ? Dialog(
                       title: t('fonts.offerTitle'),

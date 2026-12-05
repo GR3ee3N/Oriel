@@ -7,17 +7,19 @@
 // the box's top line, over the page's info. [onScroll] reports how far the
 // sections moved, so the page can move its info with them.
 
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 
 import '../ui.dart';
 
 class Shelf extends StatefulWidget {
-  const Shelf({super.key, this.inset = D.edge, this.lead, this.onScroll, required this.children});
+  const Shelf({super.key, this.inset = D.edge, this.lead, this.scroll, required this.children});
 
   /// Sections start this far into the box, leaving room for the focus ring.
   final double inset;
   final double? lead;
-  final void Function(double px)? onScroll;
+  final ValueNotifier<double>? scroll;
   final List<Widget> children;
 
   @override
@@ -25,12 +27,12 @@ class Shelf extends StatefulWidget {
 }
 
 class _Section extends InheritedWidget {
-  const _Section({required this.shelf, required this.index, required super.child});
+  const _Section({super.key, required this.shelf, required this.index, required super.child});
   final _ShelfState shelf;
   final int index;
 
   @override
-  bool updateShouldNotify(_Section old) => false;
+  bool updateShouldNotify(_Section old) => old.index != index;
 }
 
 class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
@@ -39,8 +41,7 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
   final _scrollY = ValueNotifier<double>(0);
   late final _controller = AnimationController(vsync: this);
   late final _curved = _controller.drive(CurveTween(curve: ease));
-  final _keys = <GlobalKey>[];
-  final _inner = GlobalKey();
+  final _column = GlobalKey();
   final _box = GlobalKey();
 
   String _scope = 'main';
@@ -61,6 +62,28 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
   }
 
   @override
+  void didUpdateWidget(Shelf old) {
+    super.didUpdateWidget(old);
+    if (widget.scroll != old.scroll) {
+      final target = widget.scroll;
+      if (target != null) {
+        scheduleMicrotask(() {
+          if (mounted && identical(widget.scroll, target)) target.value = -_scrollY.value;
+        });
+      }
+    }
+    if (widget.children.isEmpty && offset != 0) {
+      afterFrame(() {
+        if (mounted && widget.children.isEmpty) _place(0);
+      });
+    } else if (old.lead != widget.lead || old.children.length != widget.children.length) {
+      afterFrame(() {
+        if (mounted) _follow();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     nav.current.removeListener(_follow);
     _controller.removeListener(_onTick);
@@ -69,7 +92,11 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
     super.dispose();
   }
 
-  void _onTick() => _scrollY.value = _from + (_to - _from) * _curved.value;
+  void _onTick() {
+    final y = _from + (_to - _from) * _curved.value;
+    _scrollY.value = y;
+    widget.scroll?.value = -y;
+  }
 
   void _place(double px) {
     if (px == offset) return;
@@ -80,6 +107,7 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
       _controller.stop();
       _from = _to = target;
       _scrollY.value = target;
+      widget.scroll?.value = px;
     } else {
       _from = _scrollY.value;
       _to = target;
@@ -87,13 +115,6 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
         ..duration = d
         ..forward(from: 0);
     }
-    widget.onScroll?.call(px);
-  }
-
-  double? _top(BuildContext? c, RenderBox origin) {
-    final box = c?.findRenderObject();
-    if (box is! RenderBox || !box.hasSize) return null;
-    return box.localToGlobal(Offset.zero, ancestor: origin).dy;
   }
 
   void _follow() {
@@ -103,12 +124,11 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
     if (e.scope != _scope) return;
     final section = e.context.getInheritedWidgetOfExactType<_Section>();
     if (section == null || section.shelf != this) return _place(0);
-    final inner = _inner.currentContext?.findRenderObject();
-    if (inner is! RenderBox) return;
-    final key = _keys[section.index].currentContext;
-    final top = _top(key, inner);
-    final height = (key?.findRenderObject() as RenderBox?)?.size.height;
-    if (top == null || height == null) return;
+    final column = _column.currentContext?.findRenderObject();
+    if (column is! _RenderShelfColumn) return;
+    final bounds = column.sectionBounds(section.index);
+    if (bounds == null) return;
+    final (top, height) = bounds;
     final boxTop = switch (_box.currentContext?.findRenderObject()) {
       RenderBox b => onPage(b).dy,
       _ => 0.0,
@@ -120,38 +140,35 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    while (_keys.length < widget.children.length) {
-      _keys.add(GlobalKey());
-    }
     final sections = [
       for (final (i, c) in widget.children.indexed)
         _Section(
+          key: c.key,
           shelf: this,
           index: i,
-          child: Padding(key: _keys[i], padding: const EdgeInsets.only(bottom: 44), child: c),
+          child: Padding(padding: const EdgeInsets.only(bottom: 44), child: c),
         ),
     ];
-    return RepaintBoundary(
+    return ClipRect(
       key: _box,
-      child: ClipRect(
-        child: LayoutBuilder(
-          builder: (_, box) => Stack(clipBehavior: Clip.none, children: [
-            Positioned(
-              left: widget.inset,
-              right: 0,
-              top: 22,
-              child: ValueListenableBuilder<double>(
-                valueListenable: _scrollY,
-                builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
+      child: LayoutBuilder(
+        builder: (_, box) => Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            left: widget.inset,
+            right: 0,
+            top: 22,
+            child: ValueListenableBuilder<double>(
+              valueListenable: _scrollY,
+              builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
+              child: RepaintBoundary(
                 child: Padding(
-                  key: _inner,
                   padding: EdgeInsets.only(top: widget.lead ?? 0),
-                  child: _ShelfColumn(scrollY: _scrollY, lead: widget.lead ?? 0, height: box.maxHeight, children: sections),
+                  child: _ShelfColumn(key: _column, scrollY: _scrollY, lead: widget.lead ?? 0, height: box.maxHeight, children: sections),
                 ),
               ),
             ),
-          ]),
-        ),
+          ),
+        ]),
       ),
     );
   }
@@ -160,7 +177,7 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
 // All sections have positions for directional focus, including the ones
 // outside the clip. Only the rows crossing the viewport contribute paint.
 class _ShelfColumn extends MultiChildRenderObjectWidget {
-  const _ShelfColumn({required this.scrollY, required this.lead, required this.height, required super.children});
+  const _ShelfColumn({super.key, required this.scrollY, required this.lead, required this.height, required super.children});
   final ValueNotifier<double> scrollY;
   final double lead, height;
 
@@ -185,6 +202,23 @@ class _RenderShelfColumn extends RenderFlex {
   int _visFirst = -1, _visLast = -1;
 
   static const _overhang = 32.0;
+
+  /// Top offset (including [lead]) and height of child [index], or null if not laid out.
+  (double, double)? sectionBounds(int index) {
+    if (!hasSize || index < 0) return null;
+    var child = firstChild;
+    var i = 0;
+    while (child != null) {
+      if (i == index) {
+        if (!child.hasSize) return null;
+        final data = child.parentData! as FlexParentData;
+        return (data.offset.dy + _lead, child.size.height);
+      }
+      child = (child.parentData! as FlexParentData).nextSibling;
+      i++;
+    }
+    return null;
+  }
 
   @override
   void attach(PipelineOwner owner) {

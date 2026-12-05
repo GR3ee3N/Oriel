@@ -2,6 +2,8 @@
 // the top left, rows below it that scroll up over it, and the dimming
 // behind scrolled rows.
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+
 import '../ui.dart';
 
 // Rows start at y=770 under the info; scrolled rows move up to y=182.
@@ -10,22 +12,26 @@ const detailLead = 588.0;
 /// The page's info, faded and moved up as far as the rows scroll, so it
 /// stays above them: out of Down's path, and Up from the top row reaches it last.
 class DetailInfo extends StatelessWidget {
-  const DetailInfo({super.key, required this.scroll, required this.child});
-  final double scroll;
+  const DetailInfo({super.key, this.scroll, this.lead = detailLead, required this.child});
+  final ValueListenable<double>? scroll;
+  final double lead;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final move = AppTheme.of(context).move;
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: scroll),
-      duration: move,
-      curve: ease,
-      builder: (_, y, child) => Transform.translate(
-        offset: Offset(0, -y),
-        child: AnimatedOpacity(opacity: scroll > 0 ? 0 : 1, duration: move, curve: ease, child: child),
-      ),
+    final s = scroll;
+    if (s == null) return child;
+    return ValueListenableBuilder<double>(
+      valueListenable: s,
       child: child,
+      builder: (_, y, child) {
+        if (y <= 0) return child!;
+        final o = lead > 0 ? (1 - y / lead).clamp(0.0, 1.0) : 0.0;
+        return Transform.translate(
+          offset: Offset(0, -y),
+          child: Opacity(opacity: o, child: child),
+        );
+      },
     );
   }
 }
@@ -33,18 +39,34 @@ class DetailInfo extends StatelessWidget {
 /// Scrolled rows span the whole width, including the backdrop's bright
 /// side, so the backdrop dims behind them.
 class ScrollDim extends StatelessWidget {
-  const ScrollDim({super.key, required this.on});
+  const ScrollDim({super.key, this.scroll, this.lead = detailLead, this.on = false});
+  final ValueListenable<double>? scroll;
+  final double lead;
   final bool on;
 
   @override
-  Widget build(BuildContext context) => IgnorePointer(
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: on ? 1 : 0),
-          duration: AppTheme.of(context).move,
-          curve: ease,
-          builder: (_, o, _) => o <= 0 ? const SizedBox.shrink() : ColoredBox(color: Color.fromRGBO(11, 13, 18, 0.878 * o)),
+  Widget build(BuildContext context) {
+    final s = scroll;
+    if (s != null) {
+      return IgnorePointer(
+        child: ValueListenableBuilder<double>(
+          valueListenable: s,
+          builder: (_, y, _) {
+            final o = lead > 0 ? (y / lead).clamp(0.0, 1.0) : (y > 0 ? 1.0 : 0.0);
+            return o <= 0 ? const SizedBox.shrink() : ColoredBox(color: Color.fromRGBO(11, 13, 18, 0.878 * o));
+          },
         ),
       );
+    }
+    return IgnorePointer(
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: on ? 1 : 0),
+        duration: AppTheme.of(context).move,
+        curve: ease,
+        builder: (_, o, _) => o <= 0 ? const SizedBox.shrink() : ColoredBox(color: Color.fromRGBO(11, 13, 18, 0.878 * o)),
+      ),
+    );
+  }
 }
 
 /// A detail page's info and buttons while it loads; a show's adds season posters.

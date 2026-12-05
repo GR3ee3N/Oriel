@@ -47,6 +47,7 @@ class _SplashState extends State<Splash> {
   late bool mounted_ = _wanted();
   bool leaving = false;
   bool choosing = false;
+  bool _reduceMotion = false;
 
   @override
   void initState() {
@@ -55,6 +56,16 @@ class _SplashState extends State<Splash> {
     homeReady.addListener(_update);
     stack.addListener(_update);
     _update(notify: false);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = AppTheme.of(context).reduceMotion;
+    if (_reduceMotion && leaving) {
+      leaving = false;
+      mounted_ = false;
+    }
   }
 
   @override
@@ -95,6 +106,9 @@ class _SplashState extends State<Splash> {
     if (want) {
       leaving = false;
       mounted_ = true;
+    } else if (mounted_ && _reduceMotion) {
+      leaving = false;
+      mounted_ = false;
     } else if (mounted_ && !leaving) {
       leaving = true;
     }
@@ -191,12 +205,24 @@ class _In extends StatefulWidget {
 }
 
 class _InState extends State<_In> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: Duration(milliseconds: widget.ms + widget.delay))..forward();
+  late final _c = AnimationController(vsync: this, duration: Duration(milliseconds: widget.ms + widget.delay));
   late final _curve = CurvedAnimation(
     parent: _c,
     curve: widget.delay > 0 ? Interval(widget.delay / (widget.ms + widget.delay), 1, curve: ease) : ease,
   );
   late final _scale = _curve.drive(Tween(begin: 0.96, end: 1.0));
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppTheme.of(context).reduceMotion) {
+      _c.value = 1;
+    } else if (!_started) {
+      _started = true;
+      _c.forward();
+    }
+  }
 
   @override
   void dispose() {
@@ -206,17 +232,20 @@ class _InState extends State<_In> with SingleTickerProviderStateMixin {
   }
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-        opacity: _curve,
-        child: ScaleTransition(
-          scale: _scale,
-          child: AnimatedBuilder(
-            animation: _curve,
-            builder: (_, child) => Transform.translate(offset: Offset(0, 16 * (1 - _curve.value)), child: child),
-            child: widget.child,
-          ),
+  Widget build(BuildContext context) {
+    if (AppTheme.of(context).reduceMotion) return widget.child;
+    return FadeTransition(
+      opacity: _curve,
+      child: ScaleTransition(
+        scale: _scale,
+        child: AnimatedBuilder(
+          animation: _curve,
+          builder: (_, child) => Transform.translate(offset: Offset(0, 16 * (1 - _curve.value)), child: child),
+          child: widget.child,
         ),
-      );
+      ),
+    );
+  }
 }
 
 /// The indeterminate activity bar.
@@ -228,11 +257,22 @@ class _Bar extends StatefulWidget {
 }
 
 class _BarState extends State<_Bar> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300))..repeat();
+  late final _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1300));
 
   late final position = _c.drive(CurveTween(curve: Curves.easeInOut)).drive(
     Tween(begin: const Offset(-1, 0), end: const Offset(2.9, 0)),
   );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (AppTheme.of(context).reduceMotion) {
+      _c.stop();
+      _c.value = 0.5;
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
 
   @override
   void dispose() {

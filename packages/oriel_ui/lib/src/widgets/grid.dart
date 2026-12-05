@@ -98,15 +98,17 @@ class _GridState extends State<Grid> {
     super.didUpdateWidget(old);
     if (old.listKey != widget.listKey || old.lines != widget.lines) _cells.clear();
     if (old.listKey != widget.listKey) {
-      generation++;
+      final gen = ++generation;
       pages = {};
       failed = false;
       replacing = true;
-      widget.onPending?.call(true);
+      scheduleMicrotask(() {
+        if (mounted && gen == generation && replacing) widget.onPending?.call(true);
+      });
       _loadPage(0);
     }
     final jump = widget.jump;
-    if (jump != null && jump != old.jump) _jump(jump.index);
+    if (jump != null && jump != old.jump) _jump(jump.index, notify: false);
   }
 
   @override
@@ -150,7 +152,12 @@ class _GridState extends State<Grid> {
       if (gen != generation || !mounted) return;
       log('grid: $e');
       pages.remove(page);
-      setState(() => failed = true);
+      final wasReplacing = replacing && page == 0;
+      setState(() {
+        if (wasReplacing) replacing = false;
+        failed = true;
+      });
+      if (wasReplacing) widget.onPending?.call(false);
     });
   }
 
@@ -182,10 +189,15 @@ class _GridState extends State<Grid> {
   }
 
   // Build the target's row, then focus its tile after the frame.
-  void _jump(int index) {
+  void _jump(int index, {bool notify = true}) {
     final n = total ?? 0;
     final at = index.clamp(0, (n - 1).clamp(0, 1 << 30));
-    setState(() => row = at ~/ _cols);
+    final targetRow = at ~/ _cols;
+    if (notify) {
+      setState(() => row = targetRow);
+    } else {
+      row = targetRow;
+    }
     _loadAround();
     afterFrame(() {
       final e = _tiles[at];
@@ -272,13 +284,14 @@ class _GridState extends State<Grid> {
             curve: ease,
             builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
             child: Stack(clipBehavior: Clip.none, children: [
-              for (final MapEntry(key: i, value: cell) in cells.entries)
-                Positioned(
-                  key: ValueKey(i),
-                  left: (i % _cols) * (w + _gap),
-                  top: (i ~/ _cols) * _pitch,
-                  child: cell,
-                ),
+              for (var i = from; i < to; i++)
+                if (cells[i] case final cell?)
+                  Positioned(
+                    key: ValueKey(i),
+                    left: (i % _cols) * (w + _gap),
+                    top: (i ~/ _cols) * _pitch,
+                    child: cell,
+                  ),
             ]),
           ),
         ),

@@ -158,7 +158,7 @@ class _StripState extends State<Strip> {
       case Direction.left || Direction.right:
         final i = _keys.indexOf(key) + (d == Direction.left ? -1 : 1);
         final to = i >= 0 && i < _keys.length ? _cards[_keys[i]] : null;
-        if (to != null) nav.focusOn(to);
+        if (to != null && to.connected) nav.focusOn(to);
       case Direction.up:
         if (_at > 0) {
           widget.onPage(widget.pages[_at - 1]);
@@ -202,31 +202,37 @@ class _StripState extends State<Strip> {
             onFocus?.call();
           },
         ),
-        builder: (context, focused) => SizedBox(
-          width: 304,
-          child: AnimatedScale(
-            scale: focused ? AppTheme.of(context).zoom : 1,
-            duration: fast,
-            curve: ease,
-            alignment: Alignment.bottomCenter,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Ring(
-                on: focused,
-                radius: 10,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(10),
-                  child: SizedBox(width: 304, height: 171, child: ColoredBox(color: const Color(0xff2a2f3a), child: pic)),
-                ),
+        builder: (context, focused) {
+          final theme = AppTheme.of(context);
+          final content = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Ring(
+              on: focused,
+              radius: 10,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: SizedBox(width: 304, height: 171, child: ColoredBox(color: const Color(0xff2a2f3a), child: pic)),
               ),
-              const SizedBox(height: 14),
-              Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(24, weight: w650, height: 1.35)),
-              Padding(
-                padding: const EdgeInsets.only(top: 2),
-                child: Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
-              ),
-            ]),
-          ),
-        ),
+            ),
+            const SizedBox(height: 14),
+            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(24, weight: w650, height: 1.35)),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
+            ),
+          ]);
+          return SizedBox(
+            width: 304,
+            child: theme.reduceMotion
+                ? content
+                : AnimatedScale(
+                    scale: focused ? theme.zoom : 1,
+                    duration: fast,
+                    curve: ease,
+                    alignment: Alignment.bottomCenter,
+                    child: content,
+                  ),
+          );
+        },
       );
 
   Widget _tag(String text, {bool soft = false}) => Positioned(
@@ -251,24 +257,36 @@ class _StripState extends State<Strip> {
     final p = _p;
     if (p == null) return const SizedBox.shrink();
     final now = currentChapter(p.chapters, appState.value.player.time);
+    final total = p.chapters.length;
+    final start = (first - 2).clamp(0, total);
+    final end = (first + _shown + 2).clamp(0, total);
+    _cards.removeWhere((_, e) => !e.connected);
     return _layout(
-      t('player.position', {'n': (now + 1).clamp(1, 1 << 30), 'total': p.chapters.length}),
+      t('player.position', {'n': (now + 1).clamp(1, 1 << 30), 'total': total}),
       [
-        for (final (i, c) in p.chapters.indexed)
-          _card(
-            'c${c.n}',
-            i,
-            onSelect: () {
-              player.seekTo(c.start);
-              widget.onClose();
-            },
-            pic: Stack(fit: StackFit.expand, children: [
-              _image(c.thumb, p.item, _num('${c.n}')),
-              if (i == now) _tag(t('player.now')),
-            ]),
-            title: episodeText(p.item, c.title) ?? t('player.chapter', {'n': c.n}),
-            line: clock(c.start),
-          ),
+        for (var i = start; i < end; i++)
+          () {
+            final c = p.chapters[i];
+            return Positioned(
+              key: ValueKey('c${c.n}'),
+              left: i * _pitch,
+              top: 0,
+              child: _card(
+                'c${c.n}',
+                i,
+                onSelect: () {
+                  player.seekTo(c.start);
+                  widget.onClose();
+                },
+                pic: Stack(fit: StackFit.expand, children: [
+                  _image(c.thumb, p.item, _num('${c.n}')),
+                  if (i == now) _tag(t('player.now')),
+                ]),
+                title: episodeText(p.item, c.title) ?? t('player.chapter', {'n': c.n}),
+                line: clock(c.start),
+              ),
+            );
+          }(),
       ],
     );
   }
@@ -288,60 +306,75 @@ class _StripState extends State<Strip> {
       if (i <= 3 && moreBefore(cur)) player.loadAround(cur.entries.first.entry);
     }
 
+    final total = q.entries.length;
+    final start = (first - 2).clamp(0, total);
+    final end = (first + _shown + 2).clamp(0, total);
+    _cards.removeWhere((_, e) => !e.connected);
     return _layout(count, [
-      for (final (i, e) in q.entries.indexed)
+      for (var i = start; i < end; i++)
         () {
+          final e = q.entries[i];
           final m = e.item;
           final playing = e.entry == p.entry;
           final share = !playing && (m.position ?? 0) > 0 && (m.duration ?? 0) > 0 ? m.position! / m.duration! : 0.0;
-          return _card(
-            e.entry,
-            i,
-            onSelect: () => playing ? widget.onClose() : player.playEntry(e),
-            onFocus: () => near(_keys.indexOf(e.entry)),
-            pic: Stack(fit: StackFit.expand, children: [
-              _image(still(m), m, _num(m.kind == Kind.episode ? 'E${m.number ?? ''}' : '')),
-              if (playing) _tag(t('player.playing')),
-              if (playingAt >= 0 && i == playingAt + 1) _tag(t('player.nextTag'), soft: true),
-              if (playing)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 6,
-                  child: ValueListenableBuilder<AppState>(
-                    valueListenable: appState,
-                    builder: (_, s, _) {
-                      final k = s.player;
-                      final live = (k.duration ?? 0) > 0 ? (k.time / k.duration!).clamp(0.0, 1.0) : 0.0;
-                      if (live <= 0) return const SizedBox.shrink();
-                      return ColoredBox(
-                        color: _alpha(0.3),
-                        child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: live, child: const ColoredBox(color: _white)),
-                      );
-                    },
+          return Positioned(
+            key: ValueKey(e.entry),
+            left: i * _pitch,
+            top: 0,
+            child: _card(
+              e.entry,
+              i,
+              onSelect: () => playing ? widget.onClose() : player.playEntry(e),
+              onFocus: () => near(_keys.indexOf(e.entry)),
+              pic: Stack(fit: StackFit.expand, children: [
+                _image(still(m), m, _num(m.kind == Kind.episode ? 'E${m.number ?? ''}' : '')),
+                if (playing) _tag(t('player.playing')),
+                if (playingAt >= 0 && i == playingAt + 1) _tag(t('player.nextTag'), soft: true),
+                if (playing)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 6,
+                    child: ValueListenableBuilder<AppState>(
+                      valueListenable: appState,
+                      builder: (_, s, _) {
+                        final k = s.player;
+                        final live = (k.duration ?? 0) > 0 ? (k.time / k.duration!).clamp(0.0, 1.0) : 0.0;
+                        if (live <= 0) return const SizedBox.shrink();
+                        return ColoredBox(
+                          color: _alpha(0.3),
+                          child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: live, child: const ColoredBox(color: _white)),
+                        );
+                      },
+                    ),
+                  )
+                else if (share > 0)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                    height: 6,
+                    child: ColoredBox(
+                      color: _alpha(0.3),
+                      child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: share.clamp(0, 1).toDouble(), child: const ColoredBox(color: _white)),
+                    ),
                   ),
-                )
-              else if (share > 0)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: 0,
-                  height: 6,
-                  child: ColoredBox(
-                    color: _alpha(0.3),
-                    child: FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: share.clamp(0, 1).toDouble(), child: const ColoredBox(color: _white)),
-                  ),
-                ),
-            ]),
-            title: entryTitle(m),
-            line: entryLine(m, !playing && (m.position ?? 0) > 0),
+              ]),
+              title: entryTitle(m),
+              line: entryLine(m, !playing && (m.position ?? 0) > 0),
+            ),
           );
         }(),
-      if (moreAfter(q))
-        SizedBox(
-          width: 304,
-          child: ClipRRect(borderRadius: BorderRadius.circular(10), child: SizedBox(height: 171, child: ColoredBox(color: _alpha(0.12)))),
+      if (moreAfter(q) && total >= start && total < first + _shown + 2)
+        Positioned(
+          key: const ValueKey('more'),
+          left: total * _pitch,
+          top: 0,
+          child: SizedBox(
+            width: 304,
+            child: ClipRRect(borderRadius: BorderRadius.circular(10), child: SizedBox(height: 171, child: ColoredBox(color: _alpha(0.12)))),
+          ),
         ),
     ]);
   }
@@ -357,16 +390,12 @@ class _StripState extends State<Strip> {
           const SizedBox(height: 22),
           SizedBox(
             height: 171 + 14 + 33 + 2 + 30,
-            child: OverflowBox(
-              alignment: Alignment.topLeft,
-              maxWidth: double.infinity,
-              child: TweenAnimationBuilder<double>(
-                tween: Tween(end: -first * _pitch),
-                duration: AppTheme.of(context).move,
-                curve: ease,
-                builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, spacing: 24, children: cards),
-              ),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: -first * _pitch),
+              duration: AppTheme.of(context).move,
+              curve: ease,
+              builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
+              child: Stack(clipBehavior: Clip.none, children: cards),
             ),
           ),
         ]),

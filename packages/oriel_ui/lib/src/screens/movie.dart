@@ -21,7 +21,7 @@ class _MovieState extends State<Movie> {
   late final more = Load<List<media.Row>>(() => provider().related(widget.id).catchError((Object _) => <media.Row>[]), reload: false);
   final starter = Starter();
   _Panel? panel;
-  double scroll = 0;
+  final _scroll = ValueNotifier<double>(0);
   FocusEntry? _play;
 
   @override
@@ -37,6 +37,7 @@ class _MovieState extends State<Movie> {
     meta.dispose();
     more.dispose();
     starter.dispose();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -64,13 +65,13 @@ class _MovieState extends State<Movie> {
     final item = m?.item;
     return Stack(children: [
       Positioned.fill(child: Backdrop(art: item?.art.backdrop, colors: item?.art.colors)),
-      Positioned.fill(child: ScrollDim(on: scroll > 0)),
+      Positioned.fill(child: ScrollDim(scroll: _scroll, lead: detailLead)),
       if (meta.error != null && m == null)
         Positioned(left: D.detailX, top: 300, child: DetailFailed(retry: meta.reload))
       else if (m == null)
         const DetailSkeleton()
       else ...[
-        Positioned(left: D.detailX, top: 104, width: 1400, child: DetailInfo(scroll: scroll, child: _info(m.item, m.logo))),
+        Positioned(left: D.detailX, top: 104, width: 1400, child: DetailInfo(scroll: _scroll, lead: detailLead, child: _info(m.item, m.logo))),
         Positioned(
           top: 160,
           left: 96,
@@ -79,7 +80,7 @@ class _MovieState extends State<Movie> {
           child: Shelf(
             inset: 24,
             lead: detailLead,
-            onScroll: (px) => setState(() => scroll = px),
+            scroll: _scroll,
             children: [
               if ((m.item.cast ?? const []).isNotEmpty)
                 People(title: t('details.cast'), people: m.item.cast!.take(20).toList(), group: 'cast', onSelect: (p) => openPerson(m.item, p)),

@@ -12,22 +12,35 @@ import 'movie.dart';
 import 'season.dart';
 import 'show.dart';
 
-class Screens extends StatelessWidget {
+class Screens extends StatefulWidget {
   const Screens({super.key});
+
+  @override
+  State<Screens> createState() => _ScreensState();
+}
+
+class _ScreensState extends State<Screens> {
+  final _built = <Entry, Widget>{};
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
         valueListenable: stack,
-        builder: (context, entries, _) => Stack(children: [
-          for (final e in entries)
-            Positioned.fill(
-              key: ObjectKey(e),
-              child: Offstage(
-                offstage: e != entries.last,
-                child: TickerMode(enabled: e == entries.last, child: Scope(name: e.scope, child: screenFor(e.route))),
+        builder: (context, entries, _) {
+          _built.removeWhere((e, _) => !entries.contains(e));
+          return Stack(children: [
+            for (final e in entries)
+              Positioned.fill(
+                key: ObjectKey(e),
+                child: Offstage(
+                  offstage: e != entries.last,
+                  child: TickerMode(
+                    enabled: e == entries.last,
+                    child: Scope(name: e.scope, child: _built.putIfAbsent(e, () => screenFor(e.route))),
+                  ),
+                ),
               ),
-            ),
-        ]),
+          ]);
+        },
       );
 }
 

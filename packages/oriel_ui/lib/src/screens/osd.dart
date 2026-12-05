@@ -5,6 +5,7 @@
 // the playing item's chapters and its play queue.
 
 import 'dart:async';
+import 'dart:ui' as ui;
 
 import '../ui.dart';
 import 'osd_strip.dart';
@@ -435,7 +436,7 @@ class _OsdState extends State<Osd> {
                 Expanded(
                   child: AnimatedOpacity(
                     opacity: scrubbing ? 0 : 1,
-                    duration: fast,
+                    duration: AppTheme.of(context).reduceMotion ? Duration.zero : fast,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(p.heading, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(44, weight: w750, height: 1.35)),
                       Padding(
@@ -453,7 +454,7 @@ class _OsdState extends State<Osd> {
                 const SizedBox(width: 48),
                 AnimatedOpacity(
                   opacity: scrubbing ? 0 : 1,
-                  duration: fast,
+                  duration: AppTheme.of(context).reduceMotion ? Duration.zero : fast,
                   child: ValueListenableBuilder<AppState>(
                     valueListenable: appState,
                     builder: (_, s, _) {
@@ -603,7 +604,7 @@ class _OsdState extends State<Osd> {
                   const SizedBox(width: 12),
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: 1),
-                    duration: const Duration(milliseconds: 200),
+                    duration: AppTheme.of(context).reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
                     curve: ease,
                     builder: (_, v, _) => Text(name, style: inter(T.fsMeta, weight: w650, color: fg.withValues(alpha: v))),
                   ),
@@ -714,23 +715,70 @@ class _Preview extends StatefulWidget {
 
 class _PreviewState extends State<_Preview> {
   ImageProvider? _image;
+  ImageStream? _stream;
+  ImageStreamListener? _listener;
+  ImageInfo? _info;
 
-  ImageProvider? _resolve(Frame frame) {
+  ImageProvider? _resolveProvider(Frame frame) {
     if (frame.url != null) return netImage(frame.url!, headers: frame.headers);
     final b = frame.bytes;
     return b == null ? null : MemoryImage(b);
   }
 
+  void _unsubscribe() {
+    if (_stream != null && _listener != null) _stream!.removeListener(_listener!);
+    _stream = null;
+    _listener = null;
+  }
+
+  void _bindSheet() {
+    _unsubscribe();
+    final provider = _image;
+    if (widget.frame.tile == null || provider == null) {
+      _info?.dispose();
+      _info = null;
+      return;
+    }
+    final stream = provider.resolve(ImageConfiguration.empty);
+    _stream = stream;
+    final listener = ImageStreamListener(
+      (info, sync) {
+        final prev = _info;
+        _info = info;
+        prev?.dispose();
+        if (!sync && mounted) setState(() {});
+      },
+      onError: (_, _) {},
+    );
+    _listener = listener;
+    stream.addListener(listener);
+  }
+
   @override
   void initState() {
     super.initState();
-    _image = _resolve(widget.frame);
+    _image = _resolveProvider(widget.frame);
+    _bindSheet();
   }
 
   @override
   void didUpdateWidget(_Preview old) {
     super.didUpdateWidget(old);
-    if (old.frame != widget.frame) _image = _resolve(widget.frame);
+    final sameSource = old.frame.url == widget.frame.url && identical(old.frame.bytes, widget.frame.bytes);
+    if (!sameSource) {
+      _image = _resolveProvider(widget.frame);
+      _bindSheet();
+    } else if ((old.frame.tile == null) != (widget.frame.tile == null)) {
+      _bindSheet();
+    }
+  }
+
+  @override
+  void dispose() {
+    _unsubscribe();
+    _info?.dispose();
+    _info = null;
+    super.dispose();
   }
 
   @override
@@ -739,6 +787,7 @@ class _PreviewState extends State<_Preview> {
     final tile = widget.frame.tile;
     const w = 320.0;
     final h = tile != null ? w * tile.height / tile.width : 180.0;
+    final sheet = _info?.image;
     return Container(
       width: w + 6,
       height: h + 6,
@@ -749,15 +798,31 @@ class _PreviewState extends State<_Preview> {
             ? null
             : tile == null
                 ? Image(image: image, fit: BoxFit.cover, gaplessPlayback: true)
-                : Stack(clipBehavior: Clip.hardEdge, children: [
-                    Positioned(
-                      left: -tile.column * w,
-                      top: -tile.row * h,
-                      width: tile.columns * w,
-                      child: Image(image: image, fit: BoxFit.fitWidth, gaplessPlayback: true),
-                    ),
-                  ]),
+                : sheet == null
+                    ? null
+                    : CustomPaint(
+                        painter: _TileSheetPainter(sheet, tile),
+                        size: Size(w, h),
+                      ),
       ),
     );
   }
+}
+
+class _TileSheetPainter extends CustomPainter {
+  _TileSheetPainter(this.image, this.tile);
+  final ui.Image image;
+  final ({int column, int row, int columns, int width, int height}) tile;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (image.width <= 0 || image.height <= 0 || tile.columns <= 0 || tile.width <= 0 || tile.height <= 0) return;
+    final tw = image.width / tile.columns;
+    final th = tw * tile.height / tile.width;
+    final src = Rect.fromLTWH(tile.column * tw, tile.row * th, tw, th);
+    canvas.drawImageRect(image, src, Offset.zero & size, Paint()..filterQuality = FilterQuality.medium);
+  }
+
+  @override
+  bool shouldRepaint(_TileSheetPainter old) => old.image != image || old.tile != tile;
 }

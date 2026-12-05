@@ -138,17 +138,15 @@ class _User extends StatelessWidget {
         builder: (context, focused) => SizedBox(
           width: 220,
           child: Column(children: [
-            AnimatedScale(
-              scale: focused ? AppTheme.of(context).zoom : 1,
-              duration: fast,
-              curve: ease,
+            Lift(
+              on: focused,
               child: Ring(
                 on: focused,
                 radius: 90,
                 ring: 6,
                 gap: 6,
                 child: add
-                    ? ClipOval(child: Container(width: 180, height: 180, color: C.surface3, alignment: Alignment.center, child: Text('+', style: inter(76, weight: w750, color: C.ink))))
+                    ? Container(width: 180, height: 180, decoration: const BoxDecoration(color: C.surface3, shape: BoxShape.circle), alignment: Alignment.center, child: Text('+', style: inter(76, weight: w750, color: C.ink)))
                     : Avatar(name: user.name, photo: user.photo, size: 180, fontSize: 76, color: C.surface3),
               ),
             ),
@@ -180,10 +178,12 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
   String pin = '';
   bool wrong = false;
   String _scope = 'main';
+  AppThemeData _theme = AppTheme.fallback;
   late final void Function() _removeKey;
   late final _shaker = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
   late final _shakeX = _shaker.drive(_shakeOffset);
   late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+  late final Listenable _dotsAnim = Listenable.merge([_shaker, _pulse]);
 
   static final _shakeOffset = TweenSequence<double>([
     TweenSequenceItem(tween: Tween(begin: 0.0, end: -18.0).chain(CurveTween(curve: Curves.ease)), weight: 1),
@@ -217,6 +217,8 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
   void didChangeDependencies() {
     super.didChangeDependencies();
     _scope = Scope.of(context);
+    _theme = AppTheme.of(context);
+    if (_theme.reduceMotion && _pulse.isAnimating) _pulse.reset();
   }
 
   @override
@@ -227,8 +229,8 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
       wrong = true;
       _shaker.forward(from: 0);
     }
-    if (widget.busy && !_pulse.isAnimating) _pulse.repeat();
-    if (!widget.busy) _pulse.reset();
+    if (widget.busy && !_theme.reduceMotion && !_pulse.isAnimating) _pulse.repeat();
+    if (!widget.busy || _theme.reduceMotion) _pulse.reset();
   }
 
   @override
@@ -251,6 +253,7 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
 
   double _dotAlpha(int i) {
     if (!widget.busy) return 1;
+    if (_theme.reduceMotion) return 0.65;
     final phase = ((_pulse.value * 900 - i * 150) % 900) / 450;
     return 1 - 0.65 * Curves.easeInOut.transform(1 - (phase - 1).abs());
   }
@@ -267,16 +270,15 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
         Padding(
           padding: const EdgeInsets.only(top: 36, bottom: 40),
           child: AnimatedBuilder(
-            animation: Listenable.merge([_shaker, _pulse]),
+            animation: _dotsAnim,
             builder: (_, _) => Transform.translate(
-              offset: Offset(wrong ? _shakeX.value : 0, 0),
+              offset: Offset(wrong && !_theme.reduceMotion ? _shakeX.value : 0, 0),
               child: Row(mainAxisSize: MainAxisSize.min, spacing: 28, children: [
                 for (var i = 0; i < _pinLength; i++)
                   () {
                     final filled = i < pin.length;
                     final alpha = _dotAlpha(i);
-                    return AnimatedContainer(
-                      duration: fast,
+                    return Container(
                       width: 24,
                       height: 24,
                       decoration: BoxDecoration(

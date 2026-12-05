@@ -4,6 +4,7 @@
 // focused one is drawn by its widget, independently of Flutter's own focus.
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
@@ -13,7 +14,7 @@ import 'keys.dart' show debugInput;
 enum Direction { left, right, up, down }
 
 class FocusOptions {
-  FocusOptions({
+  const FocusOptions({
     this.scope,
     this.group,
     this.onSelect,
@@ -22,10 +23,10 @@ class FocusOptions {
     this.onFocus,
     this.autofocus = false,
     this.initial = true,
-    bool Function()? entry,
+    this.entry,
     this.area,
     this.label = '',
-  }) : entry = entry ?? (() => false);
+  });
 
   final String? scope;
   final String? group;
@@ -41,7 +42,7 @@ class FocusOptions {
   final bool initial;
 
   /// Target when entering the group from outside it; read when used.
-  final bool Function() entry;
+  final bool Function()? entry;
 
   /// Up and down stay among elements of the same area, such as an on-screen
   /// keyboard beside its results; left and right cross areas.
@@ -115,7 +116,7 @@ class Nav {
     if (remembered != null && !remembered.implicit) return _focus(remembered);
     final els = _inScope(scope).where((e) => manual || e.options.initial).toList();
     final auto = els.where((e) => e.options.autofocus).firstOrNull;
-    final entry = els.where((e) => e.options.entry()).firstOrNull;
+    final entry = els.where((e) => e.options.entry?.call() ?? false).firstOrNull;
     final pick = auto ?? entry ?? els.firstOrNull;
     pick?.implicit = auto == null && !manual;
     _focus(pick);
@@ -177,7 +178,7 @@ class Nav {
   }
 
   FocusEntry? _entryOf(String group, String scope) =>
-      _inScope(scope).where((e) => e.options.group == group && e.options.entry()).firstOrNull;
+      _inScope(scope).where((e) => e.options.group == group && (e.options.entry?.call() ?? false)).firstOrNull;
 
   /// Focus a group's entry element; false when the group has none.
   bool focusGroup(String group) {
@@ -249,7 +250,7 @@ class Nav {
     if (candidates.isEmpty) return null;
     final nearest = candidates.reduce((n, c) => ahead(c.$2) < ahead(n.$2) ? c : n);
     final row = candidates.where((c) => c.$2.top < nearest.$2.bottom && c.$2.bottom > nearest.$2.top).toList();
-    double off(Rect r) => [r.left - x, x - r.right, 0.0].reduce((p, q) => p > q ? p : q);
+    double off(Rect r) => math.max(0.0, math.max(r.left - x, x - r.right));
     var best = row.first;
     for (final c in row) {
       final dd = off(c.$2) - off(best.$2);

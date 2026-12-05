@@ -103,6 +103,14 @@ void _scheduleFlush() {
 
 /// Request the slices for this text and report whether it can use an extra font.
 bool needTextFonts(String text) {
+  var nonLatin = false;
+  for (var i = 0; i < text.length; i++) {
+    if (text.codeUnitAt(i) >= 0x500) {
+      nonLatin = true;
+      break;
+    }
+  }
+  if (!nonLatin) return false;
   var usesFallback = false;
   var added = false;
   for (final c in text.runes) {

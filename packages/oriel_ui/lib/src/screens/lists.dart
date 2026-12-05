@@ -177,6 +177,8 @@ class _WatchlistState extends State<WatchlistPage> {
 
   bool _missing(Item m) => copies.containsKey(m.guid) && copies[m.guid] == null;
 
+  (String, String)? _lines(Item m) => _missing(m) ? (m.title, t('details.notOnServer', {'server': session.serverName ?? ''})) : null;
+
   @override
   Widget build(BuildContext context) {
     final all = items ?? const <Item>[];
@@ -237,7 +239,7 @@ class _WatchlistState extends State<WatchlistPage> {
             },
             onSelect: _select,
             dim: _missing,
-            lines: (m) => _missing(m) ? (m.title, t('details.notOnServer', {'server': server})) : null,
+            lines: _lines,
             empty: localOnly
                 ? Message(
                     icon: 'watchlist',
@@ -311,7 +313,6 @@ class _RemoteState extends State<Remote> {
         top: 104,
         width: 1400,
         child: DetailInfo(
-          scroll: 0,
           child: Info(
             item: item,
             meta: v != null ? metaFor(v) : null,

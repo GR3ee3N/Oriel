@@ -3,6 +3,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart' hide Icon, Route, Page, Hero, Text;
+import 'package:oriel_media/oriel_media.dart' show UrlImage;
 
 import '../nav.dart';
 import '../theme.dart';
@@ -18,7 +19,11 @@ class Lift extends StatelessWidget {
   final Duration? duration;
 
   @override
-  Widget build(BuildContext context) => AnimatedScale(scale: on ? AppTheme.of(context).zoom : 1, duration: duration ?? fast, curve: ease, child: child);
+  Widget build(BuildContext context) {
+    final theme = AppTheme.of(context);
+    if (theme.reduceMotion) return child;
+    return AnimatedScale(scale: on ? theme.zoom : 1, duration: duration ?? fast, curve: ease, child: child);
+  }
 }
 
 /// Pill button: icon, label and optional secondary text. Icon-only buttons are round.
@@ -79,32 +84,32 @@ class Button extends StatelessWidget {
       ),
       builder: (context, focused) {
         final a = AppTheme.of(context).accent;
-        final fg = focused ? C.accentText : C.ink;
+        final dim = busy ? 0.7 : 1.0;
+        Color fade(Color c) => dim < 1 ? c.withValues(alpha: c.a * dim) : c;
+        final fg = fade(focused ? C.accentText : C.ink);
+        final bg = fade(focused ? a : (on ? C.surface3 : (quiet ? const Color(0xB3232838) : C.surface2)));
         final showLabel = label != null && (!labelOnFocus || focused);
         final round = label == null || (labelOnFocus && !focused);
         return Lift(
           on: focused,
-          child: Opacity(
-            opacity: busy ? 0.7 : 1,
-            child: Container(
-              height: height,
-              width: round ? height : null,
-              constraints: minWidth != null ? BoxConstraints(minWidth: minWidth!) : null,
-              padding: round ? null : (labelOnFocus ? const EdgeInsets.fromLTRB(24, 0, 30, 0) : EdgeInsets.symmetric(horizontal: small ? 24 : 30)),
-              decoration: BoxDecoration(color: focused ? a : (on ? C.surface3 : (quiet ? const Color(0xB3232838) : C.surface2)), borderRadius: BorderRadius.circular(height / 2)),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  if (icon != null) Icon(icon!, size: small ? 24 : 28, color: fg),
-                  if (icon != null && showLabel) const SizedBox(width: 14),
-                  if (showLabel) Text(label!, style: inter(small ? T.caption : T.meta, weight: w650, color: fg)),
-                  if (sub != null && showLabel) ...[
-                    const SizedBox(width: 14),
-                    Text(sub!, style: inter(small ? T.caption : T.meta, weight: FontWeight.w500, color: focused ? C.accentText.withValues(alpha: 0.75) : C.ink2)),
-                  ],
+          child: Container(
+            height: height,
+            width: round ? height : null,
+            constraints: minWidth != null ? BoxConstraints(minWidth: minWidth!) : null,
+            padding: round ? null : (labelOnFocus ? const EdgeInsets.fromLTRB(24, 0, 30, 0) : EdgeInsets.symmetric(horizontal: small ? 24 : 30)),
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(height / 2)),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                if (icon != null) Icon(icon!, size: small ? 24 : 28, color: fg),
+                if (icon != null && showLabel) const SizedBox(width: 14),
+                if (showLabel) Text(label!, style: inter(small ? T.caption : T.meta, weight: w650, color: fg)),
+                if (sub != null && showLabel) ...[
+                  const SizedBox(width: 14),
+                  Text(sub!, style: inter(small ? T.caption : T.meta, weight: FontWeight.w500, color: fade(focused ? C.accentText.withValues(alpha: 0.75) : C.ink2))),
                 ],
-              ),
+              ],
             ),
           ),
         );
@@ -218,20 +223,14 @@ class Avatar extends StatelessWidget {
   final Color color;
 
   @override
-  Widget build(BuildContext context) => ClipOval(
-        child: Container(
-          width: size,
-          height: size,
-          color: color,
-          alignment: Alignment.center,
+  Widget build(BuildContext context) => SizedBox(
+        width: size,
+        height: size,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           child: Stack(fit: StackFit.expand, children: [
             Center(child: Text((name ?? '').characters.firstOrNull?.toUpperCase() ?? '', style: inter(fontSize, weight: w750, color: C.ink))),
-            if (photo != null)
-              Image(
-                image: ResizeImage(netImage(photo!), width: size.round()),
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox.shrink(),
-              ),
+            if (photo != null) RoundedNetImage(UrlImage(photo!), radius: size / 2),
           ]),
         ),
       );

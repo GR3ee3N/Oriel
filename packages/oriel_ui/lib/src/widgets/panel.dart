@@ -19,7 +19,7 @@ class PanelOption<V> {
 /// Focus starts on the selected option, or on [focus] in a list without one;
 /// Back calls [onClose]. The caller decides whether a choice closes the
 /// panel, so one panel can step into a sub-list.
-class Panel<V> extends StatelessWidget {
+class Panel<V> extends StatefulWidget {
   const Panel({super.key, required this.title, this.hint, required this.options, this.selected, this.focus, required this.onChoose, required this.onClose});
   final String title;
   final String? hint;
@@ -29,52 +29,83 @@ class Panel<V> extends StatelessWidget {
   final void Function() onClose;
 
   @override
+  State<Panel<V>> createState() => _PanelState<V>();
+}
+
+class _PanelState<V> extends State<Panel<V>> {
+  final _scroll = ScrollController();
+  String? _scope;
+
+  @override
+  void didUpdateWidget(Panel<V> old) {
+    super.didUpdateWidget(old);
+    if (old.title != widget.title) {
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      afterFrame(() {
+        final s = _scope;
+        if (mounted && s != null && nav.activeScope.value == s) nav.setScope(s, fresh: true);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) => FocusLayer(
         prefix: 'panel',
-        onBack: onClose,
-        builder: (context, scope) => Stack(children: [
-          Positioned.fill(
-            child: ValueListenableBuilder(
-              valueListenable: appSteady,
-              builder: (_, s, _) => ColoredBox(color: s.mode == Mode.osd ? const Color(0x99000000) : const Color(0x9e0a0b10)),
+        onBack: widget.onClose,
+        builder: (context, scope) {
+          _scope = scope;
+          return Stack(children: [
+            Positioned.fill(
+              child: ValueListenableBuilder(
+                valueListenable: appSteady,
+                builder: (_, s, _) => ColoredBox(color: s.mode == Mode.osd ? const Color(0x99000000) : const Color(0x9e0a0b10)),
+              ),
             ),
-          ),
-          Positioned(
-            right: D.safeX,
-            top: 72,
-            bottom: 72,
-            width: 640,
-            child: Container(
-              padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
-              decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rPanel)),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(title, style: inter(T.heading, weight: w650, height: 1.15))),
-                if (hint != null)
-                  Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 0), child: Text(hint!, style: inter(T.caption, color: C.ink3, height: 1.35))),
-                const SizedBox(height: 18),
-                Expanded(
-                  child: ClipRect(
-                    child: SingleChildScrollView(
-                      physics: const NeverScrollableScrollPhysics(),
-                      child: Column(children: [for (final o in options) _option(o)]),
+            Positioned(
+              right: D.safeX,
+              top: 72,
+              bottom: 72,
+              width: 640,
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
+                decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rPanel)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(widget.title, style: inter(T.heading, weight: w650, height: 1.15))),
+                  if (widget.hint != null)
+                    Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 0), child: Text(widget.hint!, style: inter(T.caption, color: C.ink3, height: 1.35))),
+                  const SizedBox(height: 18),
+                  Expanded(
+                    child: ClipRect(
+                      child: SingleChildScrollView(
+                        controller: _scroll,
+                        physics: const NeverScrollableScrollPhysics(),
+                        child: Column(children: [for (final o in widget.options) _option(o)]),
+                      ),
                     ),
                   ),
-                ),
-              ]),
+                ]),
+              ),
             ),
-          ),
-        ]),
+          ]);
+        },
       );
 
   Widget _option(PanelOption<V> o) {
-    final isSelected = selected != null && o.value == selected;
+    final isSelected = widget.selected != null && o.value == widget.selected;
     FocusEntry? entry;
     return Padding(
+      key: ValueKey((widget.title, o.value)),
       padding: const EdgeInsets.only(bottom: 2),
       child: Focusable(
         onEntry: (e) => entry = e,
         options: FocusOptions(
-          autofocus: o.value == (selected ?? focus),
+          autofocus: o.value == (widget.selected ?? widget.focus),
           label: o.label,
           onFocus: () => afterFrame(() {
             final e = entry;
@@ -82,7 +113,7 @@ class Panel<V> extends StatelessWidget {
             Scrollable.ensureVisible(e.context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
             Scrollable.ensureVisible(e.context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
           }),
-          onSelect: () => onChoose(o.value),
+          onSelect: () => widget.onChoose(o.value),
         ),
         builder: (context, focused) {
           final a = AppTheme.of(context).accent;

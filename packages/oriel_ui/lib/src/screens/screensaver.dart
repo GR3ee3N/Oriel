@@ -36,11 +36,12 @@ class Screensaver extends StatefulWidget {
   State<Screensaver> createState() => _ScreensaverState();
 }
 
-class _ScreensaverState extends State<Screensaver> {
+class _ScreensaverState extends State<Screensaver> with SingleTickerProviderStateMixin {
   List<_Picture>? _list;
-  // Two layers; the shown one is opaque.
-  final _layers = <ImageSource?>[null, null];
-  int _shown = -1;
+  ImageSource? _previous;
+  ImageSource? _current;
+  late final AnimationController _fade = AnimationController(vsync: this, value: 1)..addStatusListener(_onFadeStatus);
+  AppThemeData _theme = AppTheme.fallback;
   int _n = 0;
   ({String title, ImageSource? logo, String line})? _slide;
   int _corner = 0;
@@ -57,9 +58,21 @@ class _ScreensaverState extends State<Screensaver> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _theme = AppTheme.of(context);
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
+    _fade.dispose();
     super.dispose();
+  }
+
+  void _onFadeStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) return;
+    if (_previous != null) setState(() => _previous = null);
   }
 
   Future<void> _next() async {
@@ -72,13 +85,15 @@ class _ScreensaverState extends State<Screensaver> {
       if (!mounted || !hasProvider) return;
       final logo = await logoReady(p.item);
       if (!mounted) return;
-      final i = _shown == 0 ? 1 : 0;
+      final instant = _theme.reduceMotion;
       setState(() {
-        _layers[i] = source;
-        _shown = i;
+        _previous = instant ? null : _current;
+        _current = source;
         _slide = (title: clean(p.title), logo: logo, line: [if (p.year != null) '${p.year}', clean(p.item.tagline)].where((s) => s.isNotEmpty).join(' · '));
         _corner = (_corner + 1) % 2;
+        _fade.value = instant ? 1 : 0;
       });
+      if (!instant) _fade.animateTo(1, duration: const Duration(seconds: 2));
     }
     if (!mounted) return;
     final now = DateTime.now();
@@ -94,18 +109,25 @@ class _ScreensaverState extends State<Screensaver> {
   Widget build(BuildContext context) {
     final s = _slide;
     final right = _corner == 1;
+    final prev = _previous;
+    final curr = _current;
     return ColoredBox(
       color: const Color(0xff000000),
       child: Stack(children: [
-        for (final (i, source) in _layers.indexed)
-          if (source != null)
-            Positioned.fill(
-              child: AnimatedOpacity(
-                opacity: i == _shown ? 1 : 0,
-                duration: const Duration(seconds: 2),
-                child: Image(image: imageProvider(source), key: ValueKey(source.cacheKey), fit: BoxFit.cover, gaplessPlayback: true),
-              ),
+        if (prev != null)
+          Positioned.fill(
+            child: Image(image: imageProvider(prev), key: ValueKey(prev.cacheKey), fit: BoxFit.cover, gaplessPlayback: true),
+          ),
+        if (curr != null)
+          Positioned.fill(
+            child: Image(
+              image: imageProvider(curr),
+              key: ValueKey(curr.cacheKey),
+              fit: BoxFit.cover,
+              opacity: _fade.isCompleted ? null : _fade,
+              gaplessPlayback: true,
             ),
+          ),
         // Dim the artwork, with extra shade beneath the text.
         const Positioned.fill(child: ColoredBox(color: Color(0x6b000000))),
         const Positioned.fill(
