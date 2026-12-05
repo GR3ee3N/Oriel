@@ -13,6 +13,7 @@ import 'dart:math';
 import 'package:oriel_media/oriel_media.dart' hide Stream;
 import 'package:oriel_media/oriel_media.dart' as media show Stream;
 
+import 'api.dart' as api;
 import 'catalog.dart' as catalog;
 import 'client.dart';
 import 'convert.dart';
@@ -149,6 +150,7 @@ class SiloPlayback implements PlaybackBackend {
     final known = _orders[id];
     if (known != null) return known;
     final at = id.indexOf(':');
+    if (at <= 0) throw StateError('unknown play queue $id');
     final kind = id.substring(0, at), ref = id.substring(at + 1);
     final items = switch (kind) {
       'item' => [item(await catalog.detail(server, ref))],
@@ -161,8 +163,9 @@ class SiloPlayback implements PlaybackBackend {
 
   /// Entries are positions in the order, so a title can appear twice.
   Queue _windowOf(String id, _Order o, int at) {
-    final start = max(0, at - _window);
-    final slice = o.items.sublist(min(start, o.items.length), min(o.items.length, at + _window + 1));
+    final start = min(max(0, at - _window), o.items.length);
+    final end = min(o.items.length, max(start, at + _window + 1));
+    final slice = o.items.sublist(start, end);
     return Queue(id: id, total: o.items.length, shuffled: o.shuffled, start: start, entries: [for (final (i, it) in slice.indexed) QueueEntry('${start + i}', it)]);
   }
 
@@ -193,7 +196,7 @@ class SiloPlayback implements PlaybackBackend {
   }
 
   @override
-  Future<Queue> around(String queue, [String? entry]) async => _windowOf(queue, await _order(queue), entry == null ? 0 : int.parse(entry));
+  Future<Queue> around(String queue, [String? entry]) async => _windowOf(queue, await _order(queue), entry == null ? 0 : (int.tryParse(entry) ?? 0));
 
   String _fileOf(Item item, int version) {
     final versions = item.versions ?? const [];
@@ -307,6 +310,7 @@ class SiloPlayback implements PlaybackBackend {
     final j = (await server.get('/catalog/items/${item.id}')) as Map;
     if ((j['user_state'] as Map?)?['played'] == true || (j['user_data'] as Map?)?['played'] == true) return false;
     await server.send('POST', '/watched/${item.id}');
+    api.invalidate();
     return true;
   }
 }
@@ -323,21 +327,33 @@ class _Trickplay implements Thumbs {
   static Future<Thumbs?> load(Server server, String item, String file) async {
     final info = (await server.get('/watch/$item/trickplay', {'file_id': file})) as Json;
     final sheets = jsonList(info['sheets']);
-    if ((info['thumbnail_count'] ?? 0) == 0 || (info['interval_ms'] ?? 0) == 0 || sheets.isEmpty) return null;
+    int pos(String k) => (info[k] as num?)?.toInt() ?? 0;
+    if (pos('thumbnail_count') <= 0 ||
+        pos('interval_ms') <= 0 ||
+        pos('tile_columns') <= 0 ||
+        pos('tile_rows') <= 0 ||
+        pos('thumbnail_width') <= 0 ||
+        pos('thumbnail_height') <= 0 ||
+        sheets.isEmpty) {
+      return null;
+    }
     return _Trickplay(info, {for (final s in sheets) (s['index'] as num).toInt(): server.url(s['url'] as String)});
   }
 
   @override
   Frame? frameAt(double seconds) {
+    if (!seconds.isFinite) return null;
+    final s = seconds < 0 ? 0.0 : seconds;
     int n(String k) => (_info[k] as num).toInt();
-    final perSheet = n('tile_columns') * n('tile_rows');
-    final i = min((seconds * 1000 / n('interval_ms')).floor(), n('thumbnail_count') - 1);
+    final cols = n('tile_columns'), rows = n('tile_rows');
+    final perSheet = cols * rows;
+    final i = (s * 1000 / n('interval_ms')).floor().clamp(0, n('thumbnail_count') - 1);
     final url = _sheets[i ~/ perSheet];
     if (url == null) return null;
     final place = i % perSheet;
     return Frame(
       url: url,
-      tile: (column: place % n('tile_columns'), row: place ~/ n('tile_columns'), columns: n('tile_columns'), width: n('thumbnail_width'), height: n('thumbnail_height')),
+      tile: (column: place % cols, row: place ~/ cols, columns: cols, width: n('thumbnail_width'), height: n('thumbnail_height')),
     );
   }
 }

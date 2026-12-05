@@ -1,6 +1,8 @@
 // A Jellyfin server as a Provider, for its signed-in user. Rows reuse Plex's
 // hub ids where they mean the same thing, so they share their titles.
 
+import 'dart:convert';
+
 import 'package:oriel_media/oriel_media.dart';
 
 import 'api.dart' as api;
@@ -127,8 +129,10 @@ class JellyfinProvider implements Provider {
     ];
   }
 
-  Future<int> _count(Params params) async =>
-      ((await api.get(_server, '/Items', {...params, 'Limit': 1}) as Map)['TotalRecordCount'] as num?)?.toInt() ?? 0;
+  Future<int> _count(Params params) async {
+    final query = {'userId': _server.userId, ...params, 'Limit': 1}..removeWhere((_, v) => v == null);
+    return ((await _server.get('/Items', query) as Map)['TotalRecordCount'] as num?)?.toInt() ?? 0;
+  }
 
   @override
   void invalidate() => api.invalidate();
@@ -188,13 +192,16 @@ class JellyfinProvider implements Provider {
   }
 
   // Jellyfin has no count per first letter, so each one is counted: titles
-  // sorting before A, then each letter.
+  // sorting before A, then each letter. Cached as one entry so counting
+  // letters doesn't evict 27 slots from the shared reply cache.
   @override
   Future<List<({String key, int size})>> letters(String library, TitleQuery q) async {
-    final base = {...await _query(library, q.copyWith(sort: Sort.title)), 'Fields': null};
-    final sizes = await [_count({...base, 'NameLessThan': 'A'}), for (final l in _letters) _count({...base, 'NameStartsWith': l})].wait;
-    final keys = ['#', ..._letters];
-    return [for (var i = 0; i < keys.length; i++) if (sizes[i] > 0) (key: keys[i], size: sizes[i])];
+    final base = {...await _query(library, q.copyWith(sort: Sort.title)), 'Fields': null}..removeWhere((_, v) => v == null);
+    return api.cached('${_server.id}/${_server.userId}/letters?${jsonEncode(base)}', () async {
+      final sizes = await [_count({...base, 'NameLessThan': 'A'}), for (final l in _letters) _count({...base, 'NameStartsWith': l})].wait;
+      final keys = ['#', ..._letters];
+      return [for (var i = 0; i < keys.length; i++) if (sizes[i] > 0) (key: keys[i], size: sizes[i])];
+    });
   }
 
   @override
@@ -212,8 +219,9 @@ class JellyfinProvider implements Provider {
     Json j;
     try {
       j = await _details(id);
-    } catch (_) {
-      return null;
+    } on ServerError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
     }
     var out = choices.apply(convertItem(j));
     if (out.kind == Kind.movie || out.kind == Kind.episode) {

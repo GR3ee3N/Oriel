@@ -76,19 +76,36 @@ class _PlexAccount implements Account {
     _account = null;
     await _keep({'accountToken': null, 'userUuid': null, 'userToken': null, 'userRun': null});
     while (!cancel.cancelled) {
-      final pin = await createPin();
+      Pin pin;
+      try {
+        pin = await createPin(cancel: cancel);
+      } on HttpCancelledException {
+        return;
+      }
+      if (cancel.cancelled) return;
       show(SignInCode(code: pin.code, title: _t('start.signIn'), hint: _t('start.signInHint', {'site': 'plex.tv/link'})));
-      while (!cancel.cancelled && DateTime.now().isBefore(pin.expiresAt.subtract(const Duration(seconds: 5)))) {
+      while (!cancel.cancelled && pin.remaining > const Duration(seconds: 5)) {
         await cancel.wait(const Duration(seconds: 2));
         if (cancel.cancelled) return;
         String? token;
         try {
-          token = await checkPin(pin);
+          token = await checkPin(pin, cancel: cancel);
+        } on HttpCancelledException {
+          return;
         } catch (_) {}
+        if (cancel.cancelled) return;
         if (token == null) continue;
+        User? account;
+        try {
+          account = await whoAmI(token, cancel: cancel);
+        } on HttpCancelledException {
+          return;
+        }
+        if (cancel.cancelled) return;
+        if (account == null) throw Exception('plex.tv rejected the new sign-in');
         await _keep({'accountToken': token});
-        _account = await whoAmI(token);
-        if (_account == null) throw Exception('plex.tv rejected the new sign-in');
+        if (cancel.cancelled) return;
+        _account = account;
         return;
       }
     }
@@ -165,7 +182,7 @@ class _PlexAccount implements Account {
     final who = _who;
     if (resource == null || who == null) throw Exception(_t('start.serverGone'));
     final server = await connectTo(resource, who.authToken);
-    return _provider = PlexProvider(server, () => _who!.authToken);
+    return _provider = PlexProvider(server, () => who.authToken);
   }
 }
 

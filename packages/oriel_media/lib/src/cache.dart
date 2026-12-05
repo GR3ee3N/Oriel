@@ -7,15 +7,22 @@ class ReplyCache {
   /// Bound cached replies during fast browsing on small-RAM boxes.
   static const maxEntries = 64;
 
-  // Entries stay in the order they were stored, oldest first.
-  final _entries = <String, ({DateTime at, Future<Object?> value})>{};
+  // Monotonic clock so NTP jumps on boxes without RTC batteries don't distort TTLs.
+  final _clock = Stopwatch()..start();
+
+  // Entries stay in least-recently-used order, oldest access first.
+  final _entries = <String, ({Duration at, Future<Object?> value})>{};
 
   /// The reply stored under [key] if it is fresh, else [load]'s.
   Future<T> cached<T>(String key, Future<T> Function() load) {
-    final now = DateTime.now();
+    final now = _clock.elapsed;
     final hit = _entries[key];
-    if (hit != null && now.difference(hit.at) < maxAge) return hit.value.then((v) => v as T);
-    _entries.removeWhere((_, e) => now.difference(e.at) >= maxAge);
+    if (hit != null && now - hit.at < maxAge) {
+      _entries.remove(key);
+      _entries[key] = hit;
+      return hit.value.then((v) => v as T);
+    }
+    _entries.removeWhere((_, e) => now - e.at >= maxAge);
     final value = load();
     _entries.remove(key);
     while (_entries.length >= maxEntries) {

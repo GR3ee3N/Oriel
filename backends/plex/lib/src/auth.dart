@@ -2,23 +2,28 @@
 // the TV's four-character code yields an account token, saved in the store.
 // It switches profiles; each profile's token reaches Plex servers.
 
+import 'package:oriel_media/oriel_media.dart';
+
 import 'client.dart';
 
 class Pin {
-  Pin(this.id, this.code, this.expiresAt);
+  Pin(this.id, this.code, this.lifetime) : _clock = Stopwatch()..start();
   final int id;
   final String code;
-  final DateTime expiresAt;
+  final Duration lifetime;
+  final Stopwatch _clock;
+
+  Duration get remaining => lifetime - _clock.elapsed;
 }
 
-Future<Pin> createPin() async {
-  final pin = await plexTv('/api/v2/pins', method: 'POST', params: {'strong': false});
-  return Pin(pin['id'] as int, pin['code'] as String, DateTime.now().add(Duration(seconds: pin['expiresIn'] as int)));
+Future<Pin> createPin({Cancel? cancel}) async {
+  final pin = await plexTv('/api/v2/pins', method: 'POST', params: {'strong': false}, cancel: cancel);
+  return Pin(pin['id'] as int, pin['code'] as String, Duration(seconds: (pin['expiresIn'] as num).toInt()));
 }
 
 /// The account token after authorization, or null while waiting.
-Future<String?> checkPin(Pin pin) async {
-  final r = await plexTv('/api/v2/pins/${pin.id}', params: {'code': pin.code});
+Future<String?> checkPin(Pin pin, {Cancel? cancel}) async {
+  final r = await plexTv('/api/v2/pins/${pin.id}', params: {'code': pin.code}, cancel: cancel);
   final token = r['authToken'] as String?;
   return token == null || token.isEmpty ? null : token;
 }
@@ -49,9 +54,9 @@ class HomeUser {
 }
 
 /// Resolve a token to its account or profile; null on HTTP 401.
-Future<User?> whoAmI(String token) async {
+Future<User?> whoAmI(String token, {Cancel? cancel}) async {
   try {
-    return User.fromJson((await plexTv('/api/v2/user', token: token) as Map).cast());
+    return User.fromJson((await plexTv('/api/v2/user', token: token, cancel: cancel) as Map).cast());
   } on PlexError catch (e) {
     if (e.status == 401) return null;
     rethrow;

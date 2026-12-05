@@ -32,13 +32,55 @@ class UrlImage extends ImageSource {
   final Map<String, String>? headers;
 
   @override
-  String get cacheKey => url;
+  String get cacheKey {
+    final h = headers;
+    if (h == null || h.isEmpty) return url;
+    return '$url#${_headersDigest(h)}';
+  }
 
   @override
-  bool operator ==(Object other) => other is UrlImage && other.url == url;
+  bool operator ==(Object other) => other is UrlImage && other.url == url && _headersEqual(headers, other.headers);
 
   @override
-  int get hashCode => url.hashCode;
+  int get hashCode => Object.hash(url, _headersHash(headers));
+}
+
+bool _headersEqual(Map<String, String>? a, Map<String, String>? b) {
+  final aEmpty = a == null || a.isEmpty;
+  final bEmpty = b == null || b.isEmpty;
+  if (aEmpty && bEmpty) return true;
+  if (aEmpty != bEmpty || a!.length != b!.length) return false;
+  for (final e in a.entries) {
+    if (b[e.key] != e.value) return false;
+  }
+  return true;
+}
+
+int _headersHash(Map<String, String>? h) {
+  if (h == null || h.isEmpty) return 0;
+  final keys = h.keys.toList()..sort();
+  return Object.hashAll([for (final k in keys) Object.hash(k, h[k])]);
+}
+
+String _headersDigest(Map<String, String> h) {
+  final keys = h.keys.toList()..sort();
+  var h1 = 0x811c9dc5;
+  var h2 = 0x9e3779b9;
+  void feed(String s) {
+    for (var i = 0; i < s.length; i++) {
+      final c = s.codeUnitAt(i);
+      h1 = ((h1 ^ c) * 0x01000193) & 0xffffffff;
+      h2 = ((h2 ^ (c + i)) * 0x85ebca6b) & 0xffffffff;
+    }
+    h1 = ((h1 ^ 0xff) * 0x01000193) & 0xffffffff;
+    h2 = ((h2 ^ 0xff) * 0x85ebca6b) & 0xffffffff;
+  }
+
+  for (final k in keys) {
+    feed(k);
+    feed(h[k]!);
+  }
+  return '${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
 }
 
 class RgbaImage extends ImageSource {

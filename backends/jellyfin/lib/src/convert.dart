@@ -113,7 +113,7 @@ Artwork _artwork(Json j) {
 
 /// Jellyfin's codec names where they differ from FFmpeg's, as the rest of
 /// the interface uses them.
-const _codecs = {'subrip': 'srt', 'pgssub': 'pgs', 'dvdsub': 'vobsub', 'dvbsub': 'dvb'};
+const _codecs = {'subrip': 'srt', 'pgssub': 'pgs', 'dvdsub': 'vobsub', 'dvbsub': 'dvb', 'dts': 'dca'};
 String? _codec(Object? c) => c is String ? _codecs[c.toLowerCase()] ?? c.toLowerCase() : null;
 
 /// No language: Jellyfin's "und" means undetermined.
@@ -200,10 +200,10 @@ AudioStream _audioStream(Json s, int? preferred) {
     selected: index == preferred,
     codec: c,
     channels: layout,
-    dtsHd: c == 'dts' && _ma.hasMatch(profile) ? DtsHd.ma : (c == 'dts' && _hra.hasMatch(profile) ? DtsHd.hra : null),
+    dtsHd: c == 'dca' && _ma.hasMatch(profile) ? DtsHd.ma : (c == 'dca' && _hra.hasMatch(profile) ? DtsHd.hra : null),
     language: _language(s['Language']),
     title: (s['Title'] as String?)?.isNotEmpty == true ? s['Title'] as String : null,
-    format: c == null ? null : [c.toUpperCase(), ?layout].join(' '),
+    format: c == null ? null : [c == 'dca' ? 'DTS' : c.toUpperCase(), ?layout].join(' '),
   );
 }
 

@@ -19,6 +19,9 @@ const list = 'ImageBlurHashes,ChildCount,RecursiveItemCount,Overview,Genres';
 /// Fields for a detail page.
 const detail = '$list,People,Studios,Taglines,MediaSources,MediaStreams,Chapters,Trickplay';
 
+/// Cache a composite result under [key] in the shared reply cache.
+Future<T> cached<T>(String key, Future<T> Function() load) => _cache.cached(key, load);
+
 /// A GET for the signed-in user, from the cache when it's fresh.
 Future<dynamic> get(Server server, String path, [Params params = const {}]) {
   final query = {'userId': server.userId, ...params}..removeWhere((_, v) => v == null);

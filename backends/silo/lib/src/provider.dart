@@ -190,7 +190,7 @@ class SiloProvider implements Provider {
 
   @override
   Future<Paged<Item>> Function(String library, [Page? page])? get collections => (library, [page]) async {
-        final r = (await api.get(_server, '/library/$library/collections')) as Map;
+        final r = (await api.get(_server, '/library/$library/collections', api.widths)) as Map;
         final all = jsonList(r['collections']).map(_collection).toList();
         final start = (page?.start ?? 0).clamp(0, all.length);
         return Paged(all.length, all.sublist(start, page == null ? all.length : (start + page.size).clamp(start, all.length)));
@@ -211,15 +211,17 @@ class SiloProvider implements Provider {
     if (s != null) {
       try {
         return (await catalog.seasons(_server, s.show)).items.where((x) => x.number == s.number).firstOrNull;
-      } catch (_) {
-        return null;
+      } on ServerError catch (e) {
+        if (e.status == 404) return null;
+        rethrow;
       }
     }
     Json j;
     try {
       j = await catalog.detail(_server, id);
-    } catch (_) {
-      return null;
+    } on ServerError catch (e) {
+      if (e.status == 404) return null;
+      rethrow;
     }
     var out = choices.apply(convertItem(j));
     final versions = out.versions;
@@ -262,7 +264,7 @@ class SiloProvider implements Provider {
     if (seasonOf(id) != null) return [];
     List<Json> items;
     try {
-      items = jsonList(((await api.get(_server, '/recommendations/similar/$id', {'limit': 24})) as Map)['items']);
+      items = jsonList(((await api.get(_server, '/recommendations/similar/$id', {'limit': 24, ...api.widths})) as Map)['items']);
     } catch (_) {
       return [];
     }

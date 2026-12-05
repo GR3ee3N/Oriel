@@ -34,10 +34,13 @@ Future<Paged<Item>> browse(Server server, Json request, int start, int size, [St
   final first = (await api.query(server, '/catalog/query', {...request, 'limit': size.clamp(1, _limit), if (start > 0) 'seek': start}, api.widths)) as Map;
   final found = jsonList(first['items']);
   String? next(Map r) => (r['page'] as Map?)?['has_more'] == true ? (r['page'] as Map)['next_cursor'] as String? : null;
+  final seen = <String>{};
   var cursor = next(first);
-  while (cursor != null && found.length < size) {
+  while (cursor != null && cursor.isNotEmpty && seen.add(cursor) && found.length < size) {
     final r = (await api.query(server, '/catalog/query', {...request, 'limit': (size - found.length).clamp(1, _limit), 'cursor': cursor}, api.widths)) as Map;
-    found.addAll(jsonList(r['items']));
+    final batch = jsonList(r['items']);
+    if (batch.isEmpty) break;
+    found.addAll(batch);
     cursor = next(r);
   }
   return Paged((first['total'] as num?)?.toInt() ?? found.length, size == 0 ? [] : [for (final i in found.take(size)) item(i, library)]);

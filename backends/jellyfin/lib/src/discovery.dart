@@ -29,13 +29,16 @@ List<String> _addresses(String advertised, String sender) {
 }
 
 Stream<FoundServer> find() async* {
-  final RawDatagramSocket socket;
+  RawDatagramSocket? bound;
   try {
-    socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+    bound = await RawDatagramSocket.bind(InternetAddress.anyIPv4, 0);
+    bound.broadcastEnabled = true;
   } on SocketException catch (e) {
+    bound?.close();
     log('server discovery failed: $e');
     return;
   }
+  final socket = bound;
   final found = StreamController<FoundServer>();
   final seen = <String>{};
   Timer? timer;
@@ -45,24 +48,25 @@ Stream<FoundServer> find() async* {
     if (!found.isClosed) found.close();
   }
   found.onCancel = stop;
-  socket
-    ..broadcastEnabled = true
-    ..listen((event) {
-      if (event != RawSocketEvent.read || found.isClosed) return;
-      final d = socket.receive();
-      if (d == null) return;
-      try {
-        final reply = jsonDecode(utf8.decode(d.data)) as Map;
-        final (id, name, address) = (reply['Id'], reply['Name'], reply['Address']);
-        if (id is! String || name is! String || address is! String || id.isEmpty || name.isEmpty || address.isEmpty) return;
-        final server = FoundServer(id: id, name: name, addresses: _addresses(address, d.address.address));
-        if (seen.add('$id ${server.addresses.join(' ')}') && !found.isClosed) found.add(server);
-      } on FormatException {
-        // Not an answer.
-      } on TypeError {
-        // Not an answer.
-      }
-    });
+  socket.listen((event) {
+    if (event != RawSocketEvent.read || found.isClosed) return;
+    final d = socket.receive();
+    if (d == null) return;
+    try {
+      final reply = jsonDecode(utf8.decode(d.data)) as Map;
+      final (id, name, address) = (reply['Id'], reply['Name'], reply['Address']);
+      if (id is! String || name is! String || address is! String || id.isEmpty || name.isEmpty || address.isEmpty) return;
+      final server = FoundServer(id: id, name: name, addresses: _addresses(address, d.address.address));
+      if (seen.add('$id ${server.addresses.join(' ')}') && !found.isClosed) found.add(server);
+    } on FormatException {
+      // Not an answer.
+    } on TypeError {
+      // Not an answer.
+    }
+  }, onError: (Object e) {
+    log('server discovery failed: $e');
+    stop();
+  });
   try {
     socket.send(_question, InternetAddress('255.255.255.255'), _port);
   } on SocketException catch (e) {

@@ -71,6 +71,7 @@ Future<Server> connect(Resource resource, String userToken) {
   final token = resource.accessToken ?? userToken;
   final list = _candidates(resource);
   final done = Completer<Server>();
+  final cancel = Cancel();
   final answered = List<_Candidate?>.filled(list.length, null);
   final settled = List<bool>.filled(list.length, false);
   void decide() {
@@ -86,14 +87,16 @@ Future<Server> connect(Resource resource, String userToken) {
     }
     if (best != null && best.rank <= pending) {
       done.complete(Server(resource.name, resource.clientIdentifier, best.uri, token, best.rank <= 2));
+      cancel.cancel();
     } else if (pending == 1 << 30) {
       done.completeError(Unreachable('${resource.name}: none of ${list.length} connections answered'));
+      cancel.cancel();
     }
   }
 
   for (var i = 0; i < list.length; i++) {
     final c = list[i];
-    request('${c.uri}/identity', token: token, timeout: Duration(seconds: c.rank == 4 ? 10 : 5)).then((r) {
+    request('${c.uri}/identity', token: token, timeout: Duration(seconds: c.rank == 4 ? 10 : 5), cancel: cancel).then((r) {
       if (r?['MediaContainer']?['machineIdentifier'] == resource.clientIdentifier) answered[i] = c;
     }, onError: (_) {}).whenComplete(() {
       settled[i] = true;

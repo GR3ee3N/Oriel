@@ -99,6 +99,7 @@ class _SiloAccount implements Account {
 
   Future<Profile> _use(Profile profile, [String? token]) async {
     if (_current?.id != profile.id) {
+      _login?.mediaServer = null;
       api.invalidate();
       playback.choices.clear();
     }
@@ -112,6 +113,7 @@ class _SiloAccount implements Account {
   }
 
   Future<void> _setLogin(Login? login, {String? profile, String? token}) async {
+    _login?.mediaServer = null;
     api.invalidate();
     playback.choices.clear();
     _login = login;
@@ -171,39 +173,62 @@ class _SiloAccount implements Account {
   Future<void> signIn(void Function(SignInCode code) show, Cancel cancel) async {
     final at = _server!;
     while (!cancel.cancelled) {
-      final start = await request(at.address, '/auth/device/start', method: 'POST', body: {'device_name': '$product on Kodi', 'device_platform': 'kodi'}) as Map;
+      Map start;
+      try {
+        start = await request(at.address, '/auth/device/start', method: 'POST', body: {'device_name': '$product on Kodi', 'device_platform': 'kodi'}, cancel: cancel) as Map;
+      } on HttpCancelledException {
+        return;
+      }
       if (cancel.cancelled) return;
       show(SignInCode(
         code: _spaced(start['user_code'] as String),
         title: _t('start.signInTo', {'server': at.name}),
         hint: _t('start.deviceCodeHint', {'url': start['verification_uri'] as String}),
       ));
-      final expires = DateTime.now().add(Duration(seconds: (start['expires_in'] as num).toInt()));
+      final ttl = Duration(seconds: (start['expires_in'] as num).toInt());
+      final clock = Stopwatch()..start();
       var interval = (start['interval'] as num).toInt();
-      while (!cancel.cancelled && DateTime.now().isBefore(expires)) {
-        await cancel.wait(Duration(seconds: interval));
-        if (cancel.cancelled) return;
-        Map poll;
-        try {
-          poll = await request(at.address, '/auth/device/poll', method: 'POST', body: {'device_code': start['device_code']}) as Map;
-        } on SiloError catch (e) {
-          // The server forgets an expired or used code; start a new one.
-          if (e.status == 404 || e.status == 410) break;
-          rethrow;
+      if (interval < 1) interval = 1;
+      var approved = false;
+      var gone = false;
+      try {
+        while (!cancel.cancelled && clock.elapsed < ttl) {
+          await cancel.wait(Duration(seconds: interval));
+          if (cancel.cancelled) return;
+          Map poll;
+          try {
+            poll = await request(at.address, '/auth/device/poll', method: 'POST', body: {'device_code': start['device_code']}, cancel: cancel) as Map;
+          } on HttpCancelledException {
+            return;
+          } on Offline {
+            continue;
+          } on SiloError catch (e) {
+            // The server forgets an expired or used code; start a new one.
+            if (e.status == 404 || e.status == 410) {
+              gone = true;
+              break;
+            }
+            if (e.status == 429 || e.status >= 500) continue;
+            rethrow;
+          }
+          if (cancel.cancelled) return;
+          final after = (poll['poll_after'] as num?)?.toInt() ?? 0;
+          interval = after > 0 ? after : interval;
+          if (interval < 1) interval = 1;
+          if (poll['status'] == 'approved' && poll['tokens'] is Map) {
+            approved = true;
+            await _added(poll['tokens'] as Map, profile: poll['profile_id'] as String?, token: poll['profile_token'] as String?);
+            return;
+          }
+          // A refused, used or expired code gets a new one.
+          if (poll['status'] != 'pending') break;
         }
-        final after = (poll['poll_after'] as num?)?.toInt() ?? 0;
-        interval = after > 0 ? after : interval;
-        if (interval < 1) interval = 1;
-        if (poll['status'] == 'approved' && poll['tokens'] is Map) {
-          return _added(poll['tokens'] as Map, profile: poll['profile_id'] as String?, token: poll['profile_token'] as String?);
+      } finally {
+        if (!approved && !gone) {
+          try {
+            await request(at.address, '/auth/device/cancel', method: 'POST', body: {'device_code': start['device_code']}, timeout: const Duration(seconds: 5));
+          } catch (_) {}
         }
-        // A refused, used or expired code gets a new one.
-        if (poll['status'] != 'pending') break;
-      }
-      if (!cancel.cancelled) {
-        try {
-          await request(at.address, '/auth/device/cancel', method: 'POST', body: {'device_code': start['device_code']});
-        } catch (_) {}
       }
     }
   }

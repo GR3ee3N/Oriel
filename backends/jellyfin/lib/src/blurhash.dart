@@ -8,7 +8,15 @@ import 'package:oriel_media/oriel_media.dart';
 
 const _digits = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz#\$%*+,-.:;=?@[]^_{|}~';
 
-int _base83(String s) => s.split('').fold(0, (v, c) => v * 83 + _digits.indexOf(c));
+int _base83(String s) {
+  var v = 0;
+  for (var i = 0; i < s.length; i++) {
+    final d = _digits.indexOf(s[i]);
+    if (d < 0) return -1;
+    v = v * 83 + d;
+  }
+  return v;
+}
 
 double _linear(int v) {
   final x = v / 255;
@@ -25,15 +33,20 @@ double _signedSquare(double v) => v.sign * v * v;
 Corners? corners(String? hash) {
   if (hash == null || hash.length < 6) return null;
   final size = _base83(hash[0]);
+  if (size < 0) return null;
   final nx = size % 9 + 1, ny = size ~/ 9 + 1;
   if (hash.length != 4 + 2 * nx * ny) return null;
-  final maxAc = (_base83(hash[1]) + 1) / 166;
+  final maxAcRaw = _base83(hash[1]);
+  if (maxAcRaw < 0) return null;
+  final maxAc = (maxAcRaw + 1) / 166;
   final dc = _base83(hash.substring(2, 6));
+  if (dc < 0) return null;
   final components = [
     [_linear(dc >> 16), _linear((dc >> 8) & 255), _linear(dc & 255)],
   ];
   for (var i = 1; i < nx * ny; i++) {
     final v = _base83(hash.substring(4 + i * 2, 6 + i * 2));
+    if (v < 0) return null;
     components.add([v ~/ 361, (v ~/ 19) % 19, v % 19].map((q) => _signedSquare((q - 9) / 9) * maxAc).toList());
   }
   int at(bool right, bool bottom) {

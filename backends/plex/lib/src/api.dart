@@ -50,11 +50,20 @@ Future<List<Json>> related(Server server, String ratingKey) async {
   return _list(mc['Hub']).where((h) => _list(h['Metadata']).isNotEmpty).toList();
 }
 
+String _decodeKey(Object? key) {
+  final raw = '$key';
+  try {
+    return Uri.decodeComponent(raw);
+  } on ArgumentError {
+    return raw;
+  }
+}
+
 /// Values for a library filter field such as 'genre' or 'decade', in the
 /// server's order. Keys are decoded, e.g. 'de/12' rather than 'de%2F12'.
 Future<List<Choice>> filterValues(Server server, String section, String field) async {
   final mc = await _cache.cached('${server.id}/values/$section/$field', () => server.get('/library/sections/$section/$field'));
-  return [for (final d in _list(mc['Directory'])) Choice(Uri.decodeComponent('${d['key']}'), d['title'] as String? ?? '')];
+  return [for (final d in _list(mc['Directory'])) Choice(_decodeKey(d['key']), d['title'] as String? ?? '')];
 }
 
 /// Recommendation hubs for one library, such as Recently Added and Top Unwatched.

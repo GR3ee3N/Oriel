@@ -46,7 +46,8 @@ Uri withParams(String url, Params params) {
 /// A request to [base]; JSON replies are decoded. Network failures throw
 /// [Offline], HTTP errors [JellyfinError].
 Future<dynamic> request(String base, String path,
-    {String method = 'GET', String? token, Params params = const {}, Object? body, Duration timeout = const Duration(seconds: 15)}) async {
+    {String method = 'GET', String? token, Params params = const {}, Object? body, Duration timeout = const Duration(seconds: 15), Cancel? cancel}) async {
+  if (cancel?.cancelled == true) throw const HttpCancelledException();
   final url = withParams(base + path, params);
   try {
     final text = await runHttp(_http, method, url, timeout, (req) async {
@@ -63,7 +64,7 @@ Future<dynamic> request(String base, String path,
         throw JellyfinError(r.statusCode, '$method $path: HTTP ${r.statusCode}');
       }
       return r.transform(utf8.decoder).join();
-    });
+    }, cancel: cancel?.whenCancelled);
     return await decodeServerJson(text);
   } on JellyfinError {
     rethrow;

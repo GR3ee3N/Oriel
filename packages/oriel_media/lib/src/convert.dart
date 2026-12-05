@@ -28,7 +28,8 @@ const _languages = {
 
 final _deRating = RegExp(r'^(?:FSK|DE)-?(\d+)$', caseSensitive: false);
 final _naturalParts = RegExp(r'\d+|\D+');
-final _localHost = RegExp(r'^(10|127)\.|^192\.168\.|^172\.(1[6-9]|2\d|3[01])\.|^\[?f[cd]', caseSensitive: false);
+final _localIpv4 = RegExp(r'^(10|127)\.|^192\.168\.|^169\.254\.|^172\.(1[6-9]|2\d|3[01])\.');
+final _localIpv6 = RegExp(r'^(::1$|fe[89ab][0-9a-f]:|f[cd][0-9a-f]{2}:)', caseSensitive: false);
 final _trailingSlashes = RegExp(r'/+$');
 final _httpScheme = RegExp(r'^https?://', caseSensitive: false);
 final _portSuffix = RegExp(r':\d+$');
@@ -68,15 +69,26 @@ Row rowOf(String id, String title, List<Item> items) => Row(id: id, title: title
 
 /// Whether a server's host is on the box's own network, which selects the
 /// local playback quality.
-bool isLocalHost(String host) => host == 'localhost' || host.endsWith('.local') || _localHost.hasMatch(host);
+bool isLocalHost(String host) {
+  var h = host.toLowerCase();
+  if (h.startsWith('[') && h.endsWith(']')) h = h.substring(1, h.length - 1);
+  final zone = h.indexOf('%');
+  if (zone >= 0) h = h.substring(0, zone);
+  return h == 'localhost' || h.endsWith('.local') || _localIpv4.hasMatch(h) || _localIpv6.hasMatch(h);
+}
 
 /// Addresses to try for what the user typed: as given with a scheme,
 /// otherwise HTTPS, then HTTP on the server's own [port].
 List<String> addressCandidates(String text, int port) {
   final typed = text.trim().replaceFirst(_trailingSlashes, '');
   if (_httpScheme.hasMatch(typed)) return [typed];
-  if (_portSuffix.hasMatch(typed)) return ['http://$typed', 'https://$typed'];
-  return ['https://$typed', 'http://$typed:$port', 'http://$typed'];
+  final slash = typed.indexOf('/');
+  final authority = slash < 0 ? typed : typed.substring(0, slash);
+  final path = slash < 0 ? '' : typed.substring(slash);
+  final bareIpv6 = !authority.startsWith('[') && authority.indexOf(':') != authority.lastIndexOf(':');
+  if (bareIpv6) return ['https://[$authority]$path', 'http://[$authority]:$port$path', 'http://[$authority]$path'];
+  if (_portSuffix.hasMatch(authority)) return ['http://$typed', 'https://$typed'];
+  return ['https://$typed', 'http://$authority:$port$path', 'http://$typed'];
 }
 
 /// A copy of [list] in random order.

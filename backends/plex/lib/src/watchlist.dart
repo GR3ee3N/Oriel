@@ -17,31 +17,36 @@ const _batch = 50;
 String _discoverKey(String guid) => guid.split('/').last;
 
 class PlexWatchlist implements Watchlist {
-  PlexWatchlist(this.server, this.token);
+  PlexWatchlist(this.server, this.token, {this.base = _discover});
   final Server server;
+  final String base;
 
   /// The profile's plex.tv token.
   final String Function() token;
 
   @override
   final Signal<int> version = Signal(0);
-  ({DateTime at, Future<List<Json>> items})? _cached;
+  final _clock = Stopwatch()..start();
+  ({Duration at, Future<List<Json>> items})? _cached;
 
   Future<List<Json>> _all() {
+    final now = _clock.elapsed;
     final c = _cached;
-    if (c != null && DateTime.now().difference(c.at) < _maxAge) return c.items;
+    if (c != null && now - c.at < _maxAge) return c.items;
     final items = () async {
       final all = <Json>[];
       for (var start = 0;; start += _page) {
-        final body = await request('$_discover/library/sections/watchlist/all', token: token(), params: {'X-Plex-Container-Start': start, 'X-Plex-Container-Size': _page, 'sort': 'watchlistedAt:desc'});
+        final body = await request('$base/library/sections/watchlist/all', token: token(), params: {'X-Plex-Container-Start': start, 'X-Plex-Container-Size': _page, 'sort': 'watchlistedAt:desc'});
         final mc = body['MediaContainer'] as Json;
         final page = [for (final m in (mc['Metadata'] as List? ?? const [])) m as Json];
         all.addAll(page);
         if (page.isEmpty || all.length >= ((mc['totalSize'] as int?) ?? 0)) return all;
       }
     }();
-    _cached = (at: DateTime.now(), items: items);
-    items.then((_) {}, onError: (_) => _cached = null);
+    _cached = (at: now, items: items);
+    items.then((_) {}, onError: (_) {
+      if (identical(_cached?.items, items)) _cached = null;
+    });
     return items;
   }
 
@@ -79,13 +84,13 @@ class PlexWatchlist implements Watchlist {
 
   @override
   Future<void> set(String guid, bool on) async {
-    await request('$_discover/actions/${on ? 'addToWatchlist' : 'removeFromWatchlist'}', method: 'PUT', token: token(), params: {'ratingKey': _discoverKey(guid)}, body: false);
+    await request('$base/actions/${on ? 'addToWatchlist' : 'removeFromWatchlist'}', method: 'PUT', token: token(), params: {'ratingKey': _discoverKey(guid)}, body: false);
     forget();
   }
 
   @override
   Future<Item?> details(String guid) async {
-    final body = await request('$_discover/library/metadata/${_discoverKey(guid)}', token: token());
+    final body = await request('$base/library/metadata/${_discoverKey(guid)}', token: token());
     final m = ((body['MediaContainer'] as Map)['Metadata'] as List?)?.firstOrNull as Map?;
     return m == null ? null : item(m.cast());
   }

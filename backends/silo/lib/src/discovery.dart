@@ -119,16 +119,18 @@ class _Answers {
 }
 
 Stream<FoundServer> find() async* {
-  final RawDatagramSocket socket;
+  RawDatagramSocket? bound;
   try {
-    socket = await RawDatagramSocket.bind(InternetAddress.anyIPv4, _port, reuseAddress: true, reusePort: true);
-    socket
+    bound = await RawDatagramSocket.bind(InternetAddress.anyIPv4, _port, reuseAddress: true, reusePort: true);
+    bound
       ..joinMulticast(_group)
       ..multicastHops = 255;
   } on SocketException catch (e) {
+    bound?.close();
     log('server discovery failed: $e');
     return;
   }
+  final socket = bound;
   final found = StreamController<FoundServer>();
   final answers = _Answers();
   final sent = <String, String>{};
@@ -156,6 +158,9 @@ Stream<FoundServer> find() async* {
       sent[s.id] = shown;
       if (!found.isClosed) found.add(s);
     }
+  }, onError: (Object e) {
+    log('server discovery failed: $e');
+    stop();
   });
   try {
     socket.send(_query(), _group, _port);

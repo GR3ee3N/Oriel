@@ -17,20 +17,26 @@ import 'provider.dart';
 /// Quick Connect codes last ten minutes on the server; start a new one before.
 const _codeLife = Duration(minutes: 9);
 
-typedef _User = ({String id, String name, String token, String? photo});
+typedef _User = ({String id, String name, String token, String? photoTag});
 typedef _Saved = ({String address, String id, String name});
 
-Map<String, Object?> _userJson(_User u) => {'id': u.id, 'name': u.name, 'token': u.token, 'photo': ?u.photo};
-_User _userOf(Map j) => (id: j['id'] as String, name: j['name'] as String, token: j['token'] as String, photo: j['photo'] as String?);
-Profile _profileOf(_User u) => Profile(id: u.id, name: u.name, photo: u.photo);
-String? _photoOf(String address, String id, Object? tag) => tag is String ? '$address/Users/$id/Images/Primary?tag=$tag&maxHeight=240' : null;
+Map<String, Object?> _userJson(_User u) => {'id': u.id, 'name': u.name, 'token': u.token, 'photoTag': ?u.photoTag};
+String? _legacyTag(Object? url) => url is String ? Uri.tryParse(url)?.queryParameters['tag'] : null;
+_User _userOf(Map j) => (
+      id: j['id'] as String,
+      name: j['name'] as String,
+      token: j['token'] as String,
+      photoTag: j['photoTag'] as String? ?? _legacyTag(j['photo']),
+    );
+String? _photoOf(String address, String id, Object? tag) => tag is String && tag.isNotEmpty ? '$address/Users/$id/Images/Primary?tag=$tag&maxHeight=240' : null;
 
 /// The Jellyfin account; [text] gives the interface's sentences.
-Future<Account> jellyfinAccount({required String clientId, required String productName, required String appVersion, required Text text}) async {
+Future<Account> jellyfinAccount({required String clientId, required String productName, required String appVersion, required Text text, Store? settings, Future<String> Function() currentRun = runId}) async {
   setDeviceId(clientId);
   product = productName;
   version = appVersion;
-  final saved = await store.load();
+  final storage = settings ?? store;
+  final saved = await storage.load();
   final s = saved['server'] as Map?;
   return _JellyfinAccount(
     text,
@@ -38,27 +44,36 @@ Future<Account> jellyfinAccount({required String clientId, required String produ
     [for (final u in (saved['users'] as List? ?? const [])) _userOf(u as Map)],
     saved['userId'] as String?,
     saved['userRun'] as String?,
+    storage,
+    currentRun,
   );
 }
 
 class _JellyfinAccount implements Account {
-  _JellyfinAccount(this._t, this._server, this._users, this._savedUser, this._savedRun);
+  _JellyfinAccount(this._t, this._server, this._users, this._savedUser, this._savedRun, this._store, this._run);
 
   final Text _t;
   _Saved? _server;
   List<_User> _users;
-  final String? _savedUser, _savedRun;
+  String? _savedUser, _savedRun;
+  final Store _store;
+  final Future<String> Function() _run;
   _User? _current;
 
-  Future<void> _keepUsers() => store.save({'users': [for (final u in _users) _userJson(u)]});
+  Profile _profileOf(_User u) => Profile(id: u.id, name: u.name, photo: _server == null ? null : _photoOf(_server!.address, u.id, u.photoTag));
+
+  Future<void> _keepUsers() => _store.save({'users': [for (final u in _users) _userJson(u)]});
 
   Future<Profile> _use(_User user) async {
     if (_current?.id != user.id) {
       api.invalidate();
       playback.choices.clear();
     }
+    final run = await _run();
     _current = user;
-    await store.save({'userId': user.id, 'userRun': await runId()});
+    _savedUser = user.id;
+    _savedRun = run;
+    await _store.save({'userId': user.id, 'userRun': run});
     return _profileOf(user);
   }
 
@@ -89,13 +104,18 @@ class _JellyfinAccount implements Account {
       if (found is! String || found.isEmpty || (id != null && found != id)) continue;
       if (_server?.id != found) {
         _users = [];
+        _current = null;
+        _savedUser = null;
+        _savedRun = null;
         api.invalidate();
         playback.choices.clear();
       }
       _server = (address: address, id: found, name: info!['ServerName'] as String? ?? Uri.parse(address).host);
-      await store.save({
+      await _store.save({
         'server': {'address': address, 'id': found, 'name': _server!.name},
         'users': [for (final u in _users) _userJson(u)],
+        'userId': _savedUser,
+        'userRun': _savedRun,
       });
       return true;
     }
@@ -106,7 +126,8 @@ class _JellyfinAccount implements Account {
   Future<void> _added(Map auth) async {
     final u = auth['User'] as Map;
     final id = u['Id'] as String;
-    final user = (id: id, name: u['Name'] as String? ?? '', token: auth['AccessToken'] as String, photo: _photoOf(_server!.address, id, u['PrimaryImageTag']));
+    final tag = u['PrimaryImageTag'];
+    final user = (id: id, name: u['Name'] as String? ?? '', token: auth['AccessToken'] as String, photoTag: tag is String && tag.isNotEmpty ? tag : null);
     _users = [..._users.where((x) => x.id != id), user];
     await _keepUsers();
     await _use(user);
@@ -134,27 +155,52 @@ class _JellyfinAccount implements Account {
     final at = _server!;
     final title = _t('start.signInTo', {'server': at.name});
     // Without Quick Connect the sign-in screen offers only the password.
-    if (await request(at.address, '/QuickConnect/Enabled') != true) {
+    Object? enabled;
+    try {
+      enabled = await request(at.address, '/QuickConnect/Enabled', cancel: cancel);
+    } on HttpCancelledException {
+      return;
+    }
+    if (cancel.cancelled) return;
+    if (enabled != true) {
       show(SignInCode(code: '', title: title, hint: ''));
       return cancel.whenCancelled;
     }
     while (!cancel.cancelled) {
-      final started = DateTime.now();
-      var qc = await request(at.address, '/QuickConnect/Initiate', method: 'POST') as Map;
+      final clock = Stopwatch()..start();
+      Map qc;
+      try {
+        qc = await request(at.address, '/QuickConnect/Initiate', method: 'POST', cancel: cancel) as Map;
+      } on HttpCancelledException {
+        return;
+      }
       if (cancel.cancelled) return;
       show(SignInCode(code: qc['Code'] as String, title: title, hint: _t('start.quickConnectHint', {'server': at.name})));
-      while (!cancel.cancelled && DateTime.now().difference(started) < _codeLife) {
+      while (!cancel.cancelled && clock.elapsed < _codeLife) {
         await cancel.wait(const Duration(seconds: 2));
         if (cancel.cancelled) return;
         try {
-          qc = await request(at.address, '/QuickConnect/Connect', params: {'secret': qc['Secret']}) as Map;
+          qc = await request(at.address, '/QuickConnect/Connect', params: {'secret': qc['Secret']}, cancel: cancel) as Map;
+        } on HttpCancelledException {
+          return;
+        } on Offline {
+          continue;
         } on JellyfinError catch (e) {
           // The server forgets an expired code; start a new one.
           if (e.status == 404 || e.status == 401) break;
+          if (e.status == 429 || e.status >= 500) continue;
           rethrow;
         }
+        if (cancel.cancelled) return;
         if (qc['Authenticated'] != true) continue;
-        await _added(await request(at.address, '/Users/AuthenticateWithQuickConnect', method: 'POST', body: {'Secret': qc['Secret']}) as Map);
+        Map auth;
+        try {
+          auth = await request(at.address, '/Users/AuthenticateWithQuickConnect', method: 'POST', body: {'Secret': qc['Secret']}, cancel: cancel) as Map;
+        } on HttpCancelledException {
+          return;
+        }
+        if (cancel.cancelled) return;
+        await _added(auth);
         return;
       }
     }
@@ -169,9 +215,11 @@ class _JellyfinAccount implements Account {
     } catch (_) {}
     _users = _users.where((u) => u.id != gone.id).toList();
     _current = null;
+    _savedUser = null;
+    _savedRun = null;
     api.invalidate();
     playback.choices.clear();
-    await store.save({'users': [for (final u in _users) _userJson(u)], 'userId': null});
+    await _store.save({'users': [for (final u in _users) _userJson(u)], 'userId': null, 'userRun': null});
   }
 
   @override
@@ -190,7 +238,7 @@ class _JellyfinAccount implements Account {
   @override
   Future<Profile?> resume(bool auto) async {
     final last = _users.where((u) => u.id == (_current?.id ?? _savedUser)).firstOrNull;
-    final run = await runId();
+    final run = await _run();
     if (last == null || !(auto || _savedRun == run || _current?.id == last.id)) return null;
     return _use(last);
   }

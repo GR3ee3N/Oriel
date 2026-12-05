@@ -8,6 +8,7 @@
 // track changes reuse the session with a new stream; direct playback also
 // requests a decision for its session.
 
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:oriel_media/oriel_media.dart';
@@ -74,7 +75,7 @@ class PlexPlayback implements PlaybackBackend {
       id: '${mc['playQueueID'] ?? 0}',
       total: mc['playQueueTotalCount'] as int? ?? items.length,
       shuffled: mc['playQueueShuffled'] == true,
-      start: at >= 0 && offset != null ? offset - at : 0,
+      start: at >= 0 && offset != null ? max(0, offset - at) : 0,
       entries: [for (final m in items) QueueEntry('${m['playQueueItemID']}', item(m))],
     );
   }
@@ -243,7 +244,9 @@ class Bif implements Thumbs {
 
   @override
   Frame? frameAt(double seconds) {
-    final t = seconds * 1000 / _interval;
+    if (!seconds.isFinite) return null;
+    final s = seconds < 0 ? 0.0 : seconds;
+    final t = s * 1000 / _interval;
     var lo = 0, hi = _count - 1;
     while (lo < hi) {
       final mid = (lo + hi + 1) >> 1;

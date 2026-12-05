@@ -53,7 +53,8 @@ final HttpClient _http = newHttpClient(userAgent: product);
 /// repeat their parameter. Network failures throw [Offline], HTTP errors
 /// [SiloError].
 Future<dynamic> request(String address, String path,
-    {String method = 'GET', Params params = const {}, Object? body, Credentials? auth, Duration timeout = const Duration(seconds: 15)}) async {
+    {String method = 'GET', Params params = const {}, Object? body, Credentials? auth, Duration timeout = const Duration(seconds: 15), Cancel? cancel}) async {
+  if (cancel?.cancelled == true) throw const HttpCancelledException();
   final query = <String, List<String>>{
     for (final e in params.entries)
       if (e.value != null) e.key: e.value is List ? [for (final v in e.value as List) '$v'] : ['${e.value}'],
@@ -68,7 +69,7 @@ Future<dynamic> request(String address, String path,
       }
       final r = await req.close();
       return (r.statusCode, await r.transform(utf8.decoder).join());
-    });
+    }, cancel: cancel?.whenCancelled);
     if (status >= 400) {
       var type = '';
       try {

@@ -109,7 +109,10 @@ AgeRating? ageRating(String? rating) {
 /// A tag's id is the value of its library filter, e.g. 1234 in 'collection=1234'.
 String? _filterId(Json t) {
   final filter = t['filter'] as String?;
-  if (filter != null && filter.contains('=')) return filter.split('=')[1];
+  if (filter != null) {
+    final eq = filter.indexOf('=');
+    if (eq >= 0) return filter.substring(eq + 1);
+  }
   return _str(t['id']);
 }
 

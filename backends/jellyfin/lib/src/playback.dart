@@ -94,6 +94,7 @@ class JellyfinPlayback implements PlaybackBackend {
     final known = _orders[id];
     if (known != null) return known;
     final at = id.indexOf(':');
+    if (at <= 0) throw StateError('unknown play queue $id');
     final kind = id.substring(0, at), ref = id.substring(at + 1);
     final ids = switch (kind) {
       'item' => [ref],
@@ -107,8 +108,9 @@ class JellyfinPlayback implements PlaybackBackend {
 
   /// Entries are positions in the order, so a title can appear twice.
   Future<Queue> _windowOf(String id, _Order order, int at) async {
-    final start = max(0, at - _window);
-    final slice = order.ids.sublist(start, min(order.ids.length, at + _window + 1));
+    final start = min(max(0, at - _window), order.ids.length);
+    final end = min(order.ids.length, max(start, at + _window + 1));
+    final slice = order.ids.sublist(start, end);
     final byId = <String, Json>{};
     if (slice.isNotEmpty) {
       final r = await server.get('/Items', {..._user, 'Ids': slice.toSet().join(','), 'Fields': api.list});
@@ -159,7 +161,7 @@ class JellyfinPlayback implements PlaybackBackend {
   }
 
   @override
-  Future<Queue> around(String queue, [String? entry]) async => _windowOf(queue, await _order(queue), entry == null ? 0 : int.parse(entry));
+  Future<Queue> around(String queue, [String? entry]) async => _windowOf(queue, await _order(queue), entry == null ? 0 : (int.tryParse(entry) ?? 0));
 
   Version _sourceOf(Item item, int version) {
     final versions = item.versions ?? const [];
@@ -207,7 +209,8 @@ class JellyfinPlayback implements PlaybackBackend {
     final s = sources.where((m) => m['Id'] == v.id).firstOrNull ?? sources.firstOrNull;
     final transcoding = s?['TranscodingUrl'] as String?;
     if (transcoding == null) throw Exception('Jellyfin can’t convert this item');
-    final url = Uri.parse(server.address).resolve(transcoding);
+    final base = Uri.parse(server.address.endsWith('/') ? server.address : '${server.address}/');
+    final url = base.resolve(transcoding);
     // The proxy authorises Kodi's requests; the start is whole seconds, as
     // the player offsets Kodi's clock by.
     final query = Map<String, String>.of(url.queryParameters)
@@ -219,9 +222,15 @@ class JellyfinPlayback implements PlaybackBackend {
       query['MaxWidth'] = size[0];
       query['MaxHeight'] = size[1];
     }
+    var path = url.replace(queryParameters: query).toString().substring(url.origin.length);
+    final prefix = base.path.endsWith('/') ? base.path.substring(0, base.path.length - 1) : base.path;
+    if (prefix.isNotEmpty && (path == prefix || path.startsWith('$prefix/') || path.startsWith('$prefix?'))) {
+      path = path.substring(prefix.length);
+      if (path.isEmpty || !path.startsWith('/')) path = '/$path';
+    }
     _playing[session] = _Playing(v.id, 'Transcode', audio, subtitle);
     return media.Stream(
-      path: url.replace(queryParameters: query).toString().substring(url.origin.length),
+      path: path,
       burnt: subtitle != 0 && query['SubtitleMethod'] == 'Encode',
       note: query['TranscodeReasons'] ?? '',
     );
@@ -273,6 +282,7 @@ class JellyfinPlayback implements PlaybackBackend {
     final j = (await server.get('/Items/${item.id}', {..._user, 'Fields': 'Id'})) as Map;
     if ((j['UserData'] as Map?)?['Played'] == true) return false;
     await server.send('POST', '/UserPlayedItems/${item.id}', params: _user);
+    api.invalidate();
     return true;
   }
 }
@@ -292,24 +302,36 @@ class _Trickplay implements Thumbs {
 
   static Future<Thumbs?> load(Server server, String item, String source) async {
     final j = (await server.get('/Items/$item', {'userId': server.userId, 'Fields': 'Trickplay'})) as Map;
-    final sizes = [for (final s in (((j['Trickplay'] as Map?)?[source] as Map?) ?? const {}).values) s as Json]
-      ..sort((a, b) => (a['Width'] as num).compareTo(b['Width'] as num));
+    bool valid(Json s) =>
+        ((s['Width'] as num?)?.toInt() ?? 0) > 0 &&
+        ((s['Height'] as num?)?.toInt() ?? 0) > 0 &&
+        ((s['TileWidth'] as num?)?.toInt() ?? 0) > 0 &&
+        ((s['TileHeight'] as num?)?.toInt() ?? 0) > 0 &&
+        ((s['ThumbnailCount'] as num?)?.toInt() ?? 0) > 0 &&
+        ((s['Interval'] as num?)?.toInt() ?? 0) > 0;
+    final sizes = [
+      for (final s in (((j['Trickplay'] as Map?)?[source] as Map?) ?? const {}).values)
+        if (s is Json && valid(s)) s,
+    ]..sort((a, b) => (a['Width'] as num).compareTo(b['Width'] as num));
     // The smallest size at least as wide as the preview, else the widest.
     final info = sizes.where((s) => (s['Width'] as num) >= _previewWidth).firstOrNull ?? sizes.lastOrNull;
-    if (info == null || (info['ThumbnailCount'] ?? 0) == 0 || (info['Interval'] ?? 0) == 0) return null;
+    if (info == null) return null;
     return _Trickplay(server, item, source, info);
   }
 
   @override
   Frame? frameAt(double seconds) {
+    if (!seconds.isFinite) return null;
+    final s = seconds < 0 ? 0.0 : seconds;
     int n(String k) => (_info[k] as num).toInt();
-    final perSheet = n('TileWidth') * n('TileHeight');
-    final i = min((seconds * 1000 / n('Interval')).floor(), n('ThumbnailCount') - 1);
+    final cols = n('TileWidth'), rows = n('TileHeight');
+    final perSheet = cols * rows;
+    final i = (s * 1000 / n('Interval')).floor().clamp(0, n('ThumbnailCount') - 1);
     final place = i % perSheet;
     return Frame(
       url: _server.url('/Videos/$_item/Trickplay/${n('Width')}/${i ~/ perSheet}.jpg', {'MediaSourceId': _source}),
       headers: {'Authorization': authorization(_server.token)},
-      tile: (column: place % n('TileWidth'), row: place ~/ n('TileWidth'), columns: n('TileWidth'), width: n('Width'), height: n('Height')),
+      tile: (column: place % cols, row: place ~/ cols, columns: cols, width: n('Width'), height: n('Height')),
     );
   }
 }

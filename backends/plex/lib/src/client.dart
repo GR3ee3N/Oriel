@@ -51,7 +51,8 @@ Uri withParams(String url, Params params) {
 
 /// A plex.tv or server request; JSON replies are decoded. Network failures
 /// throw [Offline], HTTP errors [PlexError].
-Future<dynamic> request(String url, {String method = 'GET', String? token, Params params = const {}, Duration timeout = const Duration(seconds: 15), bool body = true}) async {
+Future<dynamic> request(String url, {String method = 'GET', String? token, Params params = const {}, Duration timeout = const Duration(seconds: 15), bool body = true, Cancel? cancel}) async {
+  if (cancel?.cancelled == true) throw const HttpCancelledException();
   final full = withParams(url, params);
   final path = Uri.parse(url).path;
   try {
@@ -68,7 +69,7 @@ Future<dynamic> request(String url, {String method = 'GET', String? token, Param
         return null;
       }
       return r.transform(utf8.decoder).join();
-    });
+    }, cancel: cancel?.whenCancelled);
     return text == null ? null : await decodeServerJson(text);
   } on PlexError {
     rethrow;
@@ -106,8 +107,8 @@ Future<Uint8List?> bytes(Uri url, {Map<String, String>? headers, Duration timeou
   }
 }
 
-Future<dynamic> plexTv(String path, {String method = 'GET', String? token, Params params = const {}}) =>
-    request(plexTvBase + path, method: method, token: token, params: params);
+Future<dynamic> plexTv(String path, {String method = 'GET', String? token, Params params = const {}, Cancel? cancel}) =>
+    request(plexTvBase + path, method: method, token: token, params: params, cancel: cancel);
 
 /// Plex server at the highest-priority reachable connection from discovery.
 class Server {
