@@ -35,8 +35,10 @@ class _ShowPageState extends State<ShowPage> {
   // Episodes of the only season, for its row, or of the first season when
   // the server names no next episode, for the main button.
   Load<({String season, List<Item> list})>? episodes;
+  String? _episodesFor;
   // The main button's episode with its streams, for the badges.
   Load<Item?>? targetFull;
+  String? _targetFullId;
   bool more_ = false, description = false;
   double scroll = 0;
   FocusEntry? _play;
@@ -69,13 +71,20 @@ class _ShowPageState extends State<ShowPage> {
 
   void _changed() {
     final want = _episodeSeason();
-    if (want != null && episodes == null) {
-      episodes = Load(() async => (season: want, list: await provider().children(want)))..addListener(_changed);
+    if (want != _episodesFor) {
+      episodes?.removeListener(_changed);
+      episodes?.dispose();
+      episodes = want == null ? null : (Load(() async => (season: want, list: await provider().children(want)))..addListener(_changed));
+      _episodesFor = want;
     }
     final target = _target();
-    if (target != null && targetFull?.value?.id != target.id && (targetFull == null || !targetFull!.loading)) {
+    if (target?.id != _targetFullId) {
+      targetFull?.removeListener(_changed);
       targetFull?.dispose();
-      targetFull = Load<Item?>(() => provider().item(target.id).catchError((Object _) => null), reload: false)..addListener(_changed);
+      _targetFullId = target?.id;
+      targetFull = target == null
+          ? null
+          : (Load<Item?>(() => provider().item(target.id).catchError((Object _) => null), reload: false)..addListener(_changed));
     }
     if (mounted) setState(() {});
   }
@@ -87,7 +96,9 @@ class _ShowPageState extends State<ShowPage> {
     final tile = id == null ? null : _seasonTiles[id];
     final now = nav.current.value;
     if (tile == null || now == null || now == tile || !_seasonTiles.containsValue(now)) return;
-    afterFrame(() => nav.focusOn(tile));
+    afterFrame(() {
+      if (mounted && tile.connected) nav.focusOn(tile);
+    });
   }
 
   Item? get _next => show.value?.item.next;
@@ -163,7 +174,7 @@ class _ShowPageState extends State<ShowPage> {
           ),
         if (description) Reader(title: clean(s.item.title), text: s.item.summary ?? '', onClose: () => setState(() => description = false)),
       ],
-      Positioned(right: D.safeX, top: 64, child: DetailHead(down: () => _play)),
+      Positioned(right: D.safeX, top: 64, child: DetailHead(down: () => _play?.connected == true ? _play : null)),
     ]);
   }
 

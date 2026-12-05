@@ -53,6 +53,7 @@ class _OsdState extends State<Osd> {
   // full controls don't flash.
   Prompt? _lastPrompt;
   bool _going = false;
+  String? _playbackId;
 
   @override
   void initState() {
@@ -81,8 +82,15 @@ class _OsdState extends State<Osd> {
     if (!osd && _wasOsd) {
       expanded = false;
       target = null;
+      thumb = null;
       menu = null;
       strip = null;
+    }
+    final id = player.current?.id;
+    if (id != _playbackId) {
+      _playbackId = id;
+      target = null;
+      thumb = null;
     }
     final shown = osd || _wasOsd;
     _wasOsd = osd;
@@ -134,8 +142,9 @@ class _OsdState extends State<Osd> {
       setState(() => thumb = null);
       return true;
     }
+    final playbackId = player.current?.id;
     player.thumbs().then((b) {
-      if (mounted && target == at) setState(() => thumb = b?.frameAt(at));
+      if (mounted && target == at && player.current?.id == playbackId) setState(() => thumb = b?.frameAt(at));
     });
     return true;
   }
@@ -144,7 +153,10 @@ class _OsdState extends State<Osd> {
     final at = target;
     if (at == null) return;
     player.seekTo(at);
-    _set(() => target = null);
+    _set(() {
+      target = null;
+      thumb = null;
+    });
   }
 
   List<StripPage> get _pages {
@@ -178,7 +190,12 @@ class _OsdState extends State<Osd> {
         label: label,
         onSelect: onSelect,
         onFocus: () {
-          if (target != null) _set(() => target = null);
+          if (target != null || thumb != null) {
+            _set(() {
+              target = null;
+              thumb = null;
+            });
+          }
         },
         onArrow: (d) {
           final from = nav.current.value;
@@ -273,7 +290,12 @@ class _OsdState extends State<Osd> {
                       valueListenable: player.introIn,
                       builder: (_, left, _) => left == null
                           ? const SizedBox.shrink()
-                          : _CountdownFill(duration: const Duration(seconds: introAfter), playing: playing, color: _alpha(0.3)),
+                          : _CountdownFill(
+                              duration: const Duration(seconds: introAfter),
+                              initial: ((introAfter - left) / introAfter).clamp(0.0, 1.0),
+                              playing: playing,
+                              color: _alpha(0.3),
+                            ),
                     ),
                   ),
                 Row(mainAxisSize: MainAxisSize.min, children: [
@@ -309,7 +331,13 @@ class _OsdState extends State<Osd> {
                     height: 6,
                     clipBehavior: Clip.antiAlias,
                     decoration: BoxDecoration(color: _alpha(0.25), borderRadius: BorderRadius.circular(3)),
-                    child: _CountdownFill(duration: const Duration(seconds: nextAfter), playing: playing, reverse: true, color: _white),
+                    child: _CountdownFill(
+                      duration: const Duration(seconds: nextAfter),
+                      initial: ((player.nextIn.value ?? nextAfter) / nextAfter).clamp(0.0, 1.0),
+                      playing: playing,
+                      reverse: true,
+                      color: _white,
+                    ),
                   ),
                 );
               }
@@ -512,7 +540,14 @@ class _OsdState extends State<Osd> {
                     Positioned.fill(child: ColoredBox(color: _alpha(0.25))),
                     // The intro and every credits marker, as lighter stretches.
                     for (final m in [if (p.intro != null) p.intro!, ...p.allCredits])
-                      Positioned(left: x(m.start / 1000), width: x(m.end / 1000) - x(m.start / 1000), top: 0, bottom: 0, child: ColoredBox(color: _alpha(0.45))),
+                      if (m.end > m.start)
+                        Positioned(
+                          left: x(m.start / 1000),
+                          width: (x(m.end / 1000) - x(m.start / 1000)).clamp(0, w),
+                          top: 0,
+                          bottom: 0,
+                          child: ColoredBox(color: _alpha(0.45)),
+                        ),
                     Positioned.fill(
                       child: ValueListenableBuilder<AppState>(
                         valueListenable: appState,
@@ -567,7 +602,6 @@ class _OsdState extends State<Osd> {
                 if (label) ...[
                   const SizedBox(width: 12),
                   TweenAnimationBuilder<double>(
-                    key: ValueKey('$name/$focused'),
                     tween: Tween(begin: 0, end: 1),
                     duration: const Duration(milliseconds: 200),
                     curve: ease,
@@ -614,18 +648,23 @@ class _OsdState extends State<Osd> {
 
 /// A countdown fill bar driven by an [AnimationController], paused with playback.
 class _CountdownFill extends StatefulWidget {
-  const _CountdownFill({required this.duration, required this.playing, required this.color, this.reverse = false});
+  const _CountdownFill({required this.duration, required this.playing, required this.color, this.reverse = false, this.initial});
   final Duration duration;
   final bool playing;
   final Color color;
   final bool reverse;
+  final double? initial;
 
   @override
   State<_CountdownFill> createState() => _CountdownFillState();
 }
 
 class _CountdownFillState extends State<_CountdownFill> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(vsync: this, duration: widget.duration, value: widget.reverse ? 1 : 0);
+  late final _c = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+    value: (widget.initial ?? (widget.reverse ? 1.0 : 0.0)).clamp(0.0, 1.0),
+  );
 
   void _drive() {
     if (!widget.playing) {
@@ -647,7 +686,7 @@ class _CountdownFillState extends State<_CountdownFill> with SingleTickerProvide
   void didUpdateWidget(_CountdownFill old) {
     super.didUpdateWidget(old);
     if (old.duration != widget.duration) _c.duration = widget.duration;
-    _drive();
+    if (old.playing != widget.playing || old.reverse != widget.reverse || old.duration != widget.duration) _drive();
   }
 
   @override

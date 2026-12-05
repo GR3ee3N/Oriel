@@ -55,4 +55,4 @@ class Store {
 }
 
 /// The app's saved settings.
-final store = Store.instance;
+Store store = Store.instance;

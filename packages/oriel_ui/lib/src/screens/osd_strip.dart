@@ -45,7 +45,6 @@ class Strip extends StatefulWidget {
 }
 
 class _StripState extends State<Strip> {
-  final Playback p = player.current!;
   final _cards = <String, FocusEntry>{};
   int first = 0;
   // The focused card's key and index; entries loaded before the window move
@@ -54,10 +53,19 @@ class _StripState extends State<Strip> {
   int _focusedAt = 0;
   bool _opened = false;
   int _chapter = -1;
+  String? _playbackId;
+
+  Playback? get _p => player.current;
 
   int get _at => widget.pages.indexOf(widget.page);
 
   List<String> _keys = const [];
+
+  int _clampFirst(int value) {
+    final q = widget.page == StripPage.queue ? player.queue : null;
+    final count = _keys.length + (q != null && moreAfter(q) ? 1 : 0);
+    return value.clamp(0, (count - _shown).clamp(0, 1 << 30));
+  }
 
   @override
   void initState() {
@@ -88,6 +96,8 @@ class _StripState extends State<Strip> {
 
   void _onAppState() {
     if (widget.page != StripPage.chapters) return;
+    final p = _p;
+    if (p == null) return;
     final now = currentChapter(p.chapters, appState.value.player.time);
     if (now == _chapter) return;
     _chapter = now;
@@ -100,15 +110,34 @@ class _StripState extends State<Strip> {
   }
 
   void _sync() {
+    final p = _p;
+    if (p == null) {
+      _keys = const [];
+      first = 0;
+      return;
+    }
     if (widget.page == StripPage.chapters) {
+      if (_playbackId != null && _playbackId != p.id) {
+        _opened = false;
+        _focusedKey = null;
+        _focusedAt = 0;
+        _cards.clear();
+      }
+      _playbackId = p.id;
       final now = currentChapter(p.chapters, appState.value.player.time);
       _chapter = now;
       _keys = [for (final c in p.chapters) 'c${c.n}'];
+      first = _clampFirst(first);
       _open(now.clamp(0, 1 << 30));
       return;
     }
+    _playbackId = p.id;
     final q = player.queue;
-    if (q == null) return;
+    if (q == null) {
+      _keys = const [];
+      first = 0;
+      return;
+    }
     final playingAt = q.entries.indexWhere((e) => e.entry == p.entry);
     _keys = [for (final e in q.entries) e.entry];
     // Entries loaded before the window move the focused card along.
@@ -116,10 +145,11 @@ class _StripState extends State<Strip> {
     if (fk != null) {
       final i = _keys.indexOf(fk);
       if (i >= 0 && i != _focusedAt) {
-        first += i - _focusedAt;
+        first = _clampFirst(first + i - _focusedAt);
         _focusedAt = i;
       }
     }
+    first = _clampFirst(first);
     _open(playingAt.clamp(0, 1 << 30));
   }
 
@@ -142,16 +172,16 @@ class _StripState extends State<Strip> {
   }
 
   // Keep the focused card in view with one card of context on either side.
-  void _place(int i) => setState(() => first = i <= first ? (i - 1).clamp(0, 1 << 30) : (i >= first + _shown - 1 ? i - _shown + 2 : first));
+  void _place(int i) => setState(() => first = _clampFirst(i <= first ? i - 1 : (i >= first + _shown - 1 ? i - _shown + 2 : first)));
 
   // Open on card [i] once it has mounted.
   void _open(int i) {
-    if (_opened) return;
+    if (_opened || _keys.isEmpty) return;
     _opened = true;
-    first = (i - 1).clamp(0, 1 << 30);
+    first = _clampFirst(i - 1);
     afterFrame(() {
       final e = i < _keys.length ? _cards[_keys[i]] : null;
-      if (mounted && e != null) nav.focusOn(e);
+      if (mounted && e != null && e.connected) nav.focusOn(e);
     });
   }
 
@@ -218,6 +248,8 @@ class _StripState extends State<Strip> {
   Widget build(BuildContext context) => BackHandler(onBack: widget.onClose, child: widget.page == StripPage.chapters ? _chapters() : _queue());
 
   Widget _chapters() {
+    final p = _p;
+    if (p == null) return const SizedBox.shrink();
     final now = currentChapter(p.chapters, appState.value.player.time);
     return _layout(
       t('player.position', {'n': (now + 1).clamp(1, 1 << 30), 'total': p.chapters.length}),
@@ -242,16 +274,18 @@ class _StripState extends State<Strip> {
   }
 
   Widget _queue() {
-    final q = player.queue!;
+    final p = _p;
+    final q = player.queue;
+    if (p == null || q == null) return const SizedBox.shrink();
     final playingAt = q.entries.indexWhere((e) => e.entry == p.entry);
     final n = position(q, p.entry) ?? 1;
     final count = t(q.shuffled ? 'player.shuffled' : 'player.position', {'n': n, 'total': q.total});
     // Load more of the queue as focus nears either end of the loaded window.
     void near(int i) {
-      final entries = player.queue?.entries ?? const [];
-      if (entries.isEmpty) return;
-      if (i >= entries.length - 4 && moreAfter(player.queue!)) player.loadAround(entries.last.entry);
-      if (i <= 3 && moreBefore(player.queue!)) player.loadAround(entries.first.entry);
+      final cur = player.queue;
+      if (cur == null || cur.entries.isEmpty) return;
+      if (i >= cur.entries.length - 4 && moreAfter(cur)) player.loadAround(cur.entries.last.entry);
+      if (i <= 3 && moreBefore(cur)) player.loadAround(cur.entries.first.entry);
     }
 
     return _layout(count, [
@@ -268,7 +302,7 @@ class _StripState extends State<Strip> {
             pic: Stack(fit: StackFit.expand, children: [
               _image(still(m), m, _num(m.kind == Kind.episode ? 'E${m.number ?? ''}' : '')),
               if (playing) _tag(t('player.playing')),
-              if (i == playingAt + 1) _tag(t('player.nextTag'), soft: true),
+              if (playingAt >= 0 && i == playingAt + 1) _tag(t('player.nextTag'), soft: true),
               if (playing)
                 Positioned(
                   left: 0,

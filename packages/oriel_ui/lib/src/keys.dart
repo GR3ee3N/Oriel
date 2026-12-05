@@ -63,11 +63,18 @@ enum RemoteKey {
   static RemoteKey? parse(String wire) => _byWire[wire];
 }
 
-/// Call [handler] with each recognized remote key. Call once.
-void listenKeys(void Function(RemoteKey key) handler) => bridge.onKey = (raw) {
-      final key = RemoteKey.parse(raw);
-      if (key != null) handler(key);
-    };
+/// Call [handler] with each recognized remote key. Returns a function that detaches it.
+void Function() listenKeys(void Function(RemoteKey key) handler) {
+  void listener(String raw) {
+    final key = RemoteKey.parse(raw);
+    if (key != null) handler(key);
+  }
+
+  bridge.onKey = listener;
+  return () {
+    if (identical(bridge.onKey, listener)) bridge.onKey = null;
+  };
+}
 
 // Screens that read keys themselves, such as the PIN pad's digits. The
 // latest hook sees a key first; returning true keeps it from the rest.

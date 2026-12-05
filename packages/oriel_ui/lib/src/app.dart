@@ -24,15 +24,18 @@ class OrielApp extends StatefulWidget {
 class _OrielAppState extends State<OrielApp> {
   final _view = GlobalKey<PlaybackViewState>();
   late final Listenable _watched = Listenable.merge([appSteady, session, stack]);
+  late final void Function() _stopState;
+  late final void Function() _stopFonts;
+  late final void Function() _stopKeys;
 
   @override
   void initState() {
     super.initState();
-    watchState();
+    _stopState = watchState();
     _watched.addListener(_adopt);
     _watched.addListener(_saverFollows);
-    watchFonts();
-    listenKeys(_onKey);
+    _stopFonts = watchFonts();
+    _stopKeys = listenKeys(_onKey);
     bridge.connect();
     player.attach();
     start();
@@ -44,7 +47,11 @@ class _OrielAppState extends State<OrielApp> {
   void dispose() {
     _watched.removeListener(_adopt);
     _watched.removeListener(_saverFollows);
+    _stopKeys();
+    _stopFonts();
+    _stopState();
     _idle?.cancel();
+    _saver.dispose();
     super.dispose();
   }
 
@@ -52,11 +59,11 @@ class _OrielAppState extends State<OrielApp> {
   String? _adopted;
   void _adopt() {
     final k = appState.value.player;
-    final key = '${session.phase}/${k.session}';
-    if (key == _adopted) return;
-    _adopted = key;
     final meta = k.meta, id = k.session;
     if (session.phase != Phase.ready || k.state == PlayerState.idle || meta == null || id == null || player.current != null) return;
+    final key = '${session.phase}/$id';
+    if (key == _adopted) return;
+    _adopted = key;
     player.adopt(meta, id).catchError((Object e) => log('adopt: $e'));
   }
 
@@ -202,12 +209,6 @@ class _OrielAppState extends State<OrielApp> {
                     )
                   : const SizedBox.shrink(),
             ),
-            Positioned.fill(
-              child: ValueListenableBuilder(
-                valueListenable: _saver,
-                builder: (_, on, _) => on ? const Screensaver() : const SizedBox.shrink(),
-              ),
-            ),
           ]);
         },
       );
@@ -230,7 +231,17 @@ class _OrielAppState extends State<OrielApp> {
                 child: ListenableBuilder(
                   listenable: prefs,
                   builder: (_, child) => AppTheme(data: prefs.theme, child: child!),
-                  child: TextFonts(child: Overlay.wrap(child: _body())),
+                  child: TextFonts(
+                    child: Stack(children: [
+                      Positioned.fill(child: Overlay.wrap(child: _body())),
+                      Positioned.fill(
+                        child: ValueListenableBuilder(
+                          valueListenable: _saver,
+                          builder: (_, on, _) => on ? const Screensaver() : const SizedBox.shrink(),
+                        ),
+                      ),
+                    ]),
+                  ),
                 ),
               ),
             ),

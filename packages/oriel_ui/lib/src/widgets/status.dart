@@ -69,7 +69,7 @@ class DetailHead extends StatelessWidget {
           onArrow: (d) {
             if (d != Direction.down) return false;
             final target = down?.call();
-            if (target == null) return false;
+            if (target == null || !target.connected) return false;
             nav.focusOn(target);
             return true;
           },

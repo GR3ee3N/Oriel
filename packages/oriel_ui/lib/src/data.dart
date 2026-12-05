@@ -53,9 +53,17 @@ final appState = ValueNotifier<AppState>(bridge.state);
 final appSteady = ValueNotifier<AppState>(bridge.state);
 
 void Function()? _stopState;
-void watchState() {
-  _stopState ??= bridge.onState((s) {
+void Function() watchState() {
+  _stopState?.call();
+  final stop = bridge.onState((s) {
     appState.value = s;
     if (!s.timeOnly) appSteady.value = s;
   });
+  _stopState = stop;
+  return () {
+    if (_stopState == stop) {
+      _stopState = null;
+      stop();
+    }
+  };
 }

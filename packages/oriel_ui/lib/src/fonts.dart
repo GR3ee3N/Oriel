@@ -28,6 +28,7 @@ class _Face {
 
   /// Start and end code points, in pairs, ascending.
   final List<int> ranges;
+  bool loading = false;
   bool loaded = false;
 
   bool covers(int c) {
@@ -130,7 +131,33 @@ void answerFonts(bool download) {
 
 int fontsSize() => ((appState.value.fonts?.size ?? 0) / 1e6).round();
 
-File _file(String name) => File('$dataDir/fonts/$name');
+/// Override for tests to point font loading at a temporary folder.
+String? fontsDirOverride;
+
+File _file(String name) => File('${fontsDirOverride ?? '$dataDir/fonts'}/$name');
+
+bool _validScript(String s) {
+  try {
+    RegExp('\\p{Script=$s}', unicode: true);
+    return true;
+  } on FormatException {
+    return false;
+  }
+}
+
+RegExp? _buildScriptPattern(List<String> scripts) {
+  if (scripts.isEmpty) return null;
+  try {
+    return RegExp('[${scripts.map((s) => '\\p{Script=$s}').join()}]', unicode: true);
+  } on FormatException catch (e) {
+    log('fonts: $e');
+    final valid = [
+      for (final s in scripts)
+        if (_validScript(s)) '\\p{Script=$s}',
+    ];
+    return valid.isEmpty ? null : RegExp('[${valid.join()}]', unicode: true);
+  }
+}
 
 List<_Face> _parse(String json) => [
       for (final f in ((jsonDecode(json) as Map)['faces'] as List).cast<Map>())
@@ -140,15 +167,15 @@ List<_Face> _parse(String json) => [
     ];
 
 /// Follow the add-on's fonts: read the slice list whenever another version
-/// is installed, and log download errors. Call once at startup.
-void watchFonts() {
+/// is installed, and log download errors. Returns a function that stops watching.
+void Function() watchFonts() {
   String? error;
-  appSteady.addListener(() {
+  void onState() {
     final f = appState.value.fonts;
     final scripts = f?.scripts ?? const <String>[];
     if (!listEquals(_scripts, scripts)) {
       _scripts = scripts;
-      _missingScript = scripts.isEmpty ? null : RegExp('[${scripts.map((s) => '\\p{Script=$s}').join()}]', unicode: true);
+      _missingScript = _buildScriptPattern(scripts);
       _checkOffer(_seen);
     }
     final e = f?.error;
@@ -160,7 +187,10 @@ void watchFonts() {
     _faces = const [];
     _setFonts();
     if (v != null) _read(v);
-  });
+  }
+
+  appSteady.addListener(onState);
+  return () => appSteady.removeListener(onState);
 }
 
 Future<void> _read(String version) async {
@@ -183,27 +213,41 @@ void _need(Iterable<int> chars) {
   final wanted = <_Face>{};
   for (final c in chars) {
     final first = _faceFor(c);
-    if (first != null && !first.loaded) wanted.add(first);
+    if (first != null && !first.loaded && !first.loading) wanted.add(first);
   }
   if (wanted.isEmpty) return;
   for (final f in wanted) {
-    f.loaded = true;
+    f.loading = true;
   }
   final faces = _faces, version = _version;
   _loading = _loading.then((_) async {
-    for (final f in wanted) {
-      try {
-        final loader = FontLoader(f.name);
-        for (final file in f.files) {
-          loader.addFont(_file(file).readAsBytes().then(ByteData.sublistView));
-        }
+    var changed = false;
+    try {
+      for (final f in wanted) {
         if (version != _version) return;
-        await loader.load();
-      } catch (e) {
-        log('fonts: ${f.name}: $e');
+        try {
+          final loader = FontLoader(f.name);
+          for (final file in f.files) {
+            loader.addFont(_file(file).readAsBytes().then(ByteData.sublistView));
+          }
+          await loader.load();
+          if (version != _version) return;
+          f.loaded = true;
+          changed = true;
+        } catch (e) {
+          log('fonts: ${f.name}: $e');
+        } finally {
+          f.loading = false;
+        }
+      }
+      if (changed && identical(faces, _faces)) _setFonts();
+    } catch (e) {
+      log('fonts: $e');
+    } finally {
+      for (final f in wanted) {
+        f.loading = false;
       }
     }
-    if (identical(faces, _faces)) _setFonts();
   });
 }
 
