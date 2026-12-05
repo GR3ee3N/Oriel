@@ -100,6 +100,7 @@ Artwork _artwork(Json j) {
   final type = j['Type'];
   final episodic = type == 'Episode' || type == 'Season';
   final hashes = ((j['ImageBlurHashes'] as Map?)?['Backdrop'] as Map?) ?? const {};
+  final blurHash = hashes[backdropTag ?? parentBackdrop ?? ''];
   return Artwork(
     image: _ref(j['Id'], 'Primary', tags['Primary']),
     backdrop: _ref(j['Id'], 'Backdrop', backdropTag) ?? _ref(j['ParentBackdropItemId'], 'Backdrop', parentBackdrop),
@@ -107,7 +108,7 @@ Artwork _artwork(Json j) {
     showImage: episodic ? _ref(j['SeriesId'], 'Primary', j['SeriesPrimaryImageTag']) : null,
     showBackdrop: episodic ? _ref(j['ParentBackdropItemId'], 'Backdrop', parentBackdrop) : null,
     seasonImage: type == 'Episode' ? _ref(j['ParentPrimaryImageItemId'], 'Primary', j['ParentPrimaryImageTag']) : null,
-    colors: corners(hashes[backdropTag ?? parentBackdrop ?? ''] as String?),
+    lazyColors: blurHash is String && blurHash.isNotEmpty ? LazyCorners(() => corners(blurHash)) : null,
   );
 }
 

@@ -171,9 +171,11 @@ Corners? corners(String? hash) {
   return Corners(rgb(fx0, fy0), rgb(fx1, fy0), rgb(fx1, fy1), rgb(fx0, fy1));
 }
 
-/// A raw RGBA image of the blurred hash, or null if the hash can't be decoded.
-RgbaImage? blurImage(String? hash) {
+/// A lazily decoded blurred image of the hash, or null when absent.
+LazyRgbaImage? blurImage(String? hash) {
   if (hash == null || hash.isEmpty) return null;
-  final d = decode(hash);
-  return d == null ? null : RgbaImage(hash, d.w, d.h, d.rgba);
+  return LazyRgbaImage(hash, () {
+    final d = decode(hash);
+    return d == null ? null : (width: d.w, height: d.h, rgba: d.rgba);
+  });
 }

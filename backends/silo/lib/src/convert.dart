@@ -143,6 +143,8 @@ Marker? _marker(MarkerKind kind, Object? m, int duration) {
   return Marker(kind, (start * 1000).round(), endMs, isFinal: kind == MarkerKind.credits && duration > 0 && endMs >= duration - 5000);
 }
 
+LazyCorners? _lazyCorners(Object? hash) => hash is String && hash.isNotEmpty ? LazyCorners(() => corners(hash)) : null;
+
 Artwork _artwork(Json j) {
   final poster = art(j['poster_url'], j['poster_thumbhash']);
   final backdrop = art(j['backdrop_url'], j['backdrop_thumbhash']);
@@ -159,7 +161,7 @@ Artwork _artwork(Json j) {
       showBackdrop: showBackdrop,
       backdrop: showBackdrop,
       logo: art(j['logo_url']),
-      colors: corners((j['series_backdrop_thumbhash'] ?? (backdropStill ? null : j['backdrop_thumbhash'])) as String?),
+      lazyColors: _lazyCorners(j['series_backdrop_thumbhash'] ?? (backdropStill ? null : j['backdrop_thumbhash'])),
     );
   }
   final season = j['type'] == 'season';
@@ -169,7 +171,7 @@ Artwork _artwork(Json j) {
     logo: art(j['logo_url']),
     showImage: season ? seriesPoster : null,
     showBackdrop: season ? seriesBackdrop : null,
-    colors: corners((j['backdrop_thumbhash'] ?? j['series_backdrop_thumbhash']) as String?),
+    lazyColors: _lazyCorners(j['backdrop_thumbhash'] ?? j['series_backdrop_thumbhash']),
   );
 }
 
@@ -210,7 +212,8 @@ Item episode(Json e, Item parent) {
       seasonImage: parent.art.image,
       backdrop: parent.art.showBackdrop,
       showBackdrop: parent.art.showBackdrop,
-      colors: parent.art.colors,
+      colors: parent.art.lazyColors == null ? parent.art.colors : null,
+      lazyColors: parent.art.lazyColors,
     ),
   );
 }

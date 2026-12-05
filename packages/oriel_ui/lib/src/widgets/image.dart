@@ -14,10 +14,28 @@ import 'package:oriel_media/oriel_media.dart';
 ImageProvider imageProvider(ImageSource source) => switch (source) {
       UrlImage(:final url, :final headers) => NetworkImage(url, headers: headers),
       RgbaImage() => _RgbaImageProvider(source),
+      LazyRgbaImage() => _LazyRgbaImageProvider(source),
     };
 
 /// A plain network image URL, e.g. for profile avatars and trickplay sheets.
 ImageProvider netImage(String url, {Map<String, String>? headers}) => NetworkImage(url, headers: headers);
+
+Future<ImageInfo> _decodeRgba(Uint8List rgba, int width, int height) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(rgba);
+  final descriptor = ui.ImageDescriptor.raw(buffer, width: width, height: height, pixelFormat: ui.PixelFormat.rgba8888);
+  try {
+    final codec = await descriptor.instantiateCodec();
+    try {
+      final frame = await codec.getNextFrame();
+      return ImageInfo(image: frame.image);
+    } finally {
+      codec.dispose();
+    }
+  } finally {
+    descriptor.dispose();
+    buffer.dispose();
+  }
+}
 
 class _RgbaImageProvider extends ImageProvider<_RgbaImageProvider> {
   const _RgbaImageProvider(this.source);
@@ -28,27 +46,34 @@ class _RgbaImageProvider extends ImageProvider<_RgbaImageProvider> {
 
   @override
   ImageStreamCompleter loadImage(_RgbaImageProvider key, ImageDecoderCallback decode) =>
-      OneFrameImageStreamCompleter(_load());
-
-  Future<ImageInfo> _load() async {
-    final buffer = await ui.ImmutableBuffer.fromUint8List(source.rgba);
-    final descriptor = ui.ImageDescriptor.raw(buffer, width: source.width, height: source.height, pixelFormat: ui.PixelFormat.rgba8888);
-    try {
-      final codec = await descriptor.instantiateCodec();
-      try {
-        final frame = await codec.getNextFrame();
-        return ImageInfo(image: frame.image);
-      } finally {
-        codec.dispose();
-      }
-    } finally {
-      descriptor.dispose();
-      buffer.dispose();
-    }
-  }
+      OneFrameImageStreamCompleter(_decodeRgba(source.rgba, source.width, source.height));
 
   @override
   bool operator ==(Object other) => other is _RgbaImageProvider && other.source == source;
+
+  @override
+  int get hashCode => source.hashCode;
+}
+
+class _LazyRgbaImageProvider extends ImageProvider<_LazyRgbaImageProvider> {
+  const _LazyRgbaImageProvider(this.source);
+  final LazyRgbaImage source;
+
+  @override
+  Future<_LazyRgbaImageProvider> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_LazyRgbaImageProvider key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(_load());
+
+  Future<ImageInfo> _load() async {
+    final decoded = source.decode();
+    if (decoded == null) throw StateError('invalid image data');
+    return _decodeRgba(decoded.rgba, decoded.width, decoded.height);
+  }
+
+  @override
+  bool operator ==(Object other) => other is _LazyRgbaImageProvider && other.source == source;
 
   @override
   int get hashCode => source.hashCode;

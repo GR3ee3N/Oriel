@@ -83,6 +83,8 @@ String _headersDigest(Map<String, String> h) {
   return '${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
 }
 
+typedef DecodedRgba = ({int width, int height, Uint8List rgba});
+
 class RgbaImage extends ImageSource {
   const RgbaImage(this.key, this.width, this.height, this.rgba);
   final String key;
@@ -99,6 +101,23 @@ class RgbaImage extends ImageSource {
   int get hashCode => key.hashCode;
 }
 
+/// An image decoded to RGBA only on first load (such as a ThumbHash blur on
+/// an [ImageCache] miss), keeping decoding off widget builds.
+class LazyRgbaImage extends ImageSource {
+  const LazyRgbaImage(this.key, this.decode);
+  final String key;
+  final DecodedRgba? Function() decode;
+
+  @override
+  String get cacheKey => 'rgba:$key';
+
+  @override
+  bool operator ==(Object other) => other is LazyRgbaImage && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
 /// Four artwork corner colours as packed 24-bit RGB ints (0xRRGGBB).
 class Corners {
   const Corners(this.topLeft, this.topRight, this.bottomRight, this.bottomLeft);
@@ -107,8 +126,26 @@ class Corners {
   static int parseHex(Object? hex) => hex is String ? (int.tryParse(hex, radix: 16) ?? 0) & 0xffffff : 0;
 }
 
+/// Defers decoding backdrop corner colours until an item is focused or opened.
+class LazyCorners {
+  LazyCorners(this._compute);
+  Corners? Function()? _compute;
+  Corners? _value;
+
+  Corners? get value {
+    final compute = _compute;
+    if (compute != null) {
+      _compute = null;
+      _value = compute();
+    }
+    return _value;
+  }
+}
+
 class Artwork {
-  const Artwork({this.image, this.backdrop, this.logo, this.showImage, this.showBackdrop, this.seasonImage, this.colors});
+  const Artwork({this.image, this.backdrop, this.logo, this.showImage, this.showBackdrop, this.seasonImage, Corners? colors, LazyCorners? lazyColors})
+      : _colors = colors,
+        _lazyColors = lazyColors;
 
   /// The item's own poster; a still for episodes.
   final ArtRef? image;
@@ -121,7 +158,14 @@ class Artwork {
 
   /// The season's poster, for episodes.
   final ArtRef? seasonImage;
-  final Corners? colors;
+  final Corners? _colors;
+  final LazyCorners? _lazyColors;
+
+  /// Deferred corner-colour holder, shared without forcing decoding.
+  LazyCorners? get lazyColors => _lazyColors;
+
+  /// Four backdrop corner colours, decoded on first read when provided lazily.
+  Corners? get colors => _colors ?? _lazyColors?.value;
 
   Artwork copyWith({ArtRef? image, ArtRef? backdrop, ArtRef? showImage, ArtRef? showBackdrop}) => Artwork(
         image: image ?? this.image,
@@ -130,7 +174,8 @@ class Artwork {
         showImage: showImage ?? this.showImage,
         showBackdrop: showBackdrop ?? this.showBackdrop,
         seasonImage: seasonImage,
-        colors: colors,
+        colors: _colors,
+        lazyColors: _lazyColors,
       );
 }
 
