@@ -19,7 +19,7 @@ Queue merge(Queue have, Queue got) {
     }
   }
   final keys = entries.keys.toList()..sort();
-  return Queue(id: got.id, total: got.total, shuffled: got.shuffled, start: first, entries: [for (final k in keys) entries[k]!]);
+  return Queue(id: got.id, total: got.total, shuffled: got.shuffled, start: first < 0 ? 0 : first, entries: [for (final k in keys) entries[k]!]);
 }
 
 /// Index of the entry in the loaded window.

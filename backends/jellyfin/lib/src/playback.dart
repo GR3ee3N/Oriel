@@ -198,8 +198,8 @@ class JellyfinPlayback implements PlaybackBackend {
     }, params: {
       ..._user,
       'MediaSourceId': v.id,
-      'AudioStreamIndex': audio,
-      'SubtitleStreamIndex': subtitle == 0 ? -1 : subtitle,
+      if (audio != 0) 'AudioStreamIndex': audio - 1,
+      'SubtitleStreamIndex': subtitle == 0 ? -1 : subtitle - 1,
       'MaxStreamingBitrate': bitrate,
       'StartTimeTicks': at * _ticks,
     })) as Map;
@@ -249,8 +249,8 @@ class JellyfinPlayback implements PlaybackBackend {
       'IsPaused': state == PlayState.paused,
       'PlayMethod': p.method,
       'CanSeek': true,
-      if (p.audio != 0) 'AudioStreamIndex': p.audio,
-      'SubtitleStreamIndex': p.subtitle == 0 ? -1 : p.subtitle,
+      if (p.audio != 0) 'AudioStreamIndex': p.audio - 1,
+      'SubtitleStreamIndex': p.subtitle == 0 ? -1 : p.subtitle - 1,
     };
     if (state == PlayState.stopped) {
       _playing.remove(session);

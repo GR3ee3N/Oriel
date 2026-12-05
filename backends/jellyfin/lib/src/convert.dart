@@ -192,7 +192,8 @@ AudioStream _audioStream(Json s, int? preferred) {
   final layout = _channels(s);
   final index = _int(s['Index'])!;
   return AudioStream(
-    id: index,
+    // Shift stream index by 1 so FFmpeg stream 0 does not collide with the "none" sentinel (0).
+    id: index + 1,
     index: index,
     atmos: _atmos.hasMatch(named),
     dtsx: _dtsx.hasMatch(named),
@@ -212,7 +213,8 @@ SubtitleStream _subtitleStream(Json s, int? preferred, String files) {
   final index = _int(s['Index'])!;
   final c = _codec(s['Codec']);
   return SubtitleStream(
-    id: index,
+    // Shift stream index by 1 so FFmpeg stream 0 does not collide with subtitles off (0).
+    id: index + 1,
     index: index,
     forced: s['IsForced'] == true,
     hearingImpaired: s['IsHearingImpaired'] == true,

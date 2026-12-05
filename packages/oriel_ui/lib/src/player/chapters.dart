@@ -25,7 +25,7 @@ final _generic = RegExp(r'^\s*(chapter|kapitel|chapitre|capitolo|cap[ií]tulo|ho
 List<ChapterMark> chaptersFor(Item item, int index) {
   final list = item.chapters ?? const <Chapter>[];
   final versions = item.versions ?? const <Version>[];
-  if (list.isEmpty || index >= versions.length) return const [];
+  if (list.isEmpty || index < 0 || index >= versions.length) return const [];
   final version = versions[index];
   final owners = {for (final c in list) if (c.version != null && c.version!.isNotEmpty) c.version!};
   if (owners.isNotEmpty ? !owners.contains(version.id) : versions.length > 1) return const [];
@@ -33,7 +33,15 @@ List<ChapterMark> chaptersFor(Item item, int index) {
   final seen = <double>{};
   final marks = [
     for (final c in list)
-      (title: c.title != null && !_generic.hasMatch(c.title!) ? c.title!.trim() : null, start: c.start / 1000, thumb: c.image),
+      if (owners.isEmpty || c.version == version.id)
+        (
+          title: switch (c.title?.trim()) {
+            final t? when t.isNotEmpty && !_generic.hasMatch(t) => t,
+            _ => null,
+          },
+          start: c.start / 1000,
+          thumb: c.image,
+        ),
   ].where((c) => c.start >= 0 && (length == null || c.start < length / 1000)).toList()
     ..sort((a, b) => a.start.compareTo(b.start));
   final out = <ChapterMark>[];

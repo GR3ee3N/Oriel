@@ -101,6 +101,8 @@ class _Countdown {
   (bool, bool)? _was;
 
   void set(int? ms) {
+    _timer?.cancel();
+    _timer = null;
     left = ms;
     _since = null;
   }
@@ -119,24 +121,35 @@ class _Countdown {
     _was = now;
     _runDown();
     _timer?.cancel();
+    _timer = null;
     _since = null;
     if (!now.$1) return stopped();
-    changed(left!);
+    final rem = left;
+    if (rem == null) return stopped();
+    changed(rem);
     if (!playing) return;
-    if (left == 0 && end()) return;
+    if (rem == 0) {
+      end();
+      return;
+    }
     _since = Stopwatch()..start();
     _arm();
   }
 
   void _arm() {
     final rem = left;
-    if (rem == null) return;
+    if (rem == null || rem == 0) return;
     final step = rem % 1000;
-    final wait = rem == 0 ? 1000 : (step == 0 ? 1000 : step);
+    final wait = step == 0 ? 1000 : step;
     _timer = Timer(Duration(milliseconds: wait), () {
       _runDown();
-      changed(left!);
-      if (left == 0 && end()) return;
+      final nowLeft = left;
+      if (nowLeft == null) return;
+      changed(nowLeft);
+      if (nowLeft == 0) {
+        end();
+        return;
+      }
       _arm();
     });
   }
@@ -206,6 +219,7 @@ class PlayerController extends ChangeNotifier {
   /// The session whose first subtitle choice has been matched against Kodi's tracks.
   String? _tracksChecked;
 
+  final _clock = Stopwatch()..start();
   ({PlayState? state, int at}) _lastReport = (state: null, at: 0);
 
   /// The entry to start once Kodi has stopped the playing one.
@@ -273,8 +287,8 @@ class PlayerController extends ChangeNotifier {
   /// Without one from the server, [fallback] plays on its own.
   Future<void> startQueue(QueueSource from, bool fromStart, {int version = 0, String? fallback}) async {
     final request = _newRequest();
-    _source = provider();
-    final built = await _source!.playback.queue(from).then<({Queue queue, QueueEntry first})?>((v) => v).catchError((Object e) {
+    final server = _source = provider();
+    final built = await server.playback.queue(from).then<({Queue queue, QueueEntry first})?>((v) => v).catchError((Object e) {
       log('playback: no play queue: $e');
       return null;
     });
@@ -283,14 +297,16 @@ class PlayerController extends ChangeNotifier {
     final first = built?.first.item.id ?? fallback;
     if (first == null) throw StateError('nothing to play');
     // A version chosen on the detail page applies to that item only.
-    await _begin(first, built?.first.entry, fromStart, first == fallback ? version : 0, built?.queue, request);
+    await _begin(server, first, built?.first.entry, fromStart, first == fallback ? version : 0, built?.queue, request);
   }
 
   /// Play [entry] of the current queue, resuming where it has a saved position.
   void playEntry(QueueEntry entry, [bool fromCredits = false]) {
     final request = _newRequest();
     if (bridge.state.player.state == PlayerState.idle || _current == null) {
-      _begin(entry.item.id, entry.entry, false, 0, _queue, request).catchError(_warn('entry'));
+      final server = _source ?? (hasProvider ? provider() : null);
+      if (server == null) return;
+      _begin(server, entry.item.id, entry.entry, false, 0, _queue, request).catchError(_warn('entry'));
       return;
     }
     _playAfterStop = (entry: entry, request: request);
@@ -298,12 +314,12 @@ class PlayerController extends ChangeNotifier {
     bridge.send('stop');
   }
 
-  Future<void> _begin(String id, String? entry, bool fromStart, int version, Queue? queue, int request) async {
+  Future<void> _begin(Provider server, String id, String? entry, bool fromStart, int version, Queue? queue, int request) async {
     // A deferred start, such as one after a stop, may be superseded before it runs.
     if (request != _requests) return;
-    final s = _source = provider();
-    final quality = s.server.local ? prefs.qualityLocal : prefs.qualityRemote;
-    final p = await _prepare(s, id, uuid(), quality, version, queue, entry, request);
+    _source = server;
+    final quality = server.server.local ? prefs.qualityLocal : prefs.qualityRemote;
+    final p = await _prepare(server, id, uuid(), quality, version, queue, entry, request);
     if (p == null) return;
     try {
       await _launch(fromStart ? 0 : (p.item.position ?? 0) / 1000);
@@ -473,12 +489,12 @@ class PlayerController extends ChangeNotifier {
           subtitle: p.subtitleId,
         );
     if (direct) {
-      p.transcoded = false;
-      notifyListeners();
       _tracksChecked = null;
       final got = await stream(true);
       if (got.note.isNotEmpty) log('playback: ${got.note}');
       if (_current?.id != p.id || overtaken()) return;
+      p.transcoded = false;
+      notifyListeners();
       await bridge.call<Object?>('play', {
         'path': got.path,
         'session': p.id,
@@ -554,26 +570,44 @@ class PlayerController extends ChangeNotifier {
     _launch(bridge.state.player.time).catchError(_warn('quality'));
   }
 
-  /// Scrub previews, fetched once per playback.
+  /// Scrub previews, fetched once per playback (retried after errors).
   Future<Thumbs?> thumbs() {
     final p = _current;
     final s = _source;
     if (p == null || !p.hasThumbs || s == null) return Future.value(null);
-    return p._previews ??= s.playback.thumbs(p.item, p.version).catchError((Object _) => null);
+    final existing = p._previews;
+    if (existing != null) return existing;
+    late final Future<Thumbs?> pending;
+    pending = s.playback.thumbs(p.item, p.version).catchError((Object e) {
+      log('playback: thumbs: $e');
+      if (identical(p._previews, pending)) p._previews = null;
+      return null;
+    });
+    return p._previews = pending;
   }
 
   void chooseAudio(Track track) {
     final p = _current;
     final s = _source;
     if (p == null || s == null) return;
+    final prev = p.audioId;
     p.audioId = track.id;
     notifyListeners();
     final saved = s.playback.saveTrack(p.item, p.version, TrackKind.audio, track.id);
-    saved.catchError(_warn('save audio'));
     // Saved before restarting, for servers that convert with the saved track.
     if (p.transcoded) {
-      saved.then((_) => _restart(p)).catchError(_warn('audio'));
+      saved.then(
+        (_) => _restart(p).catchError(_warn('audio')),
+        onError: (Object e) {
+          log('playback: save audio: $e');
+          if (_current?.id == p.id && p.audioId == track.id) {
+            p.audioId = prev;
+            notifyListeners();
+          }
+        },
+      );
     } else {
+      saved.catchError(_warn('save audio'));
       bridge.send('audio', {'index': track.kodi});
     }
   }
@@ -582,17 +616,31 @@ class PlayerController extends ChangeNotifier {
     final p = _current;
     final s = _source;
     if (p == null || s == null) return;
+    final prev = p.subtitleId;
     p.subtitleId = track.id;
     notifyListeners();
     final saved = s.playback.saveTrack(p.item, p.version, TrackKind.subtitle, track.id);
-    saved.catchError(_warn('save subtitles'));
     if (p.transcoded) {
-      saved.then((_) => _restart(p)).catchError(_warn('subtitles'));
+      saved.then(
+        (_) => _restart(p).catchError(_warn('subtitles')),
+        onError: (Object e) {
+          log('playback: save subtitles: $e');
+          if (_current?.id == p.id && p.subtitleId == track.id) {
+            p.subtitleId = prev;
+            notifyListeners();
+          }
+        },
+      );
     } else if (track.id == 0) {
+      saved.catchError(_warn('save subtitles'));
       bridge.send('subtitle', {'index': -1});
     } else {
+      saved.catchError(_warn('save subtitles'));
       final kodi = _kodiSubtitles(p);
-      bridge.send('subtitle', {'index': (kodi != null ? kodiSubtitle(track, kodi) : null) ?? track.kodi, 'file': track.file});
+      bridge.send('subtitle', {
+        'index': (kodi != null ? kodiSubtitle(track, kodi) : null) ?? track.kodi,
+        'file': track.file != null ? s.playback.sessionPath(track.file!, p.id) : null,
+      });
     }
   }
 
@@ -617,7 +665,7 @@ class PlayerController extends ChangeNotifier {
 
   /// [time] and [duration] in seconds, as Kodi reports them.
   Future<void> _report(Playback p, PlayState now, double time, double? duration) {
-    _lastReport = (state: now, at: DateTime.now().millisecondsSinceEpoch);
+    _lastReport = (state: now, at: _clock.elapsedMilliseconds);
     final s = _source;
     if (s == null) return Future.value();
     final total = duration != null ? (duration * 1000).round() : (p.item.duration ?? 0);
@@ -648,7 +696,7 @@ class PlayerController extends ChangeNotifier {
     // Report state changes at once and progress every 10 s.
     if (p != null && k.session == p.id && (k.state == PlayerState.playing || k.state == PlayerState.paused)) {
       final now = k.state == PlayerState.playing ? PlayState.playing : PlayState.paused;
-      if (now != _lastReport.state || DateTime.now().millisecondsSinceEpoch - _lastReport.at >= 10000) {
+      if (now != _lastReport.state || _clock.elapsedMilliseconds - _lastReport.at >= 10000) {
         _report(p, now, k.time, k.duration);
       }
     }
@@ -679,7 +727,7 @@ class PlayerController extends ChangeNotifier {
     // Conversions are cleaned up once Kodi lets go of the stream; a late
     // reconnect would otherwise start the stopped conversion again.
     final stopped = p.transcoded && s != null
-        ? Future<void>.delayed(const Duration(seconds: 2)).then((_) => s.playback.stopStream(p.id))
+        ? Future<void>.delayed(const Duration(seconds: 2)).then((_) => s.playback.stopStream(p.id)).catchError(_warn('stop stream'))
         : Future<void>.value();
     final queued = _playAfterStop;
     _playAfterStop = null;
@@ -689,8 +737,8 @@ class PlayerController extends ChangeNotifier {
     _current = null;
     if (next == null) _queue = null;
     notifyListeners();
-    if (next != null) {
-      stopped.then((_) => _begin(next.entry.item.id, next.entry.entry, false, 0, _queue, next.request)).catchError(_warn('next entry'));
+    if (next != null && s != null) {
+      stopped.then((_) => _begin(s, next.entry.item.id, next.entry.entry, false, 0, _queue, next.request)).catchError(_warn('next entry'));
     }
   }
 
@@ -786,9 +834,10 @@ class PlayerController extends ChangeNotifier {
   }
 
   /// Seed current playback & queue directly in tests without starting Kodi.
-  void setForTest({Playback? current, Queue? queue}) {
+  void setForTest({Playback? current, Queue? queue, Provider? source}) {
     _current = current;
     _queue = queue;
+    if (source != null) _source = source;
     _nextCancelled = false;
     _previousState = null;
     _resetPrompts();

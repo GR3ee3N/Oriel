@@ -38,15 +38,16 @@ const _languages = {
   'en': 'English', 'es': 'Spanish', 'et': 'Estonian', 'fa': 'Persian', 'fi': 'Finnish', 'fil': 'Filipino', 'fr': 'French',
   'he': 'Hebrew', 'hi': 'Hindi', 'hr': 'Croatian', 'hu': 'Hungarian', 'id': 'Indonesian', 'is': 'Icelandic', 'it': 'Italian',
   'ja': 'Japanese', 'ko': 'Korean', 'lt': 'Lithuanian', 'lv': 'Latvian', 'ms': 'Malay', 'nb': 'Norwegian Bokmål',
-  'nl': 'Dutch', 'no': 'Norwegian', 'pl': 'Polish', 'pt': 'Portuguese', 'pt-BR': 'Brazilian Portuguese', 'ro': 'Romanian',
+  'nl': 'Dutch', 'no': 'Norwegian', 'pl': 'Polish', 'pt': 'Portuguese', 'pt-br': 'Brazilian Portuguese', 'ro': 'Romanian',
   'ru': 'Russian', 'sk': 'Slovak', 'sl': 'Slovenian', 'sr': 'Serbian', 'sv': 'Swedish', 'ta': 'Tamil', 'te': 'Telugu',
-  'th': 'Thai', 'tr': 'Turkish', 'uk': 'Ukrainian', 'vi': 'Vietnamese', 'zh': 'Chinese', 'zh-Hans': 'Simplified Chinese',
-  'zh-Hant': 'Traditional Chinese', 'es-419': 'Latin American Spanish', 'fr-CA': 'Canadian French',
+  'th': 'Thai', 'tr': 'Turkish', 'uk': 'Ukrainian', 'vi': 'Vietnamese', 'zh': 'Chinese', 'zh-hans': 'Simplified Chinese',
+  'zh-hant': 'Traditional Chinese', 'es-419': 'Latin American Spanish', 'fr-ca': 'Canadian French',
 };
 
 String _language(String? tag, String? name) {
   if (tag != null) {
-    final known = _languages[tag] ?? _languages[tag.split('-').first];
+    final lower = tag.toLowerCase();
+    final known = _languages[lower] ?? _languages[lower.split('-').first];
     if (known != null) return known;
   }
   return (name?.isNotEmpty ?? false) ? name! : t('track.unknown');
