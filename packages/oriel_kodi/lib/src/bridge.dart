@@ -103,12 +103,19 @@ class AppState {
 }
 
 class Bridge {
-  Bridge._();
-  static final instance = Bridge._();
+  Bridge({String? path, Duration reconnectDelay = const Duration(seconds: 1)})
+      : _path = path,
+        _reconnectDelay = reconnectDelay;
+  static final instance = Bridge();
 
+  final String? _path;
+  final Duration _reconnectDelay;
   AppState _state = AppState.initial;
   final _listeners = <void Function(AppState)>[];
   Completer<Socket> _socket = Completer();
+  Socket? _current;
+  bool _started = false;
+  bool _closed = false;
   int _lastId = 0;
   final _pending = <int, ({String cmd, Completer<Object?> reply})>{};
 
@@ -130,7 +137,11 @@ class Bridge {
   void _update(AppState next) {
     _state = next;
     for (final l in List.of(_listeners)) {
-      l(next);
+      try {
+        l(next);
+      } catch (e) {
+        log('bridge: state listener failed: $e');
+      }
     }
   }
 
@@ -146,8 +157,8 @@ class Bridge {
     final id = ++_lastId;
     final reply = Completer<Object?>();
     _pending[id] = (cmd: cmd, reply: reply);
-    socket.add(utf8.encode('${jsonEncode({...fields, 'cmd': cmd, 'id': id})}\n'));
     try {
+      socket.add(utf8.encode('${jsonEncode({...fields, 'cmd': cmd, 'id': id})}\n'));
       return await reply.future.timeout(_timeout) as T?;
     } on TimeoutException {
       throw CommandFailure('$cmd: no reply in time', FailureCode.timeout);
@@ -165,25 +176,45 @@ class Bridge {
   }
 
   /// Connect once at app startup; the bridge reconnects whenever the link drops.
-  void connect() => _listen();
+  void connect() {
+    if (_started || _closed) return;
+    _started = true;
+    _listen();
+  }
+
+  /// Stop reconnecting and close the active socket.
+  void close() {
+    _closed = true;
+    _current?.destroy();
+    _current = null;
+  }
 
   Future<void> _listen() async {
-    while (true) {
+    while (!_closed) {
+      Socket? socket;
       try {
-        final socket = await Socket.connect(InternetAddress(linkPath, type: InternetAddressType.unix), 0);
-        _socket.complete(socket);
+        socket = await Socket.connect(InternetAddress(_path ?? linkPath, type: InternetAddressType.unix), 0);
+        if (_closed) return;
+        _current = socket;
+        if (!_socket.isCompleted) _socket.complete(socket);
         await for (final line in utf8.decoder.bind(socket).transform(const LineSplitter())) {
           _receive(line);
         }
       } catch (e) {
-        log('bridge: $e');
+        if (!_closed) log('bridge: $e');
+      } finally {
+        socket?.destroy();
+        if (identical(_current, socket)) _current = null;
       }
       if (_socket.isCompleted) _socket = Completer();
-      for (final p in _pending.values) {
-        p.reply.completeError(CommandFailure('${p.cmd}: the add-on went away', FailureCode.unreachable));
+      for (final p in _pending.values.toList()) {
+        if (!p.reply.isCompleted) {
+          p.reply.completeError(CommandFailure('${p.cmd}: the add-on went away', FailureCode.unreachable));
+        }
       }
       _pending.clear();
-      await Future<void>.delayed(const Duration(seconds: 1));
+      if (_closed) return;
+      await Future<void>.delayed(_reconnectDelay);
     }
   }
 
@@ -197,14 +228,22 @@ class Bridge {
     }
     switch (m) {
       case {'state': final Map<String, Object?> state}:
-        _update(AppState.fromJson(state));
+        try {
+          _update(AppState.fromJson(state));
+        } catch (e) {
+          log('bridge: unreadable state: $e');
+        }
       case {'time': final num time}:
         _update(_state._at(time.toDouble()));
       case {'key': final String key}:
-        onKey?.call(key);
+        try {
+          onKey?.call(key);
+        } catch (e) {
+          log('bridge: key listener failed: $e');
+        }
       case {'reply': final int id}:
-        final p = _pending[id];
-        if (p == null) return;
+        final p = _pending.remove(id);
+        if (p == null || p.reply.isCompleted) return;
         final error = m['error'];
         if (error == null) {
           p.reply.complete(m['result']);

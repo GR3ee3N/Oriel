@@ -29,23 +29,29 @@ const _codecs = {
 bool _read = false;
 List<String>? _decoders;
 
+/// Parse Amlogic vcodec_profile lines into sorted FFmpeg codec names, or null
+/// when no known decoder is recognized.
+List<String>? parseHardwareDecoders(Iterable<String> lines) {
+  final found = <String>{};
+  for (final line in lines) {
+    final colon = line.indexOf(':');
+    if (colon < 0) continue;
+    final mapped = _codecs[line.substring(0, colon).trim()];
+    if (mapped != null) found.add(mapped);
+  }
+  if (found.isEmpty) return null;
+  if (found.contains('mpeg2video')) found.add('mpeg1video');
+  return found.toList()..sort();
+}
+
 /// Hardware video codecs in FFmpeg notation, or null if the driver profile
-/// cannot be read. Read once per run.
+/// cannot be read or lists no recognized decoders. Read once per run.
 List<String>? hardwareDecoders() {
   if (_read) return _decoders;
   _read = true;
   try {
-    final lines = File(_profile).readAsLinesSync();
-    final found = <String>{};
-    for (final line in lines) {
-      final colon = line.indexOf(':');
-      if (colon < 0) continue;
-      final mapped = _codecs[line.substring(0, colon).trim()];
-      if (mapped != null) found.add(mapped);
-    }
-    if (found.contains('mpeg2video')) found.add('mpeg1video');
-    _decoders = found.toList()..sort();
-    log('hardware decoders: ${_decoders!.join(' ')}');
+    _decoders = parseHardwareDecoders(File(_profile).readAsLinesSync());
+    if (_decoders != null) log('hardware decoders: ${_decoders!.join(' ')}');
   } on FileSystemException {
     _decoders = null;
   }

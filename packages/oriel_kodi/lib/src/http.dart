@@ -36,20 +36,28 @@ Future<T> runHttp<T>(
   Future<T> Function(HttpClientRequest req) run,
 ) async {
   HttpClientRequest? req;
+  var done = false;
   var timedOut = false;
+  final open = Completer<HttpClientRequest>();
   final timer = Timer(timeout, () {
     timedOut = true;
     req?.abort(TimeoutException(null, timeout));
+    if (!open.isCompleted) open.completeError(TimeoutException(null, timeout));
   });
   try {
-    final opening = client.openUrl(method, url);
-    opening.then(
+    client.openUrl(method, url).then(
       (r) {
-        if (timedOut) r.abort(TimeoutException(null, timeout));
+        if (done || timedOut) {
+          r.abort(TimeoutException(null, timeout));
+        } else if (!open.isCompleted) {
+          open.complete(r);
+        }
       },
-      onError: (_) {},
+      onError: (Object e, StackTrace s) {
+        if (!open.isCompleted) open.completeError(e, s);
+      },
     );
-    req = await opening.timeout(timeout);
+    req = await open.future;
     if (timedOut) {
       req.abort(TimeoutException(null, timeout));
       throw TimeoutException(null, timeout);
@@ -62,6 +70,7 @@ Future<T> runHttp<T>(
     if (timedOut) throw TimeoutException(null, timeout);
     rethrow;
   } finally {
+    done = true;
     timer.cancel();
   }
 }
