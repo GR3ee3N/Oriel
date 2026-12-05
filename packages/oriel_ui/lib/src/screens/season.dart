@@ -428,7 +428,7 @@ class _SeasonState extends State<Season> {
         child: SizedBox(
           height: 34,
           child: Row(children: [
-            MetaLine(Meta([episodeCode(e), airDate(e.released), duration(e.duration), if (isWatched(e)) seen], remaining(e))),
+            Flexible(child: MetaLine(Meta([episodeCode(e), airDate(e.released), duration(e.duration), if (isWatched(e)) seen], remaining(e)))),
             if (badgeList.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 18), child: Badges(badgeList, late: true)),
           ]),
         ),

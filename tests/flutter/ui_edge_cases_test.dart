@@ -1,0 +1,602 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart' as media;
+import 'package:oriel_ui/src/actions.dart';
+import 'package:oriel_ui/src/data.dart';
+import 'package:oriel_ui/src/format.dart';
+import 'package:oriel_ui/src/i18n.dart';
+import 'package:oriel_ui/src/nav.dart';
+import 'package:oriel_ui/src/prefs.dart';
+import 'package:oriel_ui/src/router.dart';
+import 'package:oriel_ui/src/screens/address.dart';
+import 'package:oriel_ui/src/screens/library.dart';
+import 'package:oriel_ui/src/screens/lists.dart';
+import 'package:oriel_ui/src/screens/screensaver.dart';
+import 'package:oriel_ui/src/screens/search.dart';
+import 'package:oriel_ui/src/screens/signin.dart';
+import 'package:oriel_ui/src/screens/splash.dart';
+import 'package:oriel_ui/src/screens/users.dart';
+import 'package:oriel_ui/src/servers.dart';
+import 'package:oriel_ui/src/session.dart';
+import 'package:oriel_ui/src/spoilers.dart';
+import 'package:oriel_ui/src/theme.dart';
+import 'package:oriel_ui/src/widgets/controls.dart';
+import 'package:oriel_ui/src/widgets/info.dart';
+import 'package:oriel_ui/src/widgets/item_actions.dart';
+import 'package:oriel_ui/src/widgets/load.dart';
+import 'package:oriel_ui/src/widgets/people.dart';
+import 'package:oriel_ui/src/widgets/rail.dart';
+import 'package:oriel_ui/src/widgets/row.dart';
+
+class _MemStore extends Fake implements Store {
+  _MemStore([Map<String, Object?> initial = const {}]) : _data = Map.of(initial);
+  final Map<String, Object?> _data;
+
+  @override
+  Future<Map<String, Object?>> load() async => Map.of(_data);
+
+  @override
+  Future<void> save(Map<String, Object?> changes) async {
+    _data.addAll(changes);
+    _data.removeWhere((_, v) => v == null);
+  }
+}
+
+class _StubProvider extends Fake implements media.Provider {
+  _StubProvider({this.onSearch, this.watchlist, this.onHome, this.onLibraryRows});
+  final Future<List<media.Row>> Function(String q)? onSearch;
+  final Future<List<media.Row>> Function()? onHome;
+  final Future<List<media.Row>> Function(String section)? onLibraryRows;
+
+  @override
+  final media.Watchlist? watchlist;
+
+  @override
+  media.ServerInfo get server => const media.ServerInfo(id: 'srv1', name: 'Home', address: 'http://127.0.0.1:8096', local: true);
+
+  @override
+  media.ImageSource? image(media.ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => null;
+
+  @override
+  Future<List<media.Row>> search(String query) => onSearch?.call(query) ?? Future.value(const []);
+
+  @override
+  Future<List<media.Row>> home() => onHome?.call() ?? Future.value(const []);
+
+  @override
+  Future<List<media.Row>> libraryRows(String section) => onLibraryRows?.call(section) ?? Future.value(const []);
+
+  @override
+  Future<media.Paged<media.Item>> titles(String section, media.TitleQuery query, [media.Page? page]) async => const media.Paged(0, []);
+
+  @override
+  Future<media.Paged<media.Item>> Function(String section, [media.Page? page])? get collections => null;
+
+  @override
+  Future<media.Item?> item(String id) async => null;
+
+  @override
+  Future<List<media.Item>> children(String id) async => const [];
+
+  @override
+  Future<void> setWatched(String id, bool watched) async {}
+}
+
+class _ShowWaitProvider extends _StubProvider {
+  _ShowWaitProvider(this._future);
+  final Future<media.Item?> _future;
+
+  @override
+  Future<media.Item?> item(String id) => _future;
+}
+
+class _StubWatchlist extends Fake implements media.Watchlist {
+  _StubWatchlist({this.onSet, this.onItems, this.onCopies, this.onDetails});
+  final Future<void> Function(String guid, bool on)? onSet;
+  final Future<List<media.Item>> Function()? onItems;
+  final Future<Map<String, media.Item>> Function(List<String> guids)? onCopies;
+  final Future<media.Item?> Function(String guid)? onDetails;
+
+  @override
+  final version = media.Signal(0);
+
+  @override
+  bool accepts(String? guid) => guid != null && guid.isNotEmpty;
+
+  @override
+  Future<bool> has(String? guid) async => false;
+
+  @override
+  Future<void> set(String guid, bool on) => onSet?.call(guid, on) ?? Future.value();
+
+  @override
+  Future<List<media.Item>> items() => onItems?.call() ?? Future.value(const []);
+
+  @override
+  Future<Map<String, media.Item>> copies(List<String> guids) => onCopies?.call(guids) ?? Future.value(const {});
+
+  @override
+  Future<media.Item?> details(String guid) => onDetails?.call(guid) ?? Future.value(null);
+}
+
+class _StubAddress extends Fake implements media.AddressStep {
+  _StubAddress(this._stream);
+  final Stream<media.FoundServer> _stream;
+
+  @override
+  bool known() => false;
+
+  @override
+  Stream<media.FoundServer> find() => _stream;
+}
+
+class _StubPassword extends Fake implements media.PasswordStep {
+  _StubPassword(this._users);
+  final Future<List<media.Profile>> Function() _users;
+
+  @override
+  Future<List<media.Profile>> users() => _users();
+}
+
+class _StubAccount extends Fake implements media.Account {
+  _StubAccount({this.address, this.password, this.onPick, this.profilesList = const []});
+
+  @override
+  final media.AddressStep? address;
+
+  @override
+  final media.PasswordStep? password;
+
+  final Future<media.Profile> Function(media.Profile user, String? pin)? onPick;
+  final List<media.Profile> profilesList;
+
+  @override
+  bool get addsProfiles => false;
+
+  @override
+  Future<bool> restore() async => profilesList.isNotEmpty;
+
+  @override
+  Future<List<media.Profile>> profiles() async => profilesList;
+
+  @override
+  String? lastProfile() => profilesList.firstOrNull?.id;
+
+  @override
+  Future<media.Profile?> resume(bool auto) async => null;
+
+  @override
+  Future<media.Profile> pick(media.Profile user, [String? pin]) => onPick?.call(user, pin) ?? Future.value(user);
+
+  @override
+  Future<void> signIn(void Function(media.SignInCode) onCode, media.Cancel cancel) async {
+    onCode(const media.SignInCode(code: 'ABCD', title: 'Sign in', hint: 'Hint'));
+    await cancel.whenCancelled;
+  }
+}
+
+class _FakeBundle extends CachingAssetBundle {
+  static final _png = base64Decode(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  );
+
+  @override
+  Future<ByteData> load(String key) async => ByteData.sublistView(_png);
+}
+
+Widget _wrap(Widget child, {String scope = 'main'}) => DefaultAssetBundle(
+      bundle: _FakeBundle(),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: AppTheme(
+          data: const AppThemeData(reduceMotion: true),
+          child: SizedBox(
+            key: pageKey,
+            width: 1920,
+            height: 1080,
+            child: Overlay.wrap(child: Scope(name: scope, child: child)),
+          ),
+        ),
+      ),
+    );
+
+void main() {
+  late Store prevStore;
+  setUp(() {
+    prevStore = store;
+    store = _MemStore({'clientId': 'c1'});
+  });
+  tearDown(() => store = prevStore);
+
+  group('format, prefs, spoilers, actions & Load', () {
+    test('duration avoids 0 min for short clips, clock guards NaN/Infinity, and poster tileSubtitle keeps duration', () {
+      expect(duration(20000), '1 min');
+      expect(duration(0), '');
+      expect(duration(-5000), '');
+      expect(clock(double.nan), '0:00');
+      expect(clock(double.infinity), '0:00');
+      expect(clock(double.negativeInfinity), '0:00');
+      final movie = media.Item(id: 'm1', kind: media.Kind.movie, title: 'Film', year: 2003, duration: 108 * 60000);
+      expect(tileSubtitle(movie), '2003 · 1 h 48 min');
+    });
+
+    test('loadPrefs bumps spoilerVersion and ignores malformed JSON values', () {
+      final before = spoilerVersion.value;
+      loadPrefs({
+        'libraries': 'not-a-map',
+        'hideUnwatched': {'u1': true, 'bad': 42, 7: true},
+      });
+      expect(spoilerVersion.value, before + 1);
+      expect(hidesUnwatched('u1'), isTrue);
+      expect(hidesUnwatched('bad'), isFalse);
+      loadPrefs({});
+    });
+
+    test('spoilers cleans episodeTitle and trims episodeHeading when number is null', () {
+      session.user = const media.Profile(id: 'u-spoil', name: 'Test');
+      setHidesUnwatched('u-spoil', false);
+      addTearDown(() {
+        setHidesUnwatched('u-spoil', false);
+        session.user = null;
+      });
+      final ep = media.Item(id: 'e1', kind: media.Kind.episode, title: '  Pilot\u200B  Title  ');
+      expect(episodeTitle(ep), 'Pilot Title');
+      setHidesUnwatched('u-spoil', true);
+      expect(episodeHeading(ep), 'Episode');
+    });
+
+    test('open ignores season/episode without show, Load.reload and Starter guard dispose', () async {
+      tab(const HomeRoute());
+      open(media.Item(id: 's1', kind: media.Kind.season, title: 'Season 1'));
+      open(media.Item(id: 'e1', kind: media.Kind.episode, title: 'Ep 1'));
+      expect(stack.value.length, 1);
+
+      var calls = 0;
+      final load = Load<int>(() async => ++calls, reload: false);
+      await Future<void>.delayed(Duration.zero);
+      load.dispose();
+      await load.reload();
+      expect(calls, 1);
+
+      final completer = Completer<media.Item?>();
+      setProvider(_ShowWaitProvider(completer.future));
+      addTearDown(() => setProvider(null));
+      final starter = Starter();
+      starter.start(media.Item(id: 'sh1', kind: media.Kind.show, title: 'Show'));
+      starter.dispose();
+      completer.complete(null);
+      await Future<void>.delayed(Duration.zero);
+    });
+  });
+
+  group('Screens & widgets edge cases', () {
+    testWidgets('Search ranks unknown types after known ones and resets searching on clear', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final fake = _StubProvider(onSearch: (q) async => [
+            media.Row(id: 'r1', title: 'Other', type: 'playlist', items: [media.Item(id: 'p1', kind: media.Kind.playlist, title: 'P')]),
+            media.Row(id: 'r2', title: 'Movies', type: 'movie', items: [media.Item(id: 'm1', kind: media.Kind.movie, title: 'M')]),
+          ]);
+      setProvider(fake);
+      addTearDown(() => setProvider(null));
+
+      await tester.pumpWidget(_wrap(const Search()));
+      await tester.pump();
+      nav.setScope('main', fresh: true);
+      nav.select(); // 'a' is autofocused
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.pump();
+
+      final titles = tester.widgetList<TileRow>(find.byType(TileRow)).map((r) => r.title).toList();
+      expect(titles, [t('search.movies'), 'Other']);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+    });
+
+    testWidgets('Users rebuilds on session changes and cancelling PinPad ignores in-flight pickUser', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final pickCompleter = Completer<media.Profile>();
+      const alice = media.Profile(id: 'u1', name: 'Alice', protected: true);
+      const bob = media.Profile(id: 'u2', name: 'Bob');
+      openAccount = (_) async => _StubAccount(
+            profilesList: const [alice, bob],
+            onPick: (_, _) => pickCompleter.future,
+          );
+      addTearDown(() {
+        session
+          ..users = []
+          ..lastUser = null
+          ..changed();
+      });
+
+      unawaited(start());
+      await tester.pump();
+      await tester.pump();
+      expect(session.phase, Phase.users);
+
+      await tester.pumpWidget(_wrap(const Users()));
+      await tester.pump();
+      expect(find.text('Alice'), findsOneWidget);
+
+      // Updating session.users must rebuild const Users().
+      session
+        ..users = const [alice, media.Profile(id: 'u3', name: 'Carol')]
+        ..changed();
+      await tester.pump();
+      expect(find.text('Carol'), findsOneWidget);
+
+      // Open Alice's PIN pad, enter 4 digits, then cancel while pick() is still in flight.
+      nav.setScope('main', fresh: true);
+      nav.select();
+      await tester.pump();
+      expect(find.byType(PinPad), findsOneWidget);
+      for (var i = 0; i < 4; i++) {
+        nav.select(); // '1' is autofocused
+        await tester.pump();
+      }
+      // Back cancels PinPad.
+      nav.back();
+      await tester.pump();
+      expect(find.byType(PinPad), findsNothing);
+
+      // Rejecting the cancelled pick must NOT display an error on the picker.
+      pickCompleter.completeError(const media.ServerError(401, 'wrong'));
+      await tester.pump();
+      expect(find.text(t('start.pinWrong')), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets('SignIn shows Other user on passwordUsers() error and Address handles empty addresses & stream errors', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      addTearDown(() {
+        session
+          ..canUsePassword = false
+          ..code = null
+          ..changed();
+      });
+
+      // 1. SignIn with failing passwordUsers() still displays Other user.
+      openAccount = (_) async => _StubAccount(password: _StubPassword(() => Future.error(StateError('fail'))));
+      unawaited(start());
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pumpWidget(_wrap(const SignIn()));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(t('start.otherUser')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+
+      // 2. Address with stream error and a FoundServer having empty addresses must not throw.
+      final ctrl = StreamController<media.FoundServer>();
+      openAccount = (_) async => _StubAccount(address: _StubAddress(ctrl.stream));
+      unawaited(start());
+      await tester.pump();
+      await tester.pump();
+
+      await tester.pumpWidget(_wrap(const Address()));
+      await tester.pump();
+      ctrl.addError(StateError('udp fail'));
+      ctrl.add(const media.FoundServer(id: 'srv1', name: 'LocalBox', addresses: []));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('LocalBox'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      unawaited(ctrl.close());
+      await tester.pump(const Duration(seconds: 11));
+    });
+
+    testWidgets('WatchlistPage updates Grid when copies arrive, shows Retry on failure, and Remote has no duplicate title', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      var shouldFail = true;
+      final dune = media.Item(id: 'w1', guid: 'plex://movie/1', kind: media.Kind.movie, title: 'Dune');
+      final wl = _StubWatchlist(
+        onItems: () async {
+          if (shouldFail) throw StateError('offline');
+          return [dune];
+        },
+        onCopies: (_) async => const {},
+        onDetails: (_) async => null,
+      );
+      setProvider(_StubProvider(watchlist: wl));
+      addTearDown(() => setProvider(null));
+
+      // WatchlistPage failure offers a Retry button.
+      await tester.pumpWidget(_wrap(const WatchlistPage()));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(t('action.retry')), findsOneWidget);
+
+      // Retrying succeeds and loads Dune.
+      shouldFail = false;
+      nav.setScope('main', fresh: true);
+      nav.select();
+      await tester.pump();
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Dune'), findsWidgets);
+
+      // Remote with details == null must render title only once (no duplicate overlapping text).
+      await tester.pumpWidget(_wrap(const Remote(guid: 'plex://movie/1', title: 'Dune')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('Dune'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+    });
+
+    testWidgets('Library Recommended error offers Retry, Splash cancels timer and Screensaver guards dispose', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final picsCompleter = Completer<List<media.Row>>();
+      setProvider(_StubProvider(
+        onHome: () => picsCompleter.future,
+        onLibraryRows: (_) => Future.error(StateError('down')),
+      ));
+      addTearDown(() => setProvider(null));
+
+      // Library Recommended error shows Retry button.
+      final key = '${session.user?.id}/${session.serverId}/sec1';
+      saveLibraryState(key, const LibraryState(view: LibraryView.recommended));
+      await tester.pumpWidget(_wrap(const LibraryPage(section: 'sec1', title: 'Movies', type: 'movie')));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text(t('action.retry')), findsOneWidget);
+
+      // Screensaver disposed while _pictures() is in flight does not throw when it resolves.
+      await tester.pumpWidget(_wrap(const Screensaver()));
+      await tester.pump();
+      await tester.pumpWidget(const SizedBox());
+      picsCompleter.complete(const []);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      // Splash cancels 5s timer as soon as homeReady turns true.
+      resetHomeReady();
+      tab(const HomeRoute());
+      session
+        ..phase = Phase.ready
+        ..changed();
+      await tester.pumpWidget(_wrap(const Splash(child: SizedBox.expand())));
+      await tester.pump();
+      markHomeReady();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      // Unmount immediately: if the 5s timer were still pending, testWidgets would fail!
+      await tester.pumpWidget(const SizedBox());
+      resetHomeReady();
+    });
+
+    testWidgets('Avatar and People handle emoji initials and People clamps col when shrinking', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      setProvider(_StubProvider());
+      addTearDown(() => setProvider(null));
+
+      await tester.pumpWidget(_wrap(const Avatar(name: '🎬 Test')));
+      await tester.pump();
+      expect(find.text('🎬'), findsOneWidget);
+
+      var people = [for (var i = 0; i < 8; i++) media.Person(id: 'p$i', name: '🎬 Person $i')];
+      late StateSetter setLocal;
+      await tester.pumpWidget(_wrap(StatefulBuilder(builder: (_, setState) {
+        setLocal = setState;
+        return People(title: 'Cast', people: people, group: 'cast', onSelect: (_) {});
+      })));
+      await tester.pump();
+      expect(find.text('🎬'), findsWidgets);
+
+      nav.setScope('main', fresh: true);
+      for (var i = 0; i < 7; i++) {
+        nav.move(Direction.right);
+        await tester.pump();
+      }
+      setLocal(() => people = people.take(2).toList());
+      await tester.pump();
+      expect(find.text('🎬 Person 0'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+    });
+
+    testWidgets('Info and MetaLine do not overflow with very long episode titles', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final ep = media.Item(
+        id: 'e1',
+        kind: media.Kind.episode,
+        title: 'A Very Long Episode Title That Would Normally Cause A RenderFlex Horizontal Overflow Inside The Info Header Bar On Narrower Containers',
+        number: 12,
+        season: const media.Ref('s1', title: 'Season 1', number: 1),
+        duration: 3600000,
+        position: 600000,
+      );
+      await tester.pumpWidget(_wrap(SizedBox(
+        width: 700,
+        child: Info(
+          item: ep,
+          meta: metaFor(ep),
+          badges: const ['4K', 'Dolby Vision P8.1', 'TrueHD Atmos 7.1'],
+        ),
+      )));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+    });
+
+    testWidgets('TileRow placeholder Select does not crash and Rail guards hasProvider', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      await tester.pumpWidget(_wrap(TileRow(items: null, group: 'row', autofocus: true, onSelect: (_) {})));
+      await tester.pump();
+      nav.setScope('main', fresh: true);
+      nav.select();
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      setProvider(null);
+      await tester.pumpWidget(_wrap(const Rail()));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+    });
+
+    testWidgets('WatchlistButton ignores stale toggle completion after item changes', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final toggleCompleter = Completer<void>();
+      final wl = _StubWatchlist(onSet: (_, _) => toggleCompleter.future);
+      setProvider(_StubProvider(watchlist: wl));
+      addTearDown(() => setProvider(null));
+
+      var item = media.Item(id: 'm1', guid: 'g1', kind: media.Kind.movie, title: 'One');
+      late StateSetter setLocal;
+      await tester.pumpWidget(_wrap(StatefulBuilder(builder: (_, setState) {
+        setLocal = setState;
+        return WatchlistButton(item: item);
+      })));
+      await tester.pump();
+      nav.setScope('main', fresh: true);
+      nav.select();
+      await tester.pump();
+
+      setLocal(() => item = media.Item(id: 'm2', guid: 'g2', kind: media.Kind.movie, title: 'Two'));
+      await tester.pump();
+
+      toggleCompleter.complete();
+      await tester.pump();
+
+      expect(find.text(t('action.watchlistAdd')), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+    });
+  });
+}

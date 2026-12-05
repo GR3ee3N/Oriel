@@ -19,10 +19,14 @@ void open(Item item) {
       return push(ShowRoute(item.id));
     // Seasons & episodes open on their season; Back returns to where they were.
     case Kind.season:
-      return push(SeasonRoute(item.show!.id, item.id));
+      final show = item.show;
+      if (show == null) return log('open: season ${item.id} has no show');
+      return push(SeasonRoute(show.id, item.id));
     case Kind.episode:
-      if (item.season == null) return push(ShowRoute(item.show!.id));
-      return push(SeasonRoute(item.show!.id, item.season!.id, item.id));
+      final show = item.show;
+      if (show == null) return log('open: episode ${item.id} has no show');
+      if (item.season == null) return push(ShowRoute(show.id));
+      return push(SeasonRoute(show.id, item.season!.id, item.id));
     case Kind.collection:
       return push(CollectionRoute(item.id, clean(item.title)));
     case Kind.playlist:
@@ -100,30 +104,46 @@ void chooseVersion(String id, int index) => versions.value = {...versions.value,
 /// file and ignoring repeated presses.
 class Starter extends ValueNotifier<bool> {
   Starter() : super(false);
+  bool _disposed = false;
+
   void start(Item item, [bool fromStart = false]) {
-    if (value) return;
+    if (_disposed || value) return;
     value = true;
-    play(item, fromStart).catchError((Object e) => log('play: $e')).whenComplete(() => value = false);
+    play(item, fromStart).catchError((Object e) => log('play: $e')).whenComplete(() {
+      if (!_disposed) value = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    super.dispose();
   }
 }
 
 /// Resume movies and episodes unless [fromStart] is set; an episode plays
 /// on through the rest of its show. For shows, play the next episode; for
 /// seasons, play the first unwatched episode or the first.
-Future<void> play(Item item, [bool fromStart = false]) async {
+Future<void> play(Item item, [bool fromStart = false]) {
+  if (!hasProvider) return Future.value();
+  return _play(provider(), item, fromStart);
+}
+
+Future<void> _play(Provider server, Item item, bool fromStart) async {
   if (item.kind == Kind.show) {
-    final show = await provider().item(item.id);
-    final next = show?.next ?? (show != null ? await _firstEpisode(show.id) : null);
-    if (next != null) return play(next, fromStart);
+    final show = await server.item(item.id);
+    final next = show?.next ?? (show != null ? await _firstEpisode(server, show.id) : null);
+    if (next != null) return _play(server, next, fromStart);
     return;
   }
   if (item.kind == Kind.season) {
-    final next = nextEpisode(await provider().children(item.id));
-    if (next != null) return play(next, fromStart);
+    final next = nextEpisode(await server.children(item.id));
+    if (next != null) return _play(server, next, fromStart);
     return;
   }
   // Clips are extras such as trailers.
   if (item.kind != Kind.movie && item.kind != Kind.episode && item.kind != Kind.clip) return;
+  if (!hasProvider || !identical(provider(), server)) return;
   await player.start(item, fromStart, chosenVersion(item.id));
 }
 
@@ -131,7 +151,7 @@ Future<void> play(Item item, [bool fromStart = false]) async {
 /// server, starting with the first entry from its start.
 Future<void> playAll(QueueSource source) => player.startQueue(source, true);
 
-Future<Item?> _firstEpisode(String show) async {
-  final first = firstSeason(await provider().children(show));
-  return first != null ? (await provider().children(first)).firstOrNull : null;
+Future<Item?> _firstEpisode(Provider server, String show) async {
+  final first = firstSeason(await server.children(show));
+  return first != null ? (await server.children(first)).firstOrNull : null;
 }

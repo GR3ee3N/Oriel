@@ -69,7 +69,10 @@ class _CodeState extends State<_Code> {
   void initState() {
     super.initState();
     if (session.canUsePassword) {
-      passwordUsers().then((u) {
+      passwordUsers().catchError((Object e) {
+        log('signin: $e');
+        return const <Profile>[];
+      }).then((u) {
         if (mounted) setState(() => users = u);
       });
     }
@@ -85,7 +88,7 @@ class _CodeState extends State<_Code> {
       await signInWithPassword(user.name, '');
     } catch (e) {
       log('signin: $e');
-      widget.onError(_failure(e));
+      if (mounted) widget.onError(_failure(e));
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -111,10 +114,10 @@ class _CodeState extends State<_Code> {
                   child: Text(code?.hint ?? '', textAlign: TextAlign.center, style: inter(30, color: C.ink2, height: 1.35)),
                 ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 48),
+                  // Letter spacing also follows the last letter; shift it back to centre the code.
+                  padding: const EdgeInsets.fromLTRB(0.25 * 160, 48, 0, 48),
                   child: Text(
                     code?.code ?? '····',
-                    // Letter spacing also follows the last letter; shift it back to centre the code.
                     style: inter(160, weight: w750, height: 1, letterSpacing: 0.25 * 160, color: code == null ? C.text3 : AppTheme.of(context).accent),
                   ),
                 ),

@@ -85,7 +85,13 @@ class _SearchState extends State<Search> {
   Future<void> _search() async {
     final q = settled;
     final n = ++_request;
-    if (q.isEmpty) return setState(() => error = null);
+    if (q.isEmpty) {
+      return setState(() {
+        searching = false;
+        error = null;
+        results = null;
+      });
+    }
     setState(() {
       searching = true;
       error = null;
@@ -110,7 +116,7 @@ class _SearchState extends State<Search> {
 
   int _rank(String type) {
     final i = _order.indexOf(type);
-    return i < 0 ? -1 : i;
+    return i < 0 ? _order.length : i;
   }
 
   @override

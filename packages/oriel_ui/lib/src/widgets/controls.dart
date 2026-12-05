@@ -225,7 +225,7 @@ class Avatar extends StatelessWidget {
           color: color,
           alignment: Alignment.center,
           child: Stack(fit: StackFit.expand, children: [
-            Center(child: Text((name ?? '').isEmpty ? '' : name![0].toUpperCase(), style: inter(fontSize, weight: w750, color: C.ink))),
+            Center(child: Text((name ?? '').characters.firstOrNull?.toUpperCase() ?? '', style: inter(fontSize, weight: w750, color: C.ink))),
             if (photo != null)
               Image(
                 image: ResizeImage(netImage(photo!), width: size.round()),

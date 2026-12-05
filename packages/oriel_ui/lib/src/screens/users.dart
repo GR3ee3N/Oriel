@@ -15,20 +15,63 @@ class _UsersState extends State<Users> {
   late Profile? asking = session.users.length == 1 && session.users.single.protected ? session.users.single : null;
   bool busy = false;
   String error = '';
+  int _attempt = 0;
+  Cancel? _pick;
+
+  @override
+  void initState() {
+    super.initState();
+    session.addListener(_onSession);
+  }
+
+  @override
+  void dispose() {
+    session.removeListener(_onSession);
+    _pick?.cancel();
+    super.dispose();
+  }
+
+  void _onSession() {
+    if (!mounted) return;
+    setState(() {
+      if (asking != null && !session.users.any((u) => u.id == asking!.id)) {
+        _pick?.cancel();
+        _attempt++;
+        busy = false;
+        error = '';
+        asking = null;
+      }
+    });
+  }
+
+  void _cancelPin() {
+    _pick?.cancel();
+    _pick = null;
+    _attempt++;
+    setState(() {
+      busy = false;
+      error = '';
+      asking = null;
+    });
+  }
 
   Future<void> _choose(Profile user, [String? pin]) async {
     if (busy) return;
+    final attempt = ++_attempt;
+    final cancel = _pick = Cancel();
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      await pickUser(user, pin);
+      await pickUser(user, pin, cancel);
     } catch (e) {
       log('users: $e');
-      if (mounted) setState(() => error = e is ServerError && (e.status == 401 || e.status == 403) ? t('start.pinWrong') : t('start.pinFailed'));
+      if (mounted && attempt == _attempt) {
+        setState(() => error = e is ServerError && (e.status == 401 || e.status == 403) ? t('start.pinWrong') : t('start.pinFailed'));
+      }
     } finally {
-      if (mounted) setState(() => busy = false);
+      if (mounted && attempt == _attempt) setState(() => busy = false);
     }
   }
 
@@ -51,10 +94,7 @@ class _UsersState extends State<Users> {
                       busy: busy,
                       error: error,
                       onDone: (pin) => _choose(asking!, pin),
-                      onCancel: () => setState(() {
-                        error = '';
-                        asking = null;
-                      }),
+                      onCancel: _cancelPin,
                     )
                   : _picker(),
             ),

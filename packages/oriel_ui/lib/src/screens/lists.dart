@@ -100,6 +100,7 @@ class _WatchlistState extends State<WatchlistPage> {
   _WatchlistSort sort = _WatchlistSort.added;
   bool localOnly = false, panel = false;
   int _request = 0;
+  int _generation = 0;
 
   static final _sorts = [
     PanelOption(label: t('sort.watchlistAdded'), value: _WatchlistSort.added),
@@ -126,10 +127,12 @@ class _WatchlistState extends State<WatchlistPage> {
       if (n != _request || !mounted) return;
       setState(() {
         items = got;
+        copies.clear();
         loaded = true;
         failed = false;
+        _generation++;
       });
-      _match(got);
+      _match(got, n);
     } catch (e) {
       log('watchlist: $e');
       if (n != _request || !mounted) return;
@@ -141,18 +144,19 @@ class _WatchlistState extends State<WatchlistPage> {
   }
 
   // Look up every title not yet matched.
-  Future<void> _match(List<Item> got) async {
+  Future<void> _match(List<Item> got, int request) async {
     final guids = [
       for (final m in got)
         if (m.guid != null && !copies.containsKey(m.guid)) m.guid!,
     ];
     if (guids.isEmpty) return;
     final found = await list.copies(guids).then<Map<String, Item>?>((v) => v).catchError((Object _) => null);
-    if (found == null || !mounted) return;
+    if (found == null || request != _request || !mounted) return;
     setState(() {
       for (final g in guids) {
         copies[g] = found[g];
       }
+      _generation++;
     });
   }
 
@@ -164,9 +168,11 @@ class _WatchlistState extends State<WatchlistPage> {
   }
 
   void _select(Item item) {
-    final copy = copies[item.guid];
+    final guid = item.guid;
+    if (guid == null) return;
+    final copy = copies[guid];
     if (copy != null) return open(copy);
-    push(RemoteRoute(item.guid!, item.title));
+    push(RemoteRoute(guid, item.title));
   }
 
   bool _missing(Item m) => copies.containsKey(m.guid) && copies[m.guid] == null;
@@ -196,6 +202,7 @@ class _WatchlistState extends State<WatchlistPage> {
             icon: failed ? 'warning' : 'watchlist',
             title: failed ? t('watchlist.loadFailed') : t('watchlist.empty'),
             children: [
+              if (failed) Button(icon: 'restart', label: t('action.retry'), autofocus: true, onSelect: _load),
               if (!failed && library != null)
                 Button(
                   icon: 'movie',
@@ -223,7 +230,7 @@ class _WatchlistState extends State<WatchlistPage> {
           width: 1488,
           bottom: 0,
           child: Grid(
-            listKey: '${sort.name}/$localOnly/${all.length}',
+            listKey: '${sort.name}/$localOnly/$_generation',
             load: (start, size) {
               final l = shown;
               return Future.value(Paged(l.length, l.skip(start).take(size).toList()));
@@ -231,6 +238,14 @@ class _WatchlistState extends State<WatchlistPage> {
             onSelect: _select,
             dim: _missing,
             lines: (m) => _missing(m) ? (m.title, t('details.notOnServer', {'server': server})) : null,
+            empty: localOnly
+                ? Message(
+                    icon: 'watchlist',
+                    title: t('details.notOnServer', {'server': server}),
+                    body: t('details.notOnServerHint', {'server': server}),
+                    children: [Button(label: t('library.all'), autofocus: true, onSelect: () => setState(() => localOnly = false))],
+                  )
+                : null,
           ),
         ),
       ],
@@ -263,25 +278,27 @@ class Remote extends StatefulWidget {
 class _RemoteState extends State<Remote> {
   final list = provider().watchlist!;
   Item? view;
-  bool loading = true;
+  bool busy = false;
 
   @override
   void initState() {
     super.initState();
     list.details(widget.guid).then<Item?>((v) => v).catchError((Object _) => null).then((v) {
-      if (mounted) {
-        setState(() {
-          view = v;
-          loading = false;
-        });
-      }
+      if (mounted) setState(() => view = v);
     });
   }
 
-  void _remove() => list.set(widget.guid, false).then((_) {
-        notice(t('watchlist.removed'));
-        pop();
-      }).catchError((Object _) => notice(t('watchlist.failed')));
+  void _remove() {
+    if (busy) return;
+    setState(() => busy = true);
+    list.set(widget.guid, false).then((_) {
+      notice(t('watchlist.removed'));
+      if (mounted) pop();
+    }).catchError((Object _) {
+      notice(t('watchlist.failed'));
+      if (mounted) setState(() => busy = false);
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -314,13 +331,12 @@ class _RemoteState extends State<Remote> {
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 34),
-                child: Button(icon: 'close', label: t('action.removeWatchlist'), autofocus: true, group: 'actions', onSelect: _remove),
+                child: Button(icon: 'close', label: t('action.removeWatchlist'), busy: busy, autofocus: true, group: 'actions', onSelect: _remove),
               ),
             ],
           ),
         ),
       ),
-      if (!loading && v == null) Positioned(left: D.detailX, top: 300, child: Text(clean(widget.title), style: inter(T.meta, color: C.ink2))),
       const Positioned(right: D.safeX, top: 64, child: DetailHead()),
     ]);
   }

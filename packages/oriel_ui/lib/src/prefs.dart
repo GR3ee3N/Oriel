@@ -167,8 +167,21 @@ final spoilerVersion = ValueNotifier(0);
 
 void loadPrefs(Map<String, Object?> saved) {
   prefs._load(saved);
-  _libraries = {for (final e in ((saved['libraries'] as Map?) ?? const {}).entries) e.key as String: LibraryState.fromJson((e.value as Map).cast())};
-  _spoilers = ((saved['hideUnwatched'] as Map?) ?? const {}).cast<String, bool>();
+  _libraries = {
+    if (saved['libraries'] case final Map libs)
+      for (final e in libs.entries)
+        if (e.key is String && e.value is Map)
+          e.key as String: LibraryState.fromJson({
+            for (final kv in (e.value as Map).entries)
+              if (kv.key is String) kv.key as String: kv.value,
+          }),
+  };
+  _spoilers = {
+    if (saved['hideUnwatched'] case final Map sp)
+      for (final e in sp.entries)
+        if (e.key is String && e.value is bool) e.key as String: e.value as bool,
+  };
+  spoilerVersion.value++;
 }
 
 /// Saved view, sort and filters for a library; [key] is profile/server/section.

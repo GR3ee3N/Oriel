@@ -151,6 +151,7 @@ class _TileRowState extends State<TileRow> {
       return;
     }
     final held = nav.current.value;
+    col = items.isEmpty ? 0 : col.clamp(0, items.length - 1);
     if (!waiting) {
       // A reload can change the focused tile's item without moving focus;
       // report the new one so the page's information follows.
@@ -200,7 +201,7 @@ class _TileRowState extends State<TileRow> {
     final ahead = math.min(_visible + 2, widget.tilesAhead ?? count);
     final from = math.max(0, first - 2), to = math.min(count, col + ahead);
     final enter = widget.enterKey == null ? -1 : (items?.indexWhere((m) => m.id == widget.enterKey) ?? -1);
-    entries.removeWhere((i, _) => i < from || i >= to);
+    entries.removeWhere((i, _) => (i < from || i >= to) && i != enter);
     _cells.removeWhere((i, _) => (i < from || i >= to) && i != enter);
     final indices = [for (var i = from; i < to; i++) i, if (enter >= 0 && (enter < from || enter >= to)) enter];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -233,17 +234,18 @@ class _TileRowState extends State<TileRow> {
         item: item,
         shape: widget.shape,
         group: widget.group,
-        entry: () => _isEntry(i, widget.items?[i]),
+        entry: () => _isEntry(i, item),
         autofocus: widget.focusKey != null ? item?.id == widget.focusKey : widget.autofocus && i == 0,
         lines: widget.lines,
         onArrow: (d) => widget.onArrow?.call(d) ?? false,
         onEntry: (e) {
           entries[i] = e;
-          final item = widget.items?[i];
           if (item != null) widget.onTileEntry?.call(item.id, e);
         },
-        onFocus: () => _focused(i, widget.items?[i]),
-        onSelect: () => widget.onSelect(widget.items![i]),
+        onFocus: () => _focused(i, item),
+        onSelect: () {
+          if (item != null) widget.onSelect(item);
+        },
       ),
     );
     _cells[i] = (item, cell);

@@ -63,11 +63,13 @@ class _ScreensaverState extends State<Screensaver> {
   }
 
   Future<void> _next() async {
+    if (!mounted || !hasProvider) return;
     final list = _list ?? const [];
     if (list.isNotEmpty) {
       final p = list[_n++ % list.length];
       final source = provider().image(p.backdrop, 1920, 1080);
       if (source != null) await preload(source);
+      if (!mounted || !hasProvider) return;
       final logo = await logoReady(p.item);
       if (!mounted) return;
       final i = _shown == 0 ? 1 : 0;
@@ -79,8 +81,11 @@ class _ScreensaverState extends State<Screensaver> {
       });
     }
     if (!mounted) return;
-    setState(() => _time = hhmm(DateTime.now()));
-    _timer = Timer(list.isNotEmpty ? _every : const Duration(seconds: 1), _next);
+    final now = DateTime.now();
+    final time = hhmm(now);
+    if (time != _time) setState(() => _time = time);
+    final delay = list.isNotEmpty ? _every : Duration(milliseconds: 60000 - now.millisecondsSinceEpoch % 60000 + 50);
+    _timer = Timer(delay, _next);
   }
 
   static const _shadow = [Shadow(color: Color(0x99000000), offset: Offset(0, 2), blurRadius: 12)];

@@ -20,6 +20,7 @@ class Load<T> extends ChangeNotifier {
   bool _disposed = false;
 
   Future<void> reload() async {
+    if (_disposed) return;
     final n = ++_request;
     loading = true;
     error = null;

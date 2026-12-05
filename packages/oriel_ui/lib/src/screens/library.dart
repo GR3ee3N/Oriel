@@ -186,7 +186,12 @@ class _RecommendedState extends State<_Recommended> {
         Positioned(
           left: D.rootX,
           top: 560,
-          child: Message(icon: 'warning', title: t('error.server', {'server': session.serverName ?? ''}), body: t('error.serverHint')),
+          child: Message(
+            icon: 'warning',
+            title: t('error.server', {'server': session.serverName ?? ''}),
+            body: t('error.serverHint'),
+            children: [Button(icon: 'restart', label: t('action.retry'), autofocus: true, onSelect: hubs.reload)],
+          ),
         ),
       Positioned(
         top: 506,
@@ -278,7 +283,7 @@ class _TitlesState extends State<_Titles> {
       return [
         for (final l in await provider().letters(widget.section, q)) (key: l.key, start: (at += l.size) - l.size),
       ];
-    }, reload: false)
+    }, reload: query.unwatched)
       ..addListener(_changed);
   }
 

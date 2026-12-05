@@ -3,6 +3,8 @@
 // bottom of a fixed-height header, so metadata stays in place when the item
 // changes.
 
+import 'package:flutter/widgets.dart' as w show Text;
+
 import '../ui.dart';
 
 const _logoW = 720, _logoH = 240;
@@ -57,16 +59,31 @@ class MetaLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final parts = meta.shown;
     final style = inter(T.meta, color: C.ink2);
-    return Row(mainAxisSize: MainAxisSize.min, children: [
+    final dot = inter(T.meta, color: C.ink3);
+    final accent = meta.accent;
+    final spans = <InlineSpan>[
       for (final (i, p) in parts.indexed) ...[
-        if (i > 0) Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text('·', style: inter(T.meta, color: C.ink3))),
-        if (p is Widget) p else Text('$p', style: style, maxLines: 1, softWrap: false),
+        if (i > 0)
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text('·', style: dot)),
+          ),
+        if (p is Widget)
+          WidgetSpan(alignment: PlaceholderAlignment.middle, child: p)
+        else
+          TextSpan(text: '$p', style: TextFonts.resolve(context, '$p', style)),
       ],
-      if (meta.accent != null && meta.accent!.isNotEmpty) ...[
-        const SizedBox(width: 28),
-        Text(meta.accent!, style: inter(T.meta, weight: FontWeight.w600, color: AppTheme.of(context).accent)),
+      if (accent != null && accent.isNotEmpty) ...[
+        if (parts.isNotEmpty) const WidgetSpan(child: SizedBox(width: 28)),
+        TextSpan(text: accent, style: TextFonts.resolve(context, accent, inter(T.meta, weight: FontWeight.w600, color: AppTheme.of(context).accent))),
       ],
-    ]);
+    ];
+    return w.Text.rich(
+      TextSpan(style: style, children: spans),
+      maxLines: 1,
+      softWrap: false,
+      overflow: TextOverflow.ellipsis,
+    );
   }
 }
 
@@ -186,7 +203,7 @@ class Info extends StatelessWidget {
           child: SizedBox(
             height: 34,
             child: Row(children: [
-              if (meta != null) MetaLine(meta!),
+              if (meta != null) Flexible(child: MetaLine(meta!)),
               if (badges.isNotEmpty) Padding(padding: EdgeInsets.only(left: meta != null ? 18 : 0), child: Badges(badges, late: badgesLate)),
             ]),
           ),

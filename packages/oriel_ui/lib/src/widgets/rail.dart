@@ -8,11 +8,11 @@
 
 import '../ui.dart';
 
-bool Function()? _opener;
+final _rails = <String, bool Function()>{};
 
 /// Move focus to the active destination of the rail on the top page.
 /// Returns false on pages without one, such as details.
-bool openRail() => _opener?.call() ?? false;
+bool openRail() => _rails[top().scope]?.call() ?? false;
 
 class _Destination {
   const _Destination(this.label, this.icon, this.route);
@@ -80,13 +80,19 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
     _watched.addListener(_changed);
   }
 
+  String? _registeredPage;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     _theme = AppTheme.of(context);
     page = Scope.of(context);
     scope = '$page-rail';
-    _opener = _enter;
+    if (_registeredPage != null && _registeredPage != page && identical(_rails[_registeredPage], _enter)) {
+      _rails.remove(_registeredPage);
+    }
+    _registeredPage = page;
+    _rails[page] = _enter;
     _syncOpen();
   }
 
@@ -94,7 +100,7 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   void dispose() {
     _watched.removeListener(_changed);
     _fade.dispose();
-    if (_opener == _enter) _opener = null;
+    if (_registeredPage != null && identical(_rails[_registeredPage], _enter)) _rails.remove(_registeredPage);
     super.dispose();
   }
 
@@ -126,7 +132,7 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   List<_Destination> _destinations() => [
         _Destination(t('nav.search'), 'search', const SearchRoute()),
         _Destination(t('nav.home'), 'home', const HomeRoute()),
-        if (provider().watchlist != null) _Destination(t('nav.watchlist'), 'watchlist', const WatchlistRoute()),
+        if (hasProvider && provider().watchlist != null) _Destination(t('nav.watchlist'), 'watchlist', const WatchlistRoute()),
         for (final s in session.libraries) _Destination(clean(s.title), libraryIcon(s.kind.name), LibraryRoute(s.id, clean(s.title), s.kind.name)),
         if (session.playlists > 0) _Destination(t('nav.playlists'), 'playlist', const PlaylistsRoute()),
       ];

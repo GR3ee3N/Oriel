@@ -2,6 +2,8 @@
 // strings are read into the model by each server's adapter; this file only
 // chooses the wording.
 
+import 'dart:math' as math;
+
 import 'package:oriel_media/oriel_media.dart';
 
 import 'i18n.dart';
@@ -22,8 +24,8 @@ String hubTitle(Row row) => hasText('hub.${row.id}') ? t('hub.${row.id}') : clea
 
 /// Milliseconds as hours and minutes, e.g. "1 h 52 min" or "48 min".
 String duration(int? ms) {
-  if (ms == null || ms == 0) return '';
-  final min = (ms / 60000).round();
+  if (ms == null || ms <= 0) return '';
+  final min = math.max(1, (ms / 60000).round());
   if (min < 60) return t('time.m', {'m': min});
   return min % 60 != 0 ? t('time.hm', {'h': min ~/ 60, 'm': min % 60}) : t('time.h', {'h': min ~/ 60});
 }
@@ -63,7 +65,7 @@ String hhmm(DateTime d) => '${d.hour.toString().padLeft(2, '0')}:${d.minute.toSt
 
 /// A playback position as H:MM:SS, or M:SS under an hour.
 String clock(double seconds) {
-  final s = seconds < 0 ? 0 : seconds.floor();
+  final s = !seconds.isFinite || seconds < 0 ? 0 : seconds.floor();
   final h = s ~/ 3600, m = (s ~/ 60) % 60, sec = s % 60;
   String two(int n) => n.toString().padLeft(2, '0');
   return h > 0 ? '$h:${two(m)}:${two(sec)}' : '$m:${two(sec)}';
@@ -93,7 +95,7 @@ String tileSubtitle(Item item, {bool wide = false, String? title}) {
     case Kind.collection || Kind.playlist:
       return (item.count ?? 0) > 0 ? t('count.items', {'n': item.count!}) : '';
     default:
-      return join([item.year, left.isNotEmpty ? left : (wide || item.duration != null ? duration(item.duration) : '')]);
+      return join([item.year, left.isNotEmpty ? left : duration(item.duration)]);
   }
 }
 

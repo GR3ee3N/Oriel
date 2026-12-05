@@ -251,8 +251,9 @@ Future<void> signInWithPassword(String name, String password) async {
 Future<void> addUser() => signIn();
 
 /// A wrong PIN throws ServerError for the picker to display.
-Future<void> pickUser(Profile user, [String? pin]) async {
+Future<void> pickUser(Profile user, [String? pin, Cancel? cancel]) async {
   final picked = await _account!.pick(user, pin);
+  if (cancel?.cancelled == true) return;
   session
     ..lastUser = picked.id
     ..picks += 1;

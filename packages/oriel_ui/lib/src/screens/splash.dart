@@ -73,9 +73,11 @@ class _SplashState extends State<Splash> {
   }
 
   void _update({bool notify = true}) {
+    final wasMounted = mounted_;
     if (session.phase != _phase) {
       _phase = session.phase;
       _timer?.cancel();
+      _timer = null;
       timedOut = false;
       if (_phase == Phase.ready) {
         _timer = Timer(_waitForHome, () {
@@ -85,6 +87,10 @@ class _SplashState extends State<Splash> {
       }
     }
     final want = _wanted();
+    if (!want) {
+      _timer?.cancel();
+      _timer = null;
+    }
     // Keep the splash mounted until its fade finishes.
     if (want) {
       leaving = false;
@@ -92,7 +98,7 @@ class _SplashState extends State<Splash> {
     } else if (mounted_ && !leaving) {
       leaving = true;
     }
-    if (notify && mounted) setState(() {});
+    if (notify && mounted && (mounted_ || wasMounted)) setState(() {});
   }
 
   String _status() => switch (session.phase) {

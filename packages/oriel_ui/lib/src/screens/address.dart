@@ -14,7 +14,7 @@ const _searchEvery = Duration(seconds: 10);
 final _scheme = RegExp(r'^https?://');
 
 /// Host and port of a server's first address, for its button.
-String _where(FoundServer server) => server.addresses.first.replaceFirst(_scheme, '');
+String _where(FoundServer server) => (server.addresses.firstOrNull ?? '').replaceFirst(_scheme, '');
 
 class Address extends StatefulWidget {
   const Address({super.key});
@@ -63,6 +63,7 @@ class _AddressState extends State<Address> {
           });
         }
       },
+      onError: (Object e) => log('address: $e'),
       onDone: () => _search = null,
     );
   }

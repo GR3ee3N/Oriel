@@ -20,16 +20,24 @@ class WatchedButton extends StatefulWidget {
 }
 
 class _WatchedButtonState extends State<WatchedButton> {
-  bool busy = false;
+  String? _busyFor;
   ({Item item, bool on})? asking;
 
+  bool get busy => _busyFor == widget.item.id;
+
+  @override
+  void didUpdateWidget(WatchedButton old) {
+    super.didUpdateWidget(old);
+    if (old.item.id != widget.item.id) asking = null;
+  }
+
   void _write(Item item, bool on) {
-    setState(() => busy = true);
+    setState(() => _busyFor = item.id);
     provider().setWatched(item.id, on).then((_) => refresh()).catchError((Object e) {
       log('watched: $e');
       notice(t('details.writeFailed', {'title': clean(item.title)}));
     }).whenComplete(() {
-      if (mounted) setState(() => busy = false);
+      if (mounted && _busyFor == item.id) setState(() => _busyFor = null);
     });
   }
 
@@ -83,38 +91,55 @@ class WatchlistButton extends StatefulWidget {
 }
 
 class _WatchlistButtonState extends State<WatchlistButton> {
-  final list = provider().watchlist;
+  Watchlist? _list;
   bool on = false, busy = false;
+
+  void _syncList() {
+    final next = hasProvider ? provider().watchlist : null;
+    if (identical(_list, next)) return;
+    _list?.version.removeListener(_check);
+    _list = next;
+    _list?.version.addListener(_check);
+  }
 
   @override
   void initState() {
     super.initState();
-    list?.version.addListener(_check);
+    _syncList();
     _check();
   }
 
   @override
   void didUpdateWidget(WatchlistButton old) {
     super.didUpdateWidget(old);
-    if (old.item.guid != widget.item.guid) _check();
+    final prev = _list;
+    _syncList();
+    if (!identical(prev, _list) || old.item.guid != widget.item.guid) {
+      on = false;
+      busy = false;
+      _check();
+    }
   }
 
   @override
   void dispose() {
-    list?.version.removeListener(_check);
+    _list?.version.removeListener(_check);
     super.dispose();
   }
 
   void _check() {
     final guid = widget.item.guid;
-    list?.has(guid).then((v) {
-      if (mounted && guid == widget.item.guid) setState(() => on = v);
+    final l = _list;
+    if (l == null) return;
+    l.has(guid).then((v) {
+      if (mounted && identical(l, _list) && guid == widget.item.guid) setState(() => on = v);
     }).catchError((Object _) {});
   }
 
   @override
   Widget build(BuildContext context) {
-    final l = list;
+    _syncList();
+    final l = _list;
     if (l == null || !l.accepts(widget.item.guid)) return const SizedBox.shrink();
     return Button(
       icon: on ? 'watchlistOn' : 'watchlist',
@@ -131,12 +156,12 @@ class _WatchlistButtonState extends State<WatchlistButton> {
         final next = !on;
         setState(() => busy = true);
         l.set(guid, next).then((_) {
-          if (mounted) setState(() => on = next);
+          if (mounted && identical(l, _list) && guid == widget.item.guid) setState(() => on = next);
         }).catchError((Object e) {
           log('watchlist: $e');
           notice(t('watchlist.failed'));
         }).whenComplete(() {
-          if (mounted) setState(() => busy = false);
+          if (mounted && identical(l, _list) && guid == widget.item.guid) setState(() => busy = false);
         });
       },
     );
@@ -177,6 +202,7 @@ class _TrackChipsState extends State<TrackChips> {
   void didUpdateWidget(TrackChips old) {
     super.didUpdateWidget(old);
     if (old.item.id != widget.item.id) {
+      panel = null;
       details
         ..removeListener(_changed)
         ..dispose();

@@ -24,6 +24,12 @@ class _PeopleState extends State<People> {
   int col = 0;
 
   @override
+  void didUpdateWidget(People old) {
+    super.didUpdateWidget(old);
+    col = widget.people.isEmpty ? 0 : col.clamp(0, widget.people.length - 1);
+  }
+
+  @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 20),
@@ -81,7 +87,7 @@ class _PersonCard extends StatelessWidget {
           child: RoundedNetImage(
             person.photo == null ? null : provider().image(person.photo!, _size.toInt(), _size.toInt()),
             radius: _size / 2,
-            fallback: Center(child: Text(person.name.isEmpty ? '' : person.name[0], style: inter(56, weight: FontWeight.w700, color: C.ink3))),
+            fallback: Center(child: Text(person.name.characters.firstOrNull ?? '', style: inter(56, weight: FontWeight.w700, color: C.ink3))),
           ),
         ),
       ),

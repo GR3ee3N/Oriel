@@ -20,10 +20,10 @@ bool hidden(Item? item) {
 }
 
 /// Episode title as shown.
-String episodeTitle(Item item) => hidden(item) ? t('episode.spoilers') : item.title;
+String episodeTitle(Item item) => hidden(item) ? t('episode.spoilers') : clean(item.title);
 
 /// An episode's heading on its own screen: its title, or its number while hidden.
-String episodeHeading(Item item) => hidden(item) ? t('episode.number', {'n': item.number ?? ''}) : clean(item.title);
+String episodeHeading(Item item) => hidden(item) ? t('episode.number', {'n': item.number ?? ''}).trim() : clean(item.title);
 
 /// An episode's summary or chapter name as shown; absent text stays absent.
 String? episodeText(Item? item, String? text) => text != null && text.isNotEmpty && hidden(item) ? t('episode.spoilers') : text;
