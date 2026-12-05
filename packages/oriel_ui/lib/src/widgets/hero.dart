@@ -11,12 +11,15 @@ import '../ui.dart';
 const _backdropWait = 1000;
 
 class HeroState {
-  const HeroState({required this.item, this.logo, this.full, this.late = false});
+  const HeroState({required this.item, this.logo, this.full, this.colors, this.late = false});
   final Item item;
   final ImageSource? logo;
 
   /// Full item with streams, for HDR and audio badges.
   final Item? full;
+
+  /// Corner colours prepared for this hero's backdrop.
+  final Corners? colors;
 
   /// Badges arrived after the rest and fade in.
   final bool late;
@@ -33,7 +36,8 @@ class HeroModel extends ValueNotifier<HeroState?> {
   bool _disposed = false;
 
   // A season's own metadata rarely has a summary, so seasons use their show's.
-  Future<Item?> _fullOf(Item item) => provider().item(item.kind == Kind.season ? item.show!.id : item.id).then<Item?>((v) => v).catchError((Object _) => null);
+  Future<Item?> _fullOf(Item item) =>
+      provider().item(item.kind == Kind.season ? (item.show?.id ?? item.id) : item.id).then<Item?>((v) => v).catchError((Object _) => null);
 
   /// Show [item] after focus settles; [around] are neighbours to fetch ahead.
   void show(Item item, [List<Item> around = const []]) {
@@ -43,19 +47,38 @@ class HeroModel extends ValueNotifier<HeroState?> {
     _timer = Timer(Duration(milliseconds: value != null ? 300 : 0), () async {
       if (_disposed) return;
       final first = value == null;
+      final art = backdropOf(item);
+      final summaryColors = item.art.colors;
       final pending = _fullOf(item);
-      final (logo, full, _) = await (
-        logoReady(item),
-        within(pending, 350),
-        within(prepareBackdrop(backdropOf(item), item.art.colors), _backdropWait),
-      ).wait;
+      final ImageSource? logo;
+      final Item? full;
+      final Corners? colors;
+      if (summaryColors != null) {
+        final (l, f, _) = await (
+          logoReady(item),
+          within(pending, 350),
+          within(prepareBackdrop(art, summaryColors), _backdropWait),
+        ).wait;
+        logo = l;
+        full = f;
+        colors = summaryColors;
+      } else {
+        final (l, f) = await (logoReady(item), within(pending, 350)).wait;
+        if (_disposed || _wanted != item) return;
+        logo = l;
+        full = f;
+        colors = full?.art.colors;
+        await within(prepareBackdrop(art, colors), _backdropWait);
+      }
       if (_disposed || _wanted != item) return;
-      value = HeroState(item: item, logo: logo, full: full);
+      value = HeroState(item: item, logo: logo, full: full, colors: colors);
       if (full == null) {
         pending.then((f) {
           if (_disposed) return;
           final h = value;
-          if (f != null && h?.item == item) value = HeroState(item: item, logo: h!.logo, full: f, late: true);
+          if (f != null && h?.item == item) {
+            value = HeroState(item: item, logo: h!.logo, full: f, colors: h.colors, late: true);
+          }
         });
       }
       // Cache neighbouring metadata for the next focus move; entries last one minute.
@@ -67,7 +90,7 @@ class HeroModel extends ValueNotifier<HeroState?> {
   }
 
   ArtRef? get art => backdropOf(value?.item);
-  Corners? get colors => value?.item.art.colors ?? value?.full?.art.colors;
+  Corners? get colors => value?.colors;
 
   @override
   void dispose() {

@@ -124,6 +124,17 @@ class Corners {
   final int topLeft, topRight, bottomRight, bottomLeft;
 
   static int parseHex(Object? hex) => hex is String ? (int.tryParse(hex, radix: 16) ?? 0) & 0xffffff : 0;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Corners &&
+      other.topLeft == topLeft &&
+      other.topRight == topRight &&
+      other.bottomRight == bottomRight &&
+      other.bottomLeft == bottomLeft;
+
+  @override
+  int get hashCode => Object.hash(topLeft, topRight, bottomRight, bottomLeft);
 }
 
 /// Defers decoding backdrop corner colours until an item is focused or opened.

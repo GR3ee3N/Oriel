@@ -66,15 +66,26 @@ Future<Uint8List?> _fetchBytes(UrlImage source) async {
   }
 }
 
-Future<ui.Image?> _decode(Uint8List bytes, {int? width, int? height}) async {
+Future<ui.Image?> _decodeCover(Uint8List bytes, int maxW, int maxH) async {
+  ui.ImmutableBuffer? buffer;
+  ui.ImageDescriptor? descriptor;
   ui.Codec? codec;
   try {
-    codec = await ui.instantiateImageCodec(bytes, targetWidth: width, targetHeight: height);
+    buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+    descriptor = await ui.ImageDescriptor.encoded(buffer);
+    final ow = descriptor.width, oh = descriptor.height;
+    if (ow <= 0 || oh <= 0) return null;
+    final scale = math.max(maxW / ow, maxH / oh);
+    final tw = scale < 1.0 ? math.max(1, (ow * scale).round()) : null;
+    final th = scale < 1.0 ? math.max(1, (oh * scale).round()) : null;
+    codec = await descriptor.instantiateCodec(targetWidth: tw, targetHeight: th);
     return (await codec.getNextFrame()).image;
   } catch (_) {
     return null;
   } finally {
     codec?.dispose();
+    descriptor?.dispose();
+    buffer?.dispose();
   }
 }
 
@@ -112,13 +123,19 @@ Future<double> _measure(ui.Image? small, Corners colors) async {
     small.dispose();
   }
   if (data == null) return 0.25;
+  final dstAspect = _w / _h;
+  final srcAspect = sw / math.max(sh, 1);
+  final uxScale = srcAspect > dstAspect ? dstAspect / srcAspect : 1.0;
+  final vyScale = srcAspect < dstAspect ? srcAspect / dstAspect : 1.0;
   final corners = [colors.topLeft, colors.topRight, colors.bottomRight, colors.bottomLeft].map(_rgb).toList();
   final values = <double>[];
   for (var y = 0; y < (_ph * _zoneH / _h).ceil(); y++) {
     for (var x = 0; x < (_pw * _zoneW / _w).ceil(); x++) {
       final u = (x + 0.5) / _pw, v = (y + 0.5) / _ph;
       final alpha = _fade(_fadeX, u) * _fade(_fadeY, 1 - v);
-      final sx = (x * sw / _pw).floor().clamp(0, sw - 1), sy = (y * sh / _ph).floor().clamp(0, sh - 1);
+      final tu = ((u - 0.5) * uxScale + 0.5).clamp(0.0, 1.0);
+      final tv = ((v - 0.5) * vyScale + 0.5).clamp(0.0, 1.0);
+      final sx = (tu * sw).floor().clamp(0, sw - 1), sy = (tv * sh).floor().clamp(0, sh - 1);
       final o = (sy * sw + sx) * 4;
       final c = [
         for (var k = 0; k < 3; k++)
@@ -159,74 +176,113 @@ Future<ui.Image> _paintScene(Corners colors, ui.Image? img, double lum) async {
   if (program != null) {
     final sampler = img ?? await _blankImage();
     final shader = program.fragmentShader();
-    final tl = _rgb(colors.topLeft);
-    final tr = _rgb(colors.topRight);
-    final br = _rgb(colors.bottomRight);
-    final bl = _rgb(colors.bottomLeft);
-    final darken = img != null && lum > _ceiling ? math.min(0.88, 1 - math.pow(_ceiling / lum, 1 / 2.2).toDouble()) : 0.0;
-    var i = 0;
-    shader.setFloat(i++, _w.toDouble());
-    shader.setFloat(i++, _h.toDouble());
-    for (final c in [tl, tr, br, bl]) {
-      shader.setFloat(i++, c[0] / 255);
-      shader.setFloat(i++, c[1] / 255);
-      shader.setFloat(i++, c[2] / 255);
-    }
-    shader.setFloat(i++, img != null ? 1.0 : 0.0);
-    shader.setFloat(i++, darken);
-    shader.setImageSampler(0, sampler);
+    ui.Picture? picture;
+    try {
+      final tl = _rgb(colors.topLeft);
+      final tr = _rgb(colors.topRight);
+      final br = _rgb(colors.bottomRight);
+      final bl = _rgb(colors.bottomLeft);
+      final darken = img != null && lum > _ceiling ? math.min(0.88, 1 - math.pow(_ceiling / lum, 1 / 2.2).toDouble()) : 0.0;
+      var i = 0;
+      shader.setFloat(i++, _w.toDouble());
+      shader.setFloat(i++, _h.toDouble());
+      shader.setFloat(i++, (img?.width ?? _w).toDouble());
+      shader.setFloat(i++, (img?.height ?? _h).toDouble());
+      for (final c in [tl, tr, br, bl]) {
+        shader.setFloat(i++, c[0] / 255);
+        shader.setFloat(i++, c[1] / 255);
+        shader.setFloat(i++, c[2] / 255);
+      }
+      shader.setFloat(i++, img != null ? 1.0 : 0.0);
+      shader.setFloat(i++, darken);
+      shader.setImageSampler(0, sampler);
 
-    final recorder = ui.PictureRecorder();
-    const full = Rect.fromLTWH(0, 0, 1920, 1080);
-    Canvas(recorder).drawRect(full, Paint()..shader = shader);
-    final picture = recorder.endRecording();
-    final scene = await picture.toImage(_w, _h);
-    picture.dispose();
-    shader.dispose();
-    return scene;
+      final recorder = ui.PictureRecorder();
+      const full = Rect.fromLTWH(0, 0, 1920, 1080);
+      Canvas(recorder).drawRect(full, Paint()..shader = shader);
+      picture = recorder.endRecording();
+      return await picture.toImage(_w, _h);
+    } finally {
+      picture?.dispose();
+      shader.dispose();
+    }
   }
   // Fallback when shader assets are unavailable (e.g. headless unit tests).
   final field = await _field(colors);
-  final recorder = ui.PictureRecorder();
-  final canvas = Canvas(recorder);
-  const full = Rect.fromLTWH(0, 0, 1920, 1080);
-  canvas.drawImageRect(field, const Rect.fromLTWH(1, 1, 16, 9), full, Paint()..filterQuality = FilterQuality.low);
-  final picture = recorder.endRecording();
-  final scene = await picture.toImage(_w, _h);
-  picture.dispose();
-  field.dispose();
-  return scene;
+  ui.Picture? picture;
+  try {
+    final recorder = ui.PictureRecorder();
+    final canvas = Canvas(recorder);
+    const full = Rect.fromLTWH(0, 0, 1920, 1080);
+    canvas.drawImageRect(field, const Rect.fromLTWH(1, 1, 16, 9), full, Paint()..filterQuality = FilterQuality.low);
+    picture = recorder.endRecording();
+    return await picture.toImage(_w, _h);
+  } finally {
+    picture?.dispose();
+    field.dispose();
+  }
 }
 
+typedef _PreparedScene = ({ui.Image image, bool ok});
+
 // The last scenes prepared, keyed by artwork URL (which names its server) and colours.
-final _prepared = <String, Future<ui.Image>>{};
+final _prepared = <String, Future<_PreparedScene>>{};
 const _keep = 2;
 
 String _key(ImageSource? source, Corners? c) => '${source?.cacheKey ?? ''}|${c == null ? '' : '${c.topLeft},${c.topRight},${c.bottomRight},${c.bottomLeft}'}';
 
-Future<ui.Image> _ensureScene(ArtRef? art, Corners? colors) {
+Future<_PreparedScene> _ensureScene(ArtRef? art, Corners? colors) {
   final c = colors ?? _fallback;
   final source = art != null ? backdropSource(art) : null;
   final key = _key(source, colors);
-  final scene = _prepared.remove(key) ??
-      () async {
-        if (source is! UrlImage) return _paintScene(c, null, 0);
-        final bytes = await _fetchBytes(source);
-        if (bytes == null) return _paintScene(c, null, 0);
-        final (img, small) = await (_decode(bytes), _decode(bytes, width: _pw, height: _ph)).wait;
-        final lum = await _measure(small, c);
-        final s = await _paintScene(c, img, lum);
-        img?.dispose();
-        return s;
-      }();
+  final existing = _prepared.remove(key);
+  if (existing != null) {
+    _prepared[key] = existing;
+    return existing;
+  }
+  late final Future<_PreparedScene> scene;
+  scene = () async {
+    if (source is! UrlImage) return (image: await _paintScene(c, null, 0), ok: true);
+    final bytes = await _fetchBytes(source);
+    if (bytes == null) return (image: await _paintScene(c, null, 0), ok: false);
+    ui.Image? img;
+    ui.Image? small;
+    try {
+      (img, small) = await (_decodeCover(bytes, _w, _h), _decodeCover(bytes, _pw, _ph)).wait;
+      if (img == null) {
+        small?.dispose();
+        small = null;
+        return (image: await _paintScene(c, null, 0), ok: false);
+      }
+      final s = small;
+      small = null;
+      final lum = await _measure(s, c);
+      return (image: await _paintScene(c, img, lum), ok: true);
+    } finally {
+      small?.dispose();
+      img?.dispose();
+    }
+  }();
   _prepared[key] = scene;
+  scene.then(
+    (r) {
+      if (!r.ok && identical(_prepared[key], scene)) {
+        _prepared.remove(key);
+        // Dispose after any in-flight callers' clone() handlers have run.
+        scheduleMicrotask(() => r.image.dispose());
+      }
+    },
+    onError: (_) {
+      if (identical(_prepared[key], scene)) _prepared.remove(key);
+    },
+  );
   return scene;
 }
 
 void _evict() {
   while (_prepared.length > _keep) {
     final evicted = _prepared.remove(_prepared.keys.first)!;
-    evicted.then((img) => img.dispose(), onError: (_) {});
+    evicted.then((r) => r.image.dispose(), onError: (_) {});
   }
 }
 
@@ -241,7 +297,7 @@ Future<void> prepareBackdrop(ArtRef? art, Corners? colors) {
 Future<ui.Image> _acquireBackdrop(ArtRef? art, Corners? colors) {
   final scene = _ensureScene(art, colors);
   // Register clone before eviction so the cache's dispose runs after it.
-  final copy = scene.then((img) => img.clone());
+  final copy = scene.then((r) => r.image.clone());
   _evict();
   return copy;
 }
@@ -255,14 +311,11 @@ class Backdrop extends StatefulWidget {
   State<Backdrop> createState() => _BackdropState();
 }
 
-class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
-  final _scenes = <ui.Image?>[null, null];
+class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin {
+  ui.Image? _previous;
+  ui.Image? _current;
   final _pendingDispose = <ui.Image>[];
-  late final _opacities = [
-    AnimationController(vsync: this, value: 0),
-    AnimationController(vsync: this, value: 0),
-  ];
-  var _shown = -1;
+  late final AnimationController _fade = AnimationController(vsync: this, value: 1)..addStatusListener(_onFadeStatus);
   var _showing = '';
   bool _live = true;
   AppThemeData _theme = AppTheme.fallback;
@@ -280,24 +333,24 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
     final live = TickerMode.valuesOf(context).enabled;
     if (live != _live) {
       _live = live;
-      if (!live) _snap();
+      if (!live) _snap(notify: false);
     }
   }
 
   @override
   void didUpdateWidget(Backdrop old) {
     super.didUpdateWidget(old);
+    if (old.art == widget.art && old.colors == widget.colors && _showing.isNotEmpty) return;
     _show();
   }
 
   @override
   void dispose() {
-    for (final c in _opacities) {
-      c.dispose();
-    }
-    for (final s in _scenes) {
-      s?.dispose();
-    }
+    _fade.dispose();
+    _previous?.dispose();
+    _previous = null;
+    _current?.dispose();
+    _current = null;
     for (final s in _pendingDispose) {
       s.dispose();
     }
@@ -305,9 +358,27 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
     super.dispose();
   }
 
-  void _snap() {
-    for (var i = 0; i < 2; i++) {
-      _opacities[i].value = i == _shown ? 1 : 0;
+  void _deferDispose(ui.Image img) {
+    _pendingDispose.add(img);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pendingDispose.remove(img)) img.dispose();
+    });
+  }
+
+  void _onFadeStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed || !mounted) return;
+    final old = _previous;
+    setState(() => _previous = null);
+    if (old != null) _deferDispose(old);
+  }
+
+  void _snap({bool notify = true}) {
+    _fade.value = 1;
+    final old = _previous;
+    if (old != null) {
+      _previous = null;
+      _deferDispose(old);
+      if (notify && mounted) setState(() {});
     }
   }
 
@@ -315,34 +386,32 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
 
   Future<void> _show() async {
     final art = widget.art, colors = widget.colors;
-    final key = _key(_source(art), colors);
+    final source = _source(art);
+    final key = _key(source, colors);
     if (key == _showing) return;
     _showing = key;
-    final copy = await _acquireBackdrop(_source(art) != null ? art : null, colors);
+    final copy = await _acquireBackdrop(source != null ? art : null, colors);
     if (!mounted || _key(_source(widget.art), widget.colors) != key) {
       copy.dispose();
       return;
     }
-    final next = _shown == 0 ? 1 : 0;
-    final prev = _scenes[next];
+    final instant = !_live || _theme.fadeTime == Duration.zero;
+    final oldPrev = _previous;
+    final oldCurr = _current;
     setState(() {
-      _scenes[next] = copy;
-      _shown = next;
-    });
-    if (prev != null) {
-      _pendingDispose.add(prev);
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_pendingDispose.remove(prev)) prev.dispose();
-      });
-    }
-    if (!_live || _theme.fadeTime == Duration.zero) {
-      _snap();
-    } else {
-      final d = _theme.fadeTime;
-      for (var i = 0; i < 2; i++) {
-        _opacities[i].animateTo(i == _shown ? 1 : 0, duration: d);
+      if (instant) {
+        _previous = null;
+        _current = copy;
+        _fade.value = 1;
+      } else {
+        _previous = oldCurr;
+        _current = copy;
+        _fade.value = 0;
       }
-    }
+    });
+    if (oldPrev != null) _deferDispose(oldPrev);
+    if (instant && oldCurr != null) _deferDispose(oldCurr);
+    if (!instant) _fade.animateTo(1, duration: _theme.fadeTime);
   }
 
   @override
@@ -350,13 +419,13 @@ class _BackdropState extends State<Backdrop> with TickerProviderStateMixin {
     return ColoredBox(
       color: C.bg,
       child: Stack(fit: StackFit.expand, children: [
-        for (var i = 0; i < 2; i++)
-          if (_scenes[i] != null)
-            RawImage(
-              image: _scenes[i],
-              fit: BoxFit.fill,
-              opacity: _opacities[i],
-            ),
+        if (_previous != null) RawImage(image: _previous, fit: BoxFit.fill),
+        if (_current != null)
+          RawImage(
+            image: _current,
+            fit: BoxFit.fill,
+            opacity: _fade.isCompleted ? null : _fade,
+          ),
       ]),
     );
   }

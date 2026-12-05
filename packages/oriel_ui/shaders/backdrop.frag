@@ -2,6 +2,7 @@
 #include <flutter/runtime_effect.glsl>
 
 uniform vec2 uSize;
+uniform vec2 uImageSize;
 uniform vec3 uTL;
 uniform vec3 uTR;
 uniform vec3 uBR;
@@ -34,7 +35,15 @@ void main() {
   vec3 col = mix(mix(uTL, uTR, u), mix(uBL, uBR, u), v) * 0.62;
 
   if (uHasImage > 0.5) {
-    vec4 tex = texture(uImage, uv);
+    float dstAspect = uSize.x / uSize.y;
+    float srcAspect = uImageSize.x / max(uImageSize.y, 1.0);
+    vec2 texUv = uv;
+    if (srcAspect > dstAspect) {
+      texUv.x = (uv.x - 0.5) * (dstAspect / srcAspect) + 0.5;
+    } else if (srcAspect < dstAspect) {
+      texUv.y = (uv.y - 0.5) * (srcAspect / dstAspect) + 0.5;
+    }
+    vec4 tex = texture(uImage, texUv);
     // Unpremultiply if needed; opaque JPEG/PNG artwork has tex.a == 1.0.
     float alpha = fadeX(u) * fadeY(1.0 - v);
     col = mix(col, tex.rgb, alpha);
