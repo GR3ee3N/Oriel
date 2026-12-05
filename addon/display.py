@@ -59,7 +59,7 @@ class Display:
         for closed in self.closed.values():
             closed.set()
         self.socket = connection
-        self.send(hello=VERSION)
+        self.socket.send(json.dumps({"hello": VERSION}).encode())
         reply = json.loads(self.socket.recv(4096))
         if not isinstance(reply, dict) or reply.get("hello") != VERSION or "error" in reply:
             raise OSError(f"refused: {reply}")
@@ -118,7 +118,11 @@ class Display:
                 log(f"{ADDON}: not JSON:", data[:100])
                 continue
             if "key" in message:
-                self.events.put(("key", message["key"], message["t"], message.get("kodi", False)))
+                t = message.get("t")
+                if t is None:
+                    log(f"{ADDON}: key event without timestamp:", message)
+                    continue
+                self.events.put(("key", message["key"], t, message.get("kodi", False)))
             elif "window" in message:
                 name, state = message["window"], message.get("state")
                 if name not in self.closed or state not in ("opened", "closed"):

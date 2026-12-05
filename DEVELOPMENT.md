@@ -2,7 +2,7 @@
 
 Oriel's apps, written in Dart & drawn by Flutter, running inside Kodi on CoreELEC through `vfs.oriel.display`. Each is its own add-on: Oriel for Plex as `script.oriel.oriel`, Dormer for Jellyfin as `script.oriel.dormer` and Cupola for Silo as `script.oriel.cupola`.
 
-The add-on needs nothing but `vfs.oriel.display`. Its Python side starts the Flutter embedder, plays media through Kodi's player & passes remote keys on. The app talks to it over the Unix socket `/run/oriel-app/app.sock`, one JSON object per line each way: the add-on sends its state, the playback position as it moves, remote keys & command replies, and the app sends commands. `addon/link.py` describes the messages. Each app keeps `store.json` in its add-on data folder. The file holds an integer `schemaVersion` and a `settings` object containing the account and preferences. Kodi reads media through a proxy on port 32500 that adds the server's headers, so tokens stay out of Kodi's URLs & logs.
+The add-on needs nothing but `vfs.oriel.display`. Its Python side starts the Flutter embedder, plays media through Kodi's player & passes remote keys on. The app talks to it over the Unix socket `/run/oriel-app/app.sock`, one JSON object per line each way: the add-on sends its state, the playback position as it moves, remote keys & command replies, and the app sends commands. `addon/link.py` describes the messages. Each app keeps `store.json` in its add-on data folder. The file holds an integer `schemaVersion` and a `settings` object containing the account and preferences. Kodi reads media through a local proxy that adds the server's headers, so tokens stay out of Kodi's URLs & logs.
 
 ## Layout
 

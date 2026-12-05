@@ -60,6 +60,19 @@ class FontsTest(unittest.TestCase):
         self.assertEqual(fonts.state()["status"], "failed")
         self.assertFalse((self.data / "fonts").exists())
 
+    def test_stop_prevents_new_install_and_restores_interrupted_old_folder(self):
+        fonts = self.fonts()
+        self.assertTrue(fonts.install())
+        self.assertTrue(self.done.wait(5))
+        fonts.stop()
+        self.assertFalse(fonts.install())
+        # Simulate an upgrade interrupted right after moving fonts -> fonts.old.
+        (self.data / "fonts").rename(self.data / "fonts.old")
+        recovered = self.fonts()
+        self.assertEqual(recovered.state()["status"], "installed")
+        self.assertTrue((self.data / "fonts" / "faces.json").exists())
+        self.assertFalse((self.data / "fonts.old").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

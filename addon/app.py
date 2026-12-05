@@ -10,8 +10,8 @@ Phases: starting until the app draws its first frame, then browse; loading,
 playing and osd while Kodi plays. In loading and playing the app is hidden
 over the video; osd shows it over the video with its controls.
 
-Commands: ready, exit, media-source, play, set-paused, stop, seek-to, audio,
-subtitle, osd-on, osd-off, fonts-install, fonts-remove and debug-log.
+Commands: ready, exit, media-source, play, hidden, set-paused, stop, seek-to,
+audio, subtitle, osd-on, osd-off, fonts-install, fonts-remove and debug-log.
 Setting an already active state succeeds without further action. Relative
 media paths go through the media proxy with the source's headers; absolute
 URLs play directly.
@@ -50,11 +50,8 @@ from player import Player, output_mode, player_state
 from proxy import ProxyProcess
 from link import Link
 
-# The app's link to the add-on, and the media proxy. The display add-on
-# serves one app at a time, so the proxy's port can match Oriel's.
+# The app's link to the add-on.
 SOCKET = "/run/oriel-app/app.sock"
-PROXY_PORT = 32500
-PROXY = f"http://127.0.0.1:{PROXY_PORT}"
 
 # Remote keys by name, with the Kodi actions that send them. Kodi routes
 # colour buttons to other windows and maps channel keys to page up/down.
@@ -97,6 +94,11 @@ RESTART_WINDOW = 300
 
 # Fallback before hiding the overlay if the app never confirms its cleared frame.
 HIDE_FALLBACK = 0.5
+# Monotonic debounce/poll windows in seconds.
+AWAY_DELAY = 1.0
+IDLE_DELAY = 0.75
+TRACK_POLL = 1.0
+SUBTITLE_ASKED_TTL = 5.0
 
 TRACK_PROPERTIES = ["audiostreams", "subtitles", "currentaudiostream", "currentsubtitle", "subtitleenabled"]
 # Preserve the requested subtitle selection across audio switches in select_tracks.
@@ -228,9 +230,10 @@ class App:
         self.debug_forced = self.env.get("ORIEL_DEBUG_LOG") == "1"
         set_debug(self.debug_forced)
         self.events = queue.Queue()
+        self.tick_pending = threading.Event()
         self.exiting = False
         self.phase = "starting"
-        self.away = 0
+        self.away_since = None
         self.covered = False
         self.main_window_id = None
         # Retain the Kodi window to restore when the app closes.
@@ -252,22 +255,24 @@ class App:
         self.start_streams = {}
         # Retain the last requested (subtitle index, visibility) until Kodi reports it.
         self.subtitle_asked = None
+        self.subtitle_asked_at = 0.0
         # Kodi starts each stream at time 0; add streamOffset for the item timeline.
         # Prefer the app's duration for transcodes; None falls back to Kodi's duration.
         self.stream_offset = 0.0
         self.duration = None
-        self.proxy = ProxyProcess(PROXY_PORT, log)
+        self.proxy = ProxyProcess(log)
         self.hide_timer = None
         self.media_source = False
         self.loading_since = 0.0
         self.replaced_at = -1e9
+        self.replacing = False
         self.played_url = None
         # Track whether the display add-on's playback window is open.
         self.osd_open = False
         self.osd_off_at = 0.0
         self.player = Player(self.events)
-        self.idle = 0
-        self.polls = 0
+        self.idle_since = None
+        self.tracks_at = 0.0
         # Retain the browse output mode and the deadline for showing the app again.
         self.browse_mode = None
         self.show_by = None
@@ -328,7 +333,9 @@ class App:
         monitor = Monitor(self.events)
         # This thread keeps the Kodi script interpreter alive.
         while not self.exiting and not monitor.waitForAbort(0.25):
-            self.events.put(("tick",))
+            if not self.tick_pending.is_set():
+                self.tick_pending.set()
+                self.events.put(("tick",))
         self.events.put(("abort",))
 
     def run(self):
@@ -362,6 +369,7 @@ class App:
         elif kind == "command":
             self.on_command(*args)
         elif kind == "tick":
+            self.tick_pending.clear()
             self.on_tick()
         elif kind == "hide":
             self.hide_timer = None
@@ -438,6 +446,7 @@ class App:
     def hide_later(self):
         self._cancel_hide()
         timer = threading.Timer(HIDE_FALLBACK, self.events.put, (("hide",),))
+        timer.daemon = True
         self.hide_timer = timer
         timer.start()
 
@@ -460,9 +469,9 @@ class App:
             # Kodi handles these actions; its stop completes through on_ended.
             if key != "stop" and self.phase == "playing":
                 self.show_osd()
-        elif self.phase in ("loading", "playing") and key == "back":
+        elif self.phase in ("loading", "playing") and key == "back" or self.phase == "loading" and key == "stop":
             if self.phase == "loading" or sent - self.osd_off_at > BACK_GRACE:
-                self.stop_playback("back during playback")
+                self.stop_playback(f"{key} during playback")
         elif self.phase == "playing":
             self.show_osd()
         else:
@@ -485,19 +494,21 @@ class App:
         """Treat navigation away from the app's Kodi window as an exit."""
         # Use the browse window id reported by vfs.oriel.display.
         if self.covered or self.main_window_id is None:
-            self.away = 0
+            self.away_since = None
             return
         current = xbmcgui.getCurrentWindowId()
         if current in KODI_VIDEO_WINDOWS or xbmc.getCondVisibility("Player.HasMedia"):
             # Allow Kodi time to leave fullscreen video after playback stops.
-            self.away = 0
+            self.away_since = None
         elif current != self.main_window_id:
-            self.away += 1
-            if self.away >= 4:
+            t = now()
+            if self.away_since is None:
+                self.away_since = t
+            elif t - self.away_since >= AWAY_DELAY:
                 log("Kodi left our window for", current)
                 self.close()
         else:
-            self.away = 0
+            self.away_since = None
 
     def check_covered(self):
         """Hide the app while a blocking Kodi dialog or screensaver is visible."""
@@ -531,6 +542,7 @@ class App:
     def close(self):
         if self.exiting:
             return
+        self._cancel_hide()
         self.close_osd()
         # Stop the app's playback before shutting down its media source.
         try:
@@ -545,6 +557,7 @@ class App:
             log(traceback.format_exc())
         self.exiting = True
         log("closing")
+        self.fonts.stop()
         self.embedder.stop()
         self.display.stop()
         # Restore a Kodi window with active content before the app window closes.
@@ -562,11 +575,14 @@ class App:
 
     @command("exit")
     def cmd_exit(self):
-        self.close()
+        # Reply before closing so the caller receives the result before SIGTERM.
+        self.events.put(("abort",))
 
     @command("debug-log", log=True)
     def cmd_debug_log(self, on):
-        set_debug(self.debug_forced or on is True)
+        if not isinstance(on, bool):
+            raise CommandError("on must be true or false", "invalid")
+        set_debug(self.debug_forced or on)
 
     # Fonts.
 
@@ -588,13 +604,13 @@ class App:
         """Resolve the app's media and subtitle paths to Kodi playback URLs."""
         if urlsplit(path).scheme:
             return path
-        if not self.media_source:
+        if not self.media_source or not self.proxy.url:
             raise CommandError("no media source")
-        return PROXY + path
+        return self.proxy.url + path
 
     def is_ours(self, file):
         """Return True for the app's playback, which stops when the app closes."""
-        return file == self.played_url or file.startswith(PROXY + "/")
+        return file == self.played_url or (self.proxy.url is not None and file.startswith(self.proxy.url + "/"))
 
     def end(self):
         """Return the stream end on the item timeline, or None while unknown."""
@@ -616,6 +632,11 @@ class App:
 
     @command("media-source")
     def cmd_media_source(self, base, headers=None):
+        base = text("base", base)
+        if headers is not None and (
+            not isinstance(headers, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items())
+        ):
+            raise invalid("headers", "an object of strings")
         # Keep source headers out of logs because they can contain tokens.
         log("media source", base)
         try:
@@ -640,6 +661,8 @@ class App:
         integer("subtitle", subtitle, -1, optional=True)
         if text("subtitleFile", subtitleFile, optional=True):
             self.media_url(subtitleFile)
+        if meta is not None and not isinstance(meta, dict):
+            raise invalid("meta", "an object")
         start = position - stream_offset
         if start < 0:
             raise CommandError("the position is before the stream's beginning", "invalid")
@@ -652,8 +675,11 @@ class App:
         if self.phase != "browse":
             self.close_osd()
             self.replaced_at = now()
-        elif self.show_by is None:
-            self.browse_mode = output_mode()
+            self.replacing = True
+        else:
+            self.replacing = False
+            if self.show_by is None:
+                self.browse_mode = output_mode()
         self.show_by = None
         self.phase = "loading"
         self.loading_since = now()
@@ -718,6 +744,11 @@ class App:
         end = self.end()
         if seconds < self.stream_offset or (end is not None and seconds > end):
             raise CommandError("outside the stream")
+        # An explicit seek ends any startup resync hold so resync won't seek back.
+        if self.resync_at is not None:
+            self.resume()
+        else:
+            self.resync_until = None
         self.player.seekTime(seconds - self.stream_offset)
 
     @command("audio", log=True)
@@ -786,6 +817,7 @@ class App:
         elif subtitle < 0:
             self.player.showSubtitles(False)
             self.subtitle_asked = (index, False)
+            self.subtitle_asked_at = now()
         else:
             # Showing a hidden subtitle does not restore its demuxed packets;
             # reselect it unless it is already visible.
@@ -794,14 +826,17 @@ class App:
                 self.player.setSubtitleStream(subtitle)
             self.player.showSubtitles(True)
             self.subtitle_asked = (subtitle, True)
+            self.subtitle_asked_at = now()
 
     def on_started(self):
         if self.phase != "loading":
             return
+        self.replacing = False
         log("playback A/V started after", f"{now() - self.loading_since:.3f}", "s, output", output_mode())
         streams = self.start_streams or {}
         self.select_tracks(streams.get("audio"), streams.get("subtitle"), streams.get("subtitleFile"))
         self.phase = "playing"
+        self.tracks_at = 0.0
         # Watch for a switch of the output mode; see resync. Kodi seeks
         # inaccurately in streams whose duration the app supplies.
         if self.duration is None and not streams.get("paused"):
@@ -813,9 +848,12 @@ class App:
             self.show_osd()
 
     def on_ended(self, why):
-        if why in ("stopped", "ended") and now() - self.replaced_at < 5 and self.player.isPlayingVideo():
-            log("ignored: the end of the file replaced")
-            return
+        if why in ("stopped", "ended") and now() - self.replaced_at < 5:
+            if self.player.isPlayingVideo() or (self.replacing and self.phase == "loading"):
+                self.replacing = False
+                log("ignored: the end of the file replaced")
+                return
+        self.replacing = False
         self.close_osd()
         if self.phase in ("loading", "playing", "osd"):
             log("back to browse:", why)
@@ -859,14 +897,16 @@ class App:
             self.show_by = None
             self.show_app()
         if self.phase in ("playing", "osd"):
+            t = now()
             # Polling also detects playback ends without a Kodi callback.
             if not self.player.isPlayingVideo():
-                self.idle += 1
-                if self.idle >= 3:
-                    self.idle = 0
+                if self.idle_since is None:
+                    self.idle_since = t
+                elif t - self.idle_since >= IDLE_DELAY:
+                    self.idle_since = None
                     self.on_ended("no longer playing")
                 return
-            self.idle = 0
+            self.idle_since = None
             holding = self.resync_until is not None
             if holding:
                 self.resync()
@@ -880,8 +920,8 @@ class App:
             except RuntimeError:
                 pass
             # Refresh tracks once a second because Kodi applies requested changes asynchronously.
-            self.polls += 1
-            if self.polls % 4 == 1:
+            if t - self.tracks_at >= TRACK_POLL:
+                self.tracks_at = t
                 self.update_tracks()
         elif self.phase == "loading" and now() - self.loading_since > 30:
             # Detect startup failures that Kodi did not report through a callback.
@@ -926,7 +966,14 @@ class App:
         if not r:
             return
         audio = (r.get("currentaudiostream") or {}).get("index")
-        subtitle = (r.get("currentsubtitle") or {}).get("index") if r.get("subtitleenabled") else None
+        sub_index = (r.get("currentsubtitle") or {}).get("index")
+        sub_enabled = r.get("subtitleenabled")
+        if self.subtitle_asked is not None:
+            asked_index, asked_shown = self.subtitle_asked
+            matched = (not asked_shown and not sub_enabled) or (asked_shown and sub_enabled and sub_index == asked_index)
+            if matched or now() - self.subtitle_asked_at >= SUBTITLE_ASKED_TTL:
+                self.subtitle_asked = None
+        subtitle = sub_index if sub_enabled else None
         if (audio, subtitle) != (self.player_state["audioIndex"], self.player_state["subtitleIndex"]):
             log("tracks reported: audio", audio, "subtitle", subtitle, "output", output_mode())
         self.set_player(
@@ -983,7 +1030,7 @@ def run():
         # Run controller cleanup even when Kodi has already closed the app window.
         if controller:
             app.events.put(("abort",))
-            controller.join(5)
+            controller.join(10)
         elif app:
             app.close()
         if app:

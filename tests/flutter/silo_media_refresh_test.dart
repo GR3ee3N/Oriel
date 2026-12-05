@@ -33,10 +33,7 @@ void main() {
       await reply.close();
     });
 
-    final portFinder = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final port = portFinder.port;
-    await portFinder.close();
-    final proxy = await Process.start('python3', ['addon/proxy.py', '$port']);
+    final proxy = await Process.start('python3', ['addon/proxy.py', '0']);
     final replies = StreamIterator(proxy.stdout.transform(utf8.decoder).transform(const LineSplitter()));
     addTearDown(() async {
       await proxy.stdin.close();
@@ -44,7 +41,8 @@ void main() {
       await proxy.exitCode;
     });
     expect(await replies.moveNext(), isTrue);
-    expect(replies.current, 'ready');
+    expect(replies.current, startsWith('ready '));
+    final port = int.parse(replies.current.split(' ')[1]);
 
     String? saved;
     final login = Login(token, 'refresh', (login) async => saved = login.access);

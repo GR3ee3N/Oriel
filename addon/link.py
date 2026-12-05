@@ -46,7 +46,7 @@ class Link:
         self.path = path
         self.on_command = on_command
         self.lock = threading.Lock()
-        self.clients = set()
+        self.clients = {}
         self.state = {}
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.exists(path):
@@ -68,34 +68,40 @@ class Link:
             tv = client.getsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, 16)
             fmt = "qq" if len(tv) == 16 else "ii"
             client.setsockopt(socket.SOL_SOCKET, socket.SO_SNDTIMEO, struct.pack(fmt, SEND_TIMEOUT, 0))
-            with self.lock:
-                self.clients.add(client)
-                self.write(client, {"state": self.state})
+            client_lock = threading.Lock()
+            with client_lock:
+                with self.lock:
+                    self.clients[client] = client_lock
+                    state = self.state
+                self._write(client, {"state": state})
             threading.Thread(target=self.read, args=(client,), name="oriel-link-client", daemon=True).start()
 
     def read(self, client):
         try:
-            for line in client.makefile("rb"):
-                try:
-                    command = json.loads(line, parse_float=finite, parse_constant=not_json)
-                    if not isinstance(command, dict) or not isinstance(command.get("cmd"), str):
-                        raise ValueError("not a command")
-                except ValueError as e:
-                    log("link: refused a line:", e)
-                    continue
-                ident = command.pop("id", None)
-                self.on_command(command, lambda message, ident=ident: self.send_to(client, {"reply": ident, **message}))
+            with client.makefile("rb") as stream:
+                for line in stream:
+                    try:
+                        command = json.loads(line, parse_float=finite, parse_constant=not_json)
+                        if not isinstance(command, dict) or not isinstance(command.get("cmd"), str):
+                            raise ValueError("not a command")
+                    except ValueError as e:
+                        log("link: refused a line:", e)
+                        continue
+                    ident = command.pop("id", None)
+                    self.on_command(
+                        command, lambda message, ident=ident: self.send_to(client, {"reply": ident, **message}))
         except OSError:
             pass
         finally:
             self.drop(client)
 
-    def write(self, client, message):
-        """Send to one client; the caller holds the lock."""
+    def _write(self, client, message):
+        """Send to one client; the caller holds that client's lock (never self.lock)."""
         try:
             client.sendall(json.dumps(message).encode() + b"\n")
         except OSError as e:
-            self.clients.discard(client)
+            with self.lock:
+                self.clients.pop(client, None)
             # A client that has closed can still have commands waiting, which
             # its reader runs before closing the socket. One that stopped
             # reading gets cut off.
@@ -105,33 +111,40 @@ class Link:
                 except OSError:
                     pass
 
+    def _broadcast(self, targets, message):
+        for client, client_lock in targets:
+            with client_lock:
+                self._write(client, message)
+
     def send_to(self, client, message):
         with self.lock:
-            if client in self.clients:
-                self.write(client, message)
+            client_lock = self.clients.get(client)
+        if client_lock is not None:
+            with client_lock:
+                self._write(client, message)
 
     def send(self, message):
         with self.lock:
-            for client in list(self.clients):
-                self.write(client, message)
+            targets = list(self.clients.items())
+        self._broadcast(targets, message)
 
     def publish(self, state):
         with self.lock:
             self.state = state
-            for client in list(self.clients):
-                self.write(client, {"state": state})
+            targets = list(self.clients.items())
+        self._broadcast(targets, {"state": state})
 
     def publish_time(self, time):
         with self.lock:
             player = self.state.get("player")
             if player is not None:
                 self.state = {**self.state, "player": {**player, "time": time}}
-            for client in list(self.clients):
-                self.write(client, {"time": time})
+            targets = list(self.clients.items())
+        self._broadcast(targets, {"time": time})
 
     def drop(self, client):
         with self.lock:
-            self.clients.discard(client)
+            self.clients.pop(client, None)
         try:
             client.close()
         except OSError:
@@ -139,10 +152,13 @@ class Link:
 
     def stop(self):
         with self.lock:
-            clients, self.clients = self.clients, set()
+            clients, self.clients = list(self.clients), {}
         for client in clients:
             try:
                 client.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass
+            try:
                 client.close()
             except OSError:
                 pass

@@ -1,9 +1,8 @@
 """Proxy media in a separate Python process to prevent Kodi lock deadlocks.
 
-Kodi requests http://127.0.0.1:32500/<path>. Add source headers at the proxy
-so tokens stay out of Kodi URLs, logs and the video database. Reject
-foreign Host headers to block DNS rebinding and reject Origin headers to
-block web pages from requesting media with the source credentials.
+Kodi requests http://127.0.0.1:<port>/<path>. Add source headers at the proxy
+so tokens stay out of Kodi URLs, logs and the video database. Reject foreign
+Host headers to block DNS rebinding.
 
 Kodi playback threads wait for proxy reads. A controller call can hold
 Kodi's Python lock while waiting for those threads, so the proxy runs
@@ -11,7 +10,7 @@ under /usr/bin/python3 with only standard-library dependencies.
 
 The app sends JSON lines on stdin:
 {"base": "http://<server>:32400", "headers": {…}}. Keeping headers off the
-command line prevents exposure through `ps`. Stdout replies are `ready`
+command line prevents exposure through `ps`. Stdout replies are `ready <port>`
 after startup, then `ok` or `error <why>` for each source update.
 """
 import json
@@ -39,21 +38,43 @@ class ProxyProcess:
     proxy startup, communication or response failures.
     """
 
-    def __init__(self, port, log):
-        self.port = port
+    def __init__(self, log, port=0):
+        self.bind_port = port
+        self.port = None
+        self.url = None
         self.log = log
         self.process = None
 
+    @staticmethod
+    def _close_pipes(process):
+        for pipe in (process.stdin, process.stdout, process.stderr):
+            if pipe:
+                try:
+                    pipe.close()
+                except OSError:
+                    pass
+
+    def _discard(self, process):
+        try:
+            process.kill()
+            process.wait()
+        except OSError:
+            pass
+        self._close_pipes(process)
+
     def start(self):
         process = subprocess.Popen(
-            ["/usr/bin/python3", HERE, str(self.port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            ["/usr/bin/python3", HERE, str(self.bind_port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, env={"PATH": "/usr/bin:/bin"}, start_new_session=True)
         # Capture startup tracebacks, including address-in-use failures, in the app log.
         threading.Thread(target=self._stderr, args=(process,), name="proxy-err", daemon=True).start()
-        if self._answer(process) != "ready":
-            process.kill()
-            process.wait()
+        answer = self._answer(process)
+        parts = answer.split() if answer else []
+        if len(parts) != 2 or parts[0] != "ready" or not parts[1].isdigit():
+            self._discard(process)
             raise RuntimeError("the media proxy did not start")
+        self.port = int(parts[1])
+        self.url = f"http://127.0.0.1:{self.port}"
         self.process = process
         self.log("proxy started, pid", process.pid, "port", self.port)
 
@@ -65,45 +86,74 @@ class ProxyProcess:
         return process.stdout.readline().decode("utf-8", "replace").rstrip("\n") or None
 
     def _stderr(self, process):
-        for line in process.stderr:
-            self.log("proxy:", line.decode("utf-8", "replace").rstrip())
+        try:
+            for line in process.stderr:
+                self.log("proxy:", line.decode("utf-8", "replace").rstrip())
+        except (OSError, ValueError):
+            pass
 
     def set_source(self, base, headers):
         if not self.process or self.process.poll() is not None:
+            if self.process:
+                self._discard(self.process)
+                self.process = None
             self.start()
         try:
             self.process.stdin.write((json.dumps({"base": base, "headers": headers}) + "\n").encode())
             self.process.stdin.flush()
         except OSError as e:
+            self._discard(self.process)
+            self.process = None
             raise RuntimeError(f"cannot set the media source: {e}") from e
         answer = self._answer(self.process)
         if answer is None:
             # Kill the process so a late response cannot be mistaken for the next update's reply.
-            self.process.kill()
-            self.process.wait()
+            self._discard(self.process)
             self.process = None
             raise RuntimeError("the media proxy did not answer")
         if answer != "ok":
             raise ValueError(answer.removeprefix("error "))
 
     def stop(self):
-        if not self.process:
+        process = self.process
+        self.process = None
+        self.port = None
+        self.url = None
+        if not process:
             return
         try:
-            self.process.stdin.close()  # EOF requests proxy shutdown.
-            self.process.wait(2)
+            process.stdin.close()  # EOF requests proxy shutdown.
+            process.wait(2)
         except (OSError, subprocess.TimeoutExpired):
-            self.process.kill()
-            self.process.wait()
+            self._discard(process)
+            return
+        self._close_pipes(process)
+
+
+def merge_headers(*maps):
+    """Merge HTTP header dicts case-insensitively, with later dicts taking precedence."""
+    merged = {}
+    keys = {}
+    for mapping in maps:
+        for k, v in (mapping or {}).items():
+            lower = k.lower()
+            prev = keys.get(lower)
+            if prev is not None and prev != k:
+                merged.pop(prev, None)
+            keys[lower] = k
+            merged[k] = v
+    return merged
 
 
 def parse_source(line):
     s = json.loads(line)
+    if not isinstance(s, dict) or not isinstance(s.get("base"), str):
+        raise ValueError("the media source must be an http or https URL")
     u = urlsplit(s["base"])
     if u.scheme not in ("http", "https") or not u.hostname:
         raise ValueError("the media source must be an http or https URL")
     headers = s.get("headers") or {}
-    if not isinstance(headers, dict) or not all(isinstance(v, str) for v in headers.values()):
+    if not isinstance(headers, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in headers.items()):
         raise ValueError("headers must be an object of strings")
     return u.scheme, u.hostname, u.port or (443 if u.scheme == "https" else 80), u.path.rstrip("/"), headers
 
@@ -138,13 +188,13 @@ def serve(port):
             scheme, self.host, self.port, prefix, extra = s
             self.kind = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
             self.method, self.url = method, prefix + url
-            self.headers = {**headers, **extra}
+            self.headers = merge_headers(headers, extra)
             self.conn = None
 
         def open(self, more=None):
             self.close()
             self.conn = self.kind(self.host, self.port, timeout=30)
-            self.conn.request(self.method, self.url, headers={**self.headers, **(more or {})})
+            self.conn.request(self.method, self.url, headers=merge_headers(self.headers, more))
             return self.conn.getresponse()
 
         def close(self):
@@ -168,7 +218,7 @@ def serve(port):
         def forward(self, method):
             listening = self.server.server_address[1]
             own = (f"127.0.0.1:{listening}", f"localhost:{listening}")
-            if self.headers.get("Host") not in own or "Origin" in self.headers:
+            if self.headers.get("Host") not in own:
                 return self.send_error(403)
             s = source.get("value")
             if not s:
@@ -177,6 +227,7 @@ def serve(port):
             upstream = Upstream(s, method, self.path, headers)
             # Log paths without query strings, which can contain tokens.
             path = self.path.split("?")[0]
+            responded = False
             try:
                 r = upstream.open()
                 if r.status >= 400:
@@ -187,12 +238,18 @@ def serve(port):
                         self.send_header(k, v)
                 self.send_header("Connection", "close")
                 self.end_headers()
+                responded = True
                 if method == "GET":
                     self.copy(r, upstream, path)
             except (BrokenPipeError, ConnectionResetError, http.client.IncompleteRead):
                 pass  # Either endpoint can disconnect during stream replacement.
-            except OSError as e:
+            except (OSError, http.client.HTTPException) as e:
                 log(f"{method} {path} failed: {e}")
+                if not responded:
+                    try:
+                        self.send_error(504 if isinstance(e, TimeoutError) else 502)
+                    except OSError:
+                        pass
             finally:
                 upstream.close()
 
@@ -249,8 +306,9 @@ def serve(port):
         allow_reuse_address = True
 
     server = Server(("127.0.0.1", port), Handler)
+    bound = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    print("ready", flush=True)
+    print(f"ready {bound}", flush=True)
     for line in sys.stdin:
         try:
             source["value"] = parse_source(line)
