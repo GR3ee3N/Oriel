@@ -6,7 +6,6 @@
 import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart';
 
-import 'api.dart' as api;
 import 'auth.dart';
 import 'client.dart';
 import 'discovery.dart';
@@ -17,16 +16,15 @@ const _fields = ['accountToken', 'userUuid', 'userToken', 'userRun', 'servers'];
 /// The Plex account; [text] gives the interface's sentences, such as the
 /// sign-in screen's title.
 Future<Account> plexAccount({required String clientId, required String productName, required String appVersion, required String Function(String key, [Map<String, Object> vars]) text}) async {
-  setClientId(clientId);
-  product = productName;
-  version = appVersion;
+  final client = ClientConfig(clientId: clientId, product: productName, version: appVersion);
   final all = await store.load();
-  return _PlexAccount({for (final k in _fields) if (all[k] != null) k: all[k]}, text);
+  return _PlexAccount(client, {for (final k in _fields) if (all[k] != null) k: all[k]}, text);
 }
 
 class _PlexAccount implements Account {
-  _PlexAccount(this._saved, this._t);
+  _PlexAccount(this._client, this._saved, this._t);
 
+  final ClientConfig _client;
   Map<String, Object?> _saved;
   final String Function(String key, [Map<String, Object> vars]) _t;
   User? _account;
@@ -57,7 +55,7 @@ class _PlexAccount implements Account {
   /// Use [user]; caches hold another profile's replies.
   Profile _use(User user) {
     if (_who?.uuid != user.uuid) {
-      api.invalidate();
+      _provider?.invalidate();
       _provider?.watchlist.forget();
     }
     _who = user;
@@ -67,7 +65,7 @@ class _PlexAccount implements Account {
   @override
   Future<bool> restore() async {
     final token = _s('accountToken');
-    _account = token != null ? await whoAmI(token) : null;
+    _account = token != null ? await whoAmI(_client, token) : null;
     return _account != null;
   }
 
@@ -78,7 +76,7 @@ class _PlexAccount implements Account {
     while (!cancel.cancelled) {
       Pin pin;
       try {
-        pin = await createPin(cancel: cancel);
+        pin = await createPin(_client, cancel: cancel);
       } on HttpCancelledException {
         return;
       }
@@ -89,7 +87,7 @@ class _PlexAccount implements Account {
         if (cancel.cancelled) return;
         String? token;
         try {
-          token = await checkPin(pin, cancel: cancel);
+          token = await checkPin(_client, pin, cancel: cancel);
         } on HttpCancelledException {
           return;
         } catch (_) {}
@@ -97,7 +95,7 @@ class _PlexAccount implements Account {
         if (token == null) continue;
         User? account;
         try {
-          account = await whoAmI(token, cancel: cancel);
+          account = await whoAmI(_client, token, cancel: cancel);
         } on HttpCancelledException {
           return;
         }
@@ -113,7 +111,7 @@ class _PlexAccount implements Account {
 
   @override
   Future<void> signOut() async {
-    api.invalidate();
+    _provider?.invalidate();
     _provider?.watchlist.forget();
     _provider = null;
     _account = null;
@@ -126,7 +124,7 @@ class _PlexAccount implements Account {
   @override
   Future<List<Profile>> profiles() async {
     if (_account?.home != true) return [];
-    _home = await homeUsers(_s('accountToken')!);
+    _home = await homeUsers(_client, _s('accountToken')!);
     if (_home.length < 2) return [];
     return [for (final u in _home) Profile(id: u.uuid, name: u.title, photo: u.thumb, protected: u.protected)];
   }
@@ -144,7 +142,7 @@ class _PlexAccount implements Account {
     final sameRun = _s('userRun') == run;
     final uuid = _s('userUuid'), token = _s('userToken');
     if (!(auto || sameRun) || uuid == null || token == null) return null;
-    final user = await whoAmI(token);
+    final user = await whoAmI(_client, token);
     if (user == null || user.uuid != uuid) return null;
     if (!sameRun) await _keep({'userRun': run});
     return _use(user);
@@ -154,7 +152,7 @@ class _PlexAccount implements Account {
   Future<Profile> pick(Profile profile, [String? pin]) async {
     final user = _home.where((u) => u.uuid == profile.id).firstOrNull;
     if (user == null) throw StateError('no profile ${profile.name}');
-    final switched = await switchUser(_s('accountToken')!, user, pin);
+    final switched = await switchUser(_client, _s('accountToken')!, user, pin);
     await _keep({'userUuid': switched.uuid, 'userToken': switched.authToken, 'userRun': await runId()});
     return _use(switched);
   }
@@ -163,7 +161,7 @@ class _PlexAccount implements Account {
   Future<List<ServerChoice>> servers() async {
     final who = _who;
     if (who == null) throw StateError('no profile');
-    _resources = await discoveryServers(who.authToken);
+    _resources = await discoveryServers(_client, who.authToken);
     return [for (final r in _resources) ServerChoice(id: r.clientIdentifier, name: r.name, owner: r.owned ? null : r.sourceTitle)];
   }
 
@@ -181,9 +179,12 @@ class _PlexAccount implements Account {
     final resource = _resources.where((r) => r.clientIdentifier == id).firstOrNull;
     final who = _who;
     if (resource == null || who == null) throw Exception(_t('start.serverGone'));
-    final server = await connectTo(resource, who.authToken);
+    final server = await connectTo(_client, resource, who.authToken);
     return _provider = PlexProvider(server, () => who.authToken);
   }
+
+  @override
+  void dispose() => _client.dispose();
 }
 
 const discoveryServers = servers;

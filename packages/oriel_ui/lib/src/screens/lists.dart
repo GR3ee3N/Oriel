@@ -70,7 +70,7 @@ class Playlists extends StatelessWidget {
           bottom: 0,
           child: Grid(
             listKey: 'playlists',
-            load: (start, size) => provider().playlists(Page(start, size)),
+            load: (start, size) => session.provider.playlists(Page(start, size)),
             onSelect: open,
             empty: Message(icon: 'playlist', title: t('playlists.empty'), body: t('playlists.emptyHint')),
           ),
@@ -92,7 +92,7 @@ class WatchlistPage extends StatefulWidget {
 enum _WatchlistSort { added, title }
 
 class _WatchlistState extends State<WatchlistPage> {
-  final list = provider().watchlist!;
+  final list = session.provider.watchlist!;
   List<Item>? items;
   bool failed = false, loaded = false;
   // guid → the server's copy, or null when no library has the title.
@@ -278,7 +278,7 @@ class Remote extends StatefulWidget {
 }
 
 class _RemoteState extends State<Remote> {
-  final list = provider().watchlist!;
+  final list = session.provider.watchlist!;
   Item? view;
   bool busy = false;
 

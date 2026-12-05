@@ -18,7 +18,7 @@ enum _Panel { more, description }
 
 class _MovieState extends State<Movie> {
   late final meta = loadItem(widget.id, logo: true);
-  late final more = Load<List<media.Row>>(() => provider().related(widget.id).catchError((Object _) => <media.Row>[]), reload: false);
+  late final more = Load<List<media.Row>>(() => session.provider.related(widget.id).catchError((Object _) => <media.Row>[]), reload: false);
   final starter = Starter();
   _Panel? panel;
   final _scroll = ValueNotifier<double>(0);

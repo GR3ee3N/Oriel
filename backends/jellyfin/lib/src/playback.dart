@@ -57,9 +57,6 @@ Json _deviceProfile(List<String> video) => {
       'ContainerProfiles': [],
     };
 
-/// Track choices made on this box, for the next playback.
-final choices = TrackChoices();
-
 /// A queue's whole order, as item ids.
 typedef _Order = ({List<String> ids, bool shuffled});
 
@@ -77,8 +74,9 @@ String _uuid() {
 }
 
 class JellyfinPlayback implements PlaybackBackend {
-  JellyfinPlayback(this.server);
+  JellyfinPlayback(this.server, {TrackChoices? choices}) : choices = choices ?? TrackChoices();
   final Server server;
+  final TrackChoices choices;
   final _orders = <String, _Order>{};
   final _playing = <String, _Playing>{};
 
@@ -282,7 +280,7 @@ class JellyfinPlayback implements PlaybackBackend {
     final j = (await server.get('/Items/${item.id}', {..._user, 'Fields': 'Id'})) as Map;
     if ((j['UserData'] as Map?)?['Played'] == true) return false;
     await server.send('POST', '/UserPlayedItems/${item.id}', params: _user);
-    api.invalidate();
+    server.cache.clear();
     return true;
   }
 }
@@ -330,7 +328,7 @@ class _Trickplay implements Thumbs {
     final place = i % perSheet;
     return Frame(
       url: _server.url('/Videos/$_item/Trickplay/${n('Width')}/${i ~/ perSheet}.jpg', {'MediaSourceId': _source}),
-      headers: {'Authorization': authorization(_server.token)},
+      headers: {'Authorization': _server.client.authorization(_server.token)},
       tile: (column: place % cols, row: place ~/ cols, columns: cols, width: n('Width'), height: n('Height')),
     );
   }

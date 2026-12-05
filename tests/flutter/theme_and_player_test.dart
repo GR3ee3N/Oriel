@@ -21,22 +21,16 @@ AppState _state(PlayerState state, {String? session, double time = 0, double? du
 
 void main() {
   test('t() resolves product and serverKind dynamically on every call', () {
-    final prevProduct = product;
-    final prevKind = serverKind;
-    addTearDown(() {
-      product = prevProduct;
-      serverKind = prevKind;
-    });
+    final prevConfig = appConfig;
+    addTearDown(() => configureApp(prevConfig));
 
-    product = 'Oriel';
-    serverKind = ServerKind.plex;
+    configureApp(const AppConfig(product: 'Oriel', serverKind: ServerKind.plex));
     expect(t('exit.title'), 'Exit Oriel?');
     expect(t('playlists.emptyHint'), 'Create a video playlist in Plex.');
     expect(t('address.hint'), contains(':8096'));
     expect(t('start.noServer', {'user': 'Test'}), 'No Plex server is shared with Test.');
 
-    product = 'Cupola';
-    serverKind = ServerKind.silo;
+    configureApp(const AppConfig(product: 'Cupola', serverKind: ServerKind.silo));
     expect(t('exit.title'), 'Exit Cupola?');
     expect(t('playlists.emptyHint'), 'Create a video playlist in Silo.');
     expect(t('address.hint'), contains(':8090'));

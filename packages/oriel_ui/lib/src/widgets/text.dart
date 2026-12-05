@@ -8,15 +8,15 @@ import 'package:flutter/widgets.dart' hide Text;
 import '../fonts.dart';
 
 /// Updates text that uses optional fonts when another slice is ready.
-class TextFonts extends InheritedNotifier<ValueNotifier<int>> {
-  TextFonts({super.key, required super.child}) : super(notifier: fontsVersion);
+class TextFonts extends InheritedNotifier<ValueNotifier<List<String>>> {
+  TextFonts({super.key, required super.child}) : super(notifier: extraFonts);
 
   static TextStyle? resolve(BuildContext context, String data, TextStyle? style) {
     if (!needTextFonts(data)) return style;
-    context.dependOnInheritedWidgetOfExactType<TextFonts>();
-    if (extraFonts.isEmpty) return style;
+    final families = context.dependOnInheritedWidgetOfExactType<TextFonts>()?.notifier?.value ?? extraFonts.value;
+    if (families.isEmpty) return style;
     final base = style ?? DefaultTextStyle.of(context).style;
-    return base.copyWith(fontFamilyFallback: [...?base.fontFamilyFallback, ...extraFonts]);
+    return base.copyWith(fontFamilyFallback: [...?base.fontFamilyFallback, ...families]);
   }
 }
 

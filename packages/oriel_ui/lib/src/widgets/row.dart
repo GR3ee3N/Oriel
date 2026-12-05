@@ -87,12 +87,12 @@ class _TileRowState extends State<TileRow> {
   @override
   void initState() {
     super.initState();
-    spoilerVersion.addListener(_restyle);
+    prefs.spoilerVersion.addListener(_restyle);
   }
 
   @override
   void dispose() {
-    spoilerVersion.removeListener(_restyle);
+    prefs.spoilerVersion.removeListener(_restyle);
     _preload?.cancel();
     super.dispose();
   }

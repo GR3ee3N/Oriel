@@ -13,7 +13,6 @@ import 'dart:math';
 import 'package:oriel_media/oriel_media.dart' hide Stream;
 import 'package:oriel_media/oriel_media.dart' as media show Stream;
 
-import 'api.dart' as api;
 import 'catalog.dart' as catalog;
 import 'client.dart';
 import 'convert.dart';
@@ -32,9 +31,6 @@ const _containers = ['mkv', 'matroska', 'webm', 'mp4', 'm4v', 'mov', 'avi', 'mpe
 
 /// What a conversion may hold, which Silo packs as MPEG-TS for Kodi.
 const _convertVideo = ['h264', 'hevc'];
-
-/// Track choices made on this box, for the next playback.
-final choices = TrackChoices();
 
 /// Silo's quality preference for a quality: 'original', or the height.
 String _preference(Quality q) {
@@ -62,7 +58,7 @@ Json _delivery(List<String> containers, List<String> video, {required bool text,
 /// What the box plays: the file itself when [direct], else a conversion.
 /// Kodi names the codec families the box decodes but not their profiles,
 /// levels or sizes, which Silo's stricter evidence tiers require.
-Json _capabilities(bool direct, List<String>? decoders) {
+Json _capabilities(bool direct, List<String>? decoders, String appVersion) {
   final video = decoders != null ? hardwareCodecs.where(decoders.contains).toList() : hardwareCodecs;
   return {
     'client_capabilities': {
@@ -83,7 +79,7 @@ Json _capabilities(bool direct, List<String>? decoders) {
     'client_playback_context': {
       'protocol_version': 3,
       'form_factor': 'tv',
-      'app_version': version,
+      'app_version': appVersion,
       'device': {'platform': 'kodi'},
       'output': {},
       'deliveries': direct
@@ -121,8 +117,9 @@ class _Playing {
 typedef _Order = ({List<Item> items, bool shuffled});
 
 class SiloPlayback implements PlaybackBackend {
-  SiloPlayback(this.server);
+  SiloPlayback(this.server, {TrackChoices? choices}) : choices = choices ?? TrackChoices();
   final Server server;
+  final TrackChoices choices;
   final _orders = <String, _Order>{};
   final _playing = <String, _Playing>{};
   Future<({String id, List<String> features})>? _installation;
@@ -248,7 +245,7 @@ class SiloPlayback implements PlaybackBackend {
       'quality_preference': direct ? 'original' : _preference(quality),
       'subtitle_fidelity_preference': 'compatible',
       'allow_alternate_versions': false,
-      ..._capabilities(direct, decoders),
+      ..._capabilities(direct, decoders, server.client.version),
       if (audio != 0) ...{'audio_track_id': 'file:$file:audio:${audio - 1}', 'audio_track_index': audio - 1},
       // Kodi picks the file's own subtitles itself; a conversion carries the chosen ones.
       if (!direct && subtitle != 0) ...{'subtitle_track_id': 'file:$file:subtitle:${subtitle - 1}', 'subtitle_track_index': subtitle - 1},
@@ -310,7 +307,7 @@ class SiloPlayback implements PlaybackBackend {
     final j = (await server.get('/catalog/items/${item.id}')) as Map;
     if ((j['user_state'] as Map?)?['played'] == true || (j['user_data'] as Map?)?['played'] == true) return false;
     await server.send('POST', '/watched/${item.id}');
-    api.invalidate();
+    server.cache.clear();
     return true;
   }
 }

@@ -27,110 +27,6 @@ const accents = [
 /// counting down to the next entry.
 enum CreditsMode { off, manual, auto }
 
-class Prefs with ChangeNotifier {
-  /// Local and remote bitrate limits in kbps; 0 requests the original file.
-  int _qualityLocal = 0;
-  int _qualityRemote = 0;
-
-  /// Reuse the last profile at startup without asking for its PIN.
-  bool _autoSignIn = false;
-
-  /// Skip intros after the countdown unless dismissed.
-  bool _autoSkipIntro = false;
-
-  CreditsMode _skipCredits = CreditsMode.auto;
-  String _accent = accents.first.id;
-
-  /// Drop zoom and slides from focus movement.
-  bool _reduceMotion = false;
-
-  /// Log navigation and key delivery times.
-  bool _debugLog = false;
-
-  int get qualityLocal => _qualityLocal;
-  int get qualityRemote => _qualityRemote;
-  bool get autoSignIn => _autoSignIn;
-  bool get autoSkipIntro => _autoSkipIntro;
-  CreditsMode get skipCredits => _skipCredits;
-  String get accent => _accent;
-  bool get reduceMotion => _reduceMotion;
-  bool get debugLog => _debugLog;
-
-  AppThemeData get theme => AppThemeData(accent: accentOf(_accent).color, reduceMotion: _reduceMotion);
-
-  void setQualityLocal(int kbps) {
-    _qualityLocal = kbps;
-    _save('qualityLocal', kbps);
-  }
-
-  void setQualityRemote(int kbps) {
-    _qualityRemote = kbps;
-    _save('qualityRemote', kbps);
-  }
-
-  void setAutoSignIn(bool on) {
-    _autoSignIn = on;
-    _save('autoSignIn', on);
-  }
-
-  void setAutoSkipIntro(bool on) {
-    _autoSkipIntro = on;
-    _save('autoSkipIntro', on);
-  }
-
-  void setSkipCredits(CreditsMode mode) {
-    _skipCredits = mode;
-    _save('skipCredits', mode.name);
-  }
-
-  void setAccent(String id) {
-    _accent = id;
-    _save('accent', id);
-  }
-
-  void setReduceMotion(bool on) {
-    _reduceMotion = on;
-    _save('reduceMotion', on);
-  }
-
-  void setDebugLog(bool on) {
-    _debugLog = debugLogging = on;
-    bridge.send('debug-log', {'on': on});
-    _save('debugLog', on);
-  }
-
-  void _save(String key, Object value) {
-    notifyListeners();
-    store.save({key: value}).catchError((Object e) => log('prefs: $e'));
-  }
-
-  void _load(Map<String, Object?> saved) {
-    _qualityLocal = (saved['qualityLocal'] as num?)?.toInt() ?? 0;
-    _qualityRemote = (saved['qualityRemote'] as num?)?.toInt() ?? 0;
-    _autoSignIn = saved['autoSignIn'] == true;
-    _autoSkipIntro = saved['autoSkipIntro'] == true;
-    _skipCredits = CreditsMode.values.asNameMap()[saved['skipCredits']] ?? CreditsMode.auto;
-    _accent = saved['accent'] as String? ?? accents.first.id;
-    _reduceMotion = saved['reduceMotion'] == true;
-    _debugLog = saved['debugLog'] == true;
-    debugLogging = _debugLog;
-    notifyListeners();
-  }
-
-  Map<String, Object?> toJson() => {
-        'qualityLocal': _qualityLocal,
-        'qualityRemote': _qualityRemote,
-        'autoSignIn': _autoSignIn,
-        'autoSkipIntro': _autoSkipIntro,
-        'skipCredits': _skipCredits.name,
-        'accent': _accent,
-        'reduceMotion': _reduceMotion,
-        'debugLog': _debugLog,
-      };
-}
-
-final prefs = Prefs();
-
 enum LibraryView { recommended, library, collections }
 
 class LibraryState {
@@ -159,44 +55,153 @@ class LibraryState {
   }
 }
 
-Map<String, LibraryState> _libraries = {};
-Map<String, bool> _spoilers = {};
+class Prefs with ChangeNotifier {
+  Prefs({Store? settings}) : _settings = settings;
 
-/// Changes with the spoiler setting, for screens that hide episode details.
-final spoilerVersion = ValueNotifier(0);
+  final Store? _settings;
+  Store get _store => _settings ?? store;
 
-void loadPrefs(Map<String, Object?> saved) {
-  prefs._load(saved);
-  _libraries = {
-    if (saved['libraries'] case final Map libs)
-      for (final e in libs.entries)
-        if (e.key is String && e.value is Map)
-          e.key as String: LibraryState.fromJson({
-            for (final kv in (e.value as Map).entries)
-              if (kv.key is String) kv.key as String: kv.value,
-          }),
-  };
-  _spoilers = {
-    if (saved['hideUnwatched'] case final Map sp)
-      for (final e in sp.entries)
-        if (e.key is String && e.value is bool) e.key as String: e.value as bool,
-  };
-  spoilerVersion.value++;
+  /// Local and remote bitrate limits in kbps; 0 requests the original file.
+  int _qualityLocal = 0;
+  int _qualityRemote = 0;
+
+  /// Reuse the last profile at startup without asking for its PIN.
+  bool _autoSignIn = false;
+
+  /// Skip intros after the countdown unless dismissed.
+  bool _autoSkipIntro = false;
+
+  CreditsMode _skipCredits = CreditsMode.auto;
+  String _accent = accents.first.id;
+
+  /// Drop zoom and slides from focus movement.
+  bool _reduceMotion = false;
+
+  /// Log navigation and key delivery times.
+  bool _debugLog = false;
+
+  Map<String, LibraryState> _libraries = {};
+  Map<String, bool> _spoilers = {};
+
+  /// Changes with the spoiler setting, for screens that hide episode details.
+  final spoilerVersion = ValueNotifier(0);
+
+  int get qualityLocal => _qualityLocal;
+  int get qualityRemote => _qualityRemote;
+  bool get autoSignIn => _autoSignIn;
+  bool get autoSkipIntro => _autoSkipIntro;
+  CreditsMode get skipCredits => _skipCredits;
+  String get accent => _accent;
+  bool get reduceMotion => _reduceMotion;
+  bool get debugLog => _debugLog;
+
+  AppThemeData get theme => AppThemeData(accent: accentOf(_accent).color, reduceMotion: _reduceMotion);
+
+  void setQualityLocal(int kbps) {
+    if (_qualityLocal == kbps) return;
+    _qualityLocal = kbps;
+    _save('qualityLocal', kbps);
+  }
+
+  void setQualityRemote(int kbps) {
+    if (_qualityRemote == kbps) return;
+    _qualityRemote = kbps;
+    _save('qualityRemote', kbps);
+  }
+
+  void setAutoSignIn(bool on) {
+    if (_autoSignIn == on) return;
+    _autoSignIn = on;
+    _save('autoSignIn', on);
+  }
+
+  void setAutoSkipIntro(bool on) {
+    if (_autoSkipIntro == on) return;
+    _autoSkipIntro = on;
+    _save('autoSkipIntro', on);
+  }
+
+  void setSkipCredits(CreditsMode mode) {
+    if (_skipCredits == mode) return;
+    _skipCredits = mode;
+    _save('skipCredits', mode.name);
+  }
+
+  void setAccent(String id) {
+    if (_accent == id) return;
+    _accent = id;
+    _save('accent', id);
+  }
+
+  void setReduceMotion(bool on) {
+    if (_reduceMotion == on) return;
+    _reduceMotion = on;
+    _save('reduceMotion', on);
+  }
+
+  void setDebugLog(bool on) {
+    if (_debugLog == on) return;
+    _debugLog = debugLogging = on;
+    bridge.send('debug-log', {'on': on});
+    _save('debugLog', on);
+  }
+
+  void _save(String key, Object value) {
+    notifyListeners();
+    _store.save({key: value}).catchError((Object e) => log('prefs: $e'));
+  }
+
+  void load(Map<String, Object?> saved) {
+    _qualityLocal = (saved['qualityLocal'] as num?)?.toInt() ?? 0;
+    _qualityRemote = (saved['qualityRemote'] as num?)?.toInt() ?? 0;
+    _autoSignIn = saved['autoSignIn'] == true;
+    _autoSkipIntro = saved['autoSkipIntro'] == true;
+    _skipCredits = CreditsMode.values.asNameMap()[saved['skipCredits']] ?? CreditsMode.auto;
+    _accent = saved['accent'] as String? ?? accents.first.id;
+    _reduceMotion = saved['reduceMotion'] == true;
+    _debugLog = saved['debugLog'] == true;
+    debugLogging = _debugLog;
+    _libraries = {
+      if (saved['libraries'] case final Map libs)
+        for (final e in libs.entries)
+          if (e.key is String && e.value is Map)
+            e.key as String: LibraryState.fromJson({
+              for (final kv in (e.value as Map).entries)
+                if (kv.key is String) kv.key as String: kv.value,
+            }),
+    };
+    _spoilers = {
+      if (saved['hideUnwatched'] case final Map sp)
+        for (final e in sp.entries)
+          if (e.key is String && e.value is bool) e.key as String: e.value as bool,
+    };
+    spoilerVersion.value++;
+    notifyListeners();
+  }
+
+  /// Saved view, sort and filters for a library; [key] is profile/server/section.
+  LibraryState libraryState(String key) => _libraries[key] ?? const LibraryState();
+
+  void saveLibraryState(String key, LibraryState state) {
+    _libraries = {..._libraries, key: state};
+    _store.save({'libraries': {for (final e in _libraries.entries) e.key: e.value.toJson()}}).catchError((Object e) => log('prefs: $e'));
+  }
+
+  /// Hide unwatched episode titles and summaries and blur their stills for this profile.
+  bool hidesUnwatched(String? profile) => profile != null && _spoilers[profile] == true;
+
+  void setHidesUnwatched(String profile, bool on) {
+    if ((_spoilers[profile] ?? false) == on) return;
+    _spoilers = {..._spoilers, profile: on};
+    spoilerVersion.value++;
+    _store.save({'hideUnwatched': _spoilers}).catchError((Object e) => log('prefs: $e'));
+  }
+
+  @override
+  void dispose() {
+    spoilerVersion.dispose();
+    super.dispose();
+  }
 }
 
-/// Saved view, sort and filters for a library; [key] is profile/server/section.
-LibraryState libraryState(String key) => _libraries[key] ?? const LibraryState();
-
-void saveLibraryState(String key, LibraryState state) {
-  _libraries = {..._libraries, key: state};
-  store.save({'libraries': {for (final e in _libraries.entries) e.key: e.value.toJson()}}).catchError((Object e) => log('prefs: $e'));
-}
-
-/// Hide unwatched episode titles and summaries and blur their stills for this profile.
-bool hidesUnwatched(String? profile) => profile != null && _spoilers[profile] == true;
-
-void setHidesUnwatched(String profile, bool on) {
-  _spoilers = {..._spoilers, profile: on};
-  spoilerVersion.value++;
-  store.save({'hideUnwatched': _spoilers}).catchError((Object e) => log('prefs: $e'));
-}
+final prefs = Prefs();

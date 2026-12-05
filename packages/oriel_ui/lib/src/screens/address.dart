@@ -50,7 +50,7 @@ class _AddressState extends State<Address> {
 
   void _find() {
     if (_search != null) return;
-    _search = findServers().listen(
+    _search = session.findServers().listen(
       (server) {
         if (!mounted) return;
         final first = _found.isEmpty;
@@ -86,7 +86,7 @@ class _AddressState extends State<Address> {
 
   void _type(String k) {
     if (k == 'go') {
-      if (text.trim().isNotEmpty) _attempt(() => setAddress(text));
+      if (text.trim().isNotEmpty) _attempt(() => session.setAddress(text));
       return;
     }
     setState(() {
@@ -134,7 +134,7 @@ class _AddressState extends State<Address> {
                   sub: _where(server),
                   group: 'found',
                   onEntry: i == 0 ? (e) => _firstServer = e : null,
-                  onSelect: () => _attempt(() => setFoundServer(server)),
+                  onSelect: () => _attempt(() => session.setFoundServer(server)),
                 ),
               ),
             const SizedBox(height: 44),

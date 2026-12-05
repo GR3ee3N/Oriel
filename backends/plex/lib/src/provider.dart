@@ -57,7 +57,7 @@ class PlexProvider implements Provider {
   Future<List<Library>> libraries() async => [for (final d in await api.sections(_server)) ?library(d)];
 
   @override
-  void invalidate() => api.invalidate();
+  void invalidate() => _server.cache.clear();
 
   @override
   Future<Paged<Item>> titles(String library, TitleQuery q, [Page? page]) async =>

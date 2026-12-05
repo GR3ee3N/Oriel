@@ -9,7 +9,7 @@ import 'package:oriel_media/oriel_media.dart';
 import 'format.dart';
 import 'player/playback.dart';
 import 'router.dart';
-import 'servers.dart';
+import 'session.dart';
 
 void open(Item item) {
   switch (item.kind) {
@@ -60,8 +60,8 @@ Future<T?> _quiet<T>(Future<T> f) => f.then<T?>((v) => v).catchError((Object _) 
 void prefetch(Item item) {
   _prefetchTimer?.cancel();
   _prefetchTimer = Timer(const Duration(milliseconds: 300), () {
-    if (!hasProvider) return;
-    final server = provider();
+    if (!session.hasProvider) return;
+    final server = session.provider;
     if (item.kind == Kind.movie) {
       _quiet(server.item(item.id));
       return;
@@ -93,7 +93,7 @@ void openPerson(Item item, Person person) {
 // Version chosen per title on its detail page, for this run of Oriel. Item
 // ids are local to a server, so each choice is scoped to the current one.
 final versions = ValueNotifier<Map<String, int>>({});
-String _versionKey(String id) => '${provider().server.id}|$id';
+String _versionKey(String id) => '${session.provider.server.id}|$id';
 
 /// Index in item.versions of the version Play starts.
 int chosenVersion(String id) => versions.value[_versionKey(id)] ?? 0;
@@ -125,8 +125,8 @@ class Starter extends ValueNotifier<bool> {
 /// on through the rest of its show. For shows, play the next episode; for
 /// seasons, play the first unwatched episode or the first.
 Future<void> play(Item item, [bool fromStart = false]) {
-  if (!hasProvider) return Future.value();
-  return _play(provider(), item, fromStart);
+  if (!session.hasProvider) return Future.value();
+  return _play(session.provider, item, fromStart);
 }
 
 Future<void> _play(Provider server, Item item, bool fromStart) async {
@@ -143,7 +143,7 @@ Future<void> _play(Provider server, Item item, bool fromStart) async {
   }
   // Clips are extras such as trailers.
   if (item.kind != Kind.movie && item.kind != Kind.episode && item.kind != Kind.clip) return;
-  if (!hasProvider || !identical(provider(), server)) return;
+  if (!session.hasProvider || !identical(session.provider, server)) return;
   await player.start(item, fromStart, chosenVersion(item.id));
 }
 

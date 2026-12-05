@@ -248,7 +248,7 @@ class _StripState extends State<Strip> {
   Widget _num(String text) => Center(child: Text(text, style: inter(44, weight: w750, color: _alpha(0.35))));
 
   Widget _image(ArtRef? path, Item item, Widget fallback) =>
-      path == null ? fallback : NetImage(provider().image(path, 304, 171, blur: hidden(item)), fallback: fallback);
+      path == null ? fallback : NetImage(session.provider.image(path, 304, 171, blur: hidden(item)), fallback: fallback);
 
   @override
   Widget build(BuildContext context) => BackHandler(onBack: widget.onClose, child: widget.page == StripPage.chapters ? _chapters() : _queue());

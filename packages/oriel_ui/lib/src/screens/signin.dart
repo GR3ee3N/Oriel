@@ -69,7 +69,7 @@ class _CodeState extends State<_Code> {
   void initState() {
     super.initState();
     if (session.canUsePassword) {
-      passwordUsers().catchError((Object e) {
+      session.passwordUsers().catchError((Object e) {
         log('signin: $e');
         return const <Profile>[];
       }).then((u) {
@@ -85,7 +85,7 @@ class _CodeState extends State<_Code> {
     setState(() => busy = true);
     widget.onError('');
     try {
-      await signInWithPassword(user.name, '');
+      await session.signInWithPassword(user.name, '');
     } catch (e) {
       log('signin: $e');
       if (mounted) widget.onError(_failure(e));
@@ -222,7 +222,7 @@ class _CredentialsState extends State<_Credentials> with PrivateInput<_Credentia
       error = '';
     });
     try {
-      await signInWithPassword(name.trim(), password);
+      await session.signInWithPassword(name.trim(), password);
     } catch (e) {
       log('signin: $e');
       if (mounted) {

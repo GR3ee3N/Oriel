@@ -18,7 +18,6 @@ import 'package:oriel_plex/src/convert.dart' as plex_convert;
 import 'package:oriel_plex/src/discovery.dart' as plex_discovery;
 import 'package:oriel_plex/src/watchlist.dart' as plex_watchlist;
 import 'package:oriel_silo/oriel_silo.dart' show siloAccount;
-import 'package:oriel_silo/src/api.dart' as silo_api;
 import 'package:oriel_silo/src/catalog.dart' as silo_catalog;
 import 'package:oriel_silo/src/client.dart' as silo_client;
 import 'package:oriel_silo/src/playback.dart' as silo_playback;
@@ -148,7 +147,6 @@ void main() {
     });
 
     test('Jellyfin playback handles subpath TranscodingUrl, out-of-range queue window, bad trickplay, item errors & ensureWatched invalidation', () async {
-      jf_api.invalidate();
       final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => http.close(force: true));
       var metaFetches = 0;
@@ -229,7 +227,6 @@ void main() {
     });
 
     test('Jellyfin letters() caches as one composite entry without evicting other cached replies', () async {
-      jf_api.invalidate();
       final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => http.close(force: true));
       var letterRequests = 0;
@@ -444,7 +441,9 @@ void main() {
         ],
       });
 
-      final connected = await plex_discovery.connect(resource, 'tok');
+      final client = plex_client.ClientConfig();
+      addTearDown(() => client.dispose(force: true));
+      final connected = await plex_discovery.connect(client, resource, 'tok');
       expect(connected.uri, 'http://127.0.0.1:${fast.port}');
       // The slow relay probe's TCP socket should close promptly instead of hanging for 10s.
       await slowClosed.future.timeout(const Duration(seconds: 2));
@@ -453,7 +452,6 @@ void main() {
 
   group('Silo backend fixes', () {
     test('catalog browse stops on empty page, provider passes widths on collections/related, rethrows non-404 item errors, & ensureWatched invalidates cache', () async {
-      silo_api.invalidate();
       final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       addTearDown(() => http.close(force: true));
       var queryCalls = 0;

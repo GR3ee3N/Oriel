@@ -33,7 +33,7 @@ class _WatchedButtonState extends State<WatchedButton> {
 
   void _write(Item item, bool on) {
     setState(() => _busyFor = item.id);
-    provider().setWatched(item.id, on).then((_) => refresh()).catchError((Object e) {
+    session.provider.setWatched(item.id, on).then((_) => refresh()).catchError((Object e) {
       log('watched: $e');
       notice(t('details.writeFailed', {'title': clean(item.title)}));
     }).whenComplete(() {
@@ -95,7 +95,7 @@ class _WatchlistButtonState extends State<WatchlistButton> {
   bool on = false, busy = false;
 
   void _syncList() {
-    final next = hasProvider ? provider().watchlist : null;
+    final next = session.hasProvider ? session.provider.watchlist : null;
     if (identical(_list, next)) return;
     _list?.version.removeListener(_check);
     _list = next;
@@ -170,7 +170,7 @@ class _WatchlistButtonState extends State<WatchlistButton> {
 
 /// Where a track choice is kept: on the server, for every client that plays
 /// the title, or on this box until the app closes.
-String trackHint() => provider().features.savedTracks ? t('details.trackHint', {'server': session.serverName ?? ''}) : t('details.trackHintHere');
+String trackHint() => session.provider.features.savedTracks ? t('details.trackHint', {'server': session.serverName ?? ''}) : t('details.trackHintHere');
 
 enum _TrackPanel { version, audio, subtitles }
 
@@ -188,7 +188,7 @@ class TrackChips extends StatefulWidget {
 }
 
 class _TrackChipsState extends State<TrackChips> {
-  late Load<Item?> details = Load(() => provider().item(widget.item.id));
+  late Load<Item?> details = Load(() => session.provider.item(widget.item.id));
   _TrackPanel? panel;
 
   @override
@@ -206,7 +206,7 @@ class _TrackChipsState extends State<TrackChips> {
       details
         ..removeListener(_changed)
         ..dispose();
-      details = Load(() => provider().item(widget.item.id))..addListener(_changed);
+      details = Load(() => session.provider.item(widget.item.id))..addListener(_changed);
     }
   }
 
@@ -233,7 +233,7 @@ class _TrackChipsState extends State<TrackChips> {
     final f = full;
     setState(() => panel = null);
     if (f == null || file == null) return;
-    provider().playback.saveTrack(f, version, kind == _TrackPanel.audio ? TrackKind.audio : TrackKind.subtitle, id).then((_) => refresh()).catchError((Object e) {
+    session.provider.playback.saveTrack(f, version, kind == _TrackPanel.audio ? TrackKind.audio : TrackKind.subtitle, id).then((_) => refresh()).catchError((Object e) {
       log('tracks: $e');
       notice(t('details.writeFailed', {'title': clean(f.title)}));
     });

@@ -6,7 +6,7 @@ import 'package:oriel_media/oriel_media.dart' hide Row;
 import '../actions.dart';
 import '../format.dart';
 import '../nav.dart';
-import '../servers.dart';
+import '../session.dart';
 import '../spoilers.dart';
 import '../theme.dart';
 import 'image.dart';
@@ -32,7 +32,7 @@ ImageSource? tileImageUrl(Item item, TileShape shape) {
   final size = tileSizes[shape]!;
   return path == null
       ? null
-      : provider().image(path, size.width.round(), size.height.round(), blur: hidden(item) && (shape == TileShape.wide || (item.art.showImage == null && item.art.seasonImage == null)));
+      : session.provider.image(path, size.width.round(), size.height.round(), blur: hidden(item) && (shape == TileShape.wide || (item.art.showImage == null && item.art.seasonImage == null)));
 }
 
 /// A focus ring outside a rounded box: [ring] wide, [gap] away from it.

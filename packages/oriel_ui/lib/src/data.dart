@@ -6,7 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
 
-import 'servers.dart';
+import 'session.dart';
 
 /// Read by screens to reload when browse data changes.
 final dataVersion = ValueNotifier(0);
@@ -15,7 +15,7 @@ final dataVersion = ValueNotifier(0);
 final lastSeason = <String, String>{};
 
 void refresh() {
-  invalidate();
+  session.invalidate();
   dataVersion.value++;
 }
 

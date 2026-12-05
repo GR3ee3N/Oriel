@@ -47,13 +47,14 @@ Item _collection(Json c) => Item(
 typedef _Library = ({String id, String title, LibraryKind kind, String scope});
 
 class SiloProvider implements Provider {
-  SiloProvider(this._server, this._t) : playback = SiloPlayback(_server);
+  SiloProvider(this._server, this._t, {TrackChoices? choices}) : choices = choices ?? TrackChoices();
 
   final Server _server;
   final Text _t;
+  final TrackChoices choices;
 
   @override
-  final SiloPlayback playback;
+  late final SiloPlayback playback = SiloPlayback(_server, choices: choices);
 
   @override
   Watchlist? get watchlist => null;
@@ -131,7 +132,7 @@ class SiloProvider implements Provider {
   Future<List<Library>> libraries() async => [for (final l in await _libraries()) Library(id: l.id, title: l.title, kind: l.kind)];
 
   @override
-  void invalidate() => api.invalidate();
+  void invalidate() => _server.cache.clear();
 
   @override
   Future<List<Row>> home() async {
@@ -286,7 +287,7 @@ class SiloProvider implements Provider {
   @override
   Future<void> setWatched(String id, bool watched) async {
     await _server.send(watched ? 'POST' : 'DELETE', '/watched/${await _realId(id)}');
-    api.invalidate();
+    _server.cache.clear();
   }
 
   @override

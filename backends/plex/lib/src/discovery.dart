@@ -28,11 +28,11 @@ class Resource {
   final List<Map<String, dynamic>> connections;
 }
 
-Future<List<Resource>> servers(String token) async {
+Future<List<Resource>> servers(ClientConfig client, String token) async {
   // Retry transient failures after sign-in or profile changes.
   for (final wait in [2, 5, 0]) {
     try {
-      final all = await plexTv('/api/v2/resources', token: token, params: {'includeHttps': 1, 'includeRelay': 1, 'includeIPv6': 1});
+      final all = await client.plexTv('/api/v2/resources', token: token, params: {'includeHttps': 1, 'includeRelay': 1, 'includeIPv6': 1});
       return [
         for (final r in all as List)
           if (((r as Map)['provides'] as String? ?? '').split(',').contains('server')) Resource.fromJson(r.cast()),
@@ -67,7 +67,7 @@ List<_Candidate> _candidates(Resource resource) {
 }
 
 /// Resolve the preferred reachable connection, or fail with Unreachable.
-Future<Server> connect(Resource resource, String userToken) {
+Future<Server> connect(ClientConfig client, Resource resource, String userToken) {
   final token = resource.accessToken ?? userToken;
   final list = _candidates(resource);
   final done = Completer<Server>();
@@ -86,7 +86,7 @@ Future<Server> connect(Resource resource, String userToken) {
       if (c != null && (best == null || c.rank < best.rank)) best = c;
     }
     if (best != null && best.rank <= pending) {
-      done.complete(Server(resource.name, resource.clientIdentifier, best.uri, token, best.rank <= 2));
+      done.complete(Server(resource.name, resource.clientIdentifier, best.uri, token, best.rank <= 2, client: client));
       cancel.cancel();
     } else if (pending == 1 << 30) {
       done.completeError(Unreachable('${resource.name}: none of ${list.length} connections answered'));
@@ -96,7 +96,7 @@ Future<Server> connect(Resource resource, String userToken) {
 
   for (var i = 0; i < list.length; i++) {
     final c = list[i];
-    request('${c.uri}/identity', token: token, timeout: Duration(seconds: c.rank == 4 ? 10 : 5), cancel: cancel).then((r) {
+    client.request('${c.uri}/identity', token: token, timeout: Duration(seconds: c.rank == 4 ? 10 : 5), cancel: cancel).then((r) {
       if (r?['MediaContainer']?['machineIdentifier'] == resource.clientIdentifier) answered[i] = c;
     }, onError: (_) {}).whenComplete(() {
       settled[i] = true;

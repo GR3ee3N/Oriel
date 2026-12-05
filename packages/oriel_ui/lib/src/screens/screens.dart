@@ -54,13 +54,13 @@ Widget screenFor(Route r) => switch (r) {
       PlaylistsRoute() => const Playlists(),
       RemoteRoute(:final guid, :final title) => Remote(guid: guid, title: title),
       PlaylistRoute(:final id, :final title) =>
-        Titles(title: title, listKey: id, load: (start, size) => provider().playlist(id, Page(start, size)), queue: (shuffle) => PlaylistSource(id, shuffle: shuffle)),
+        Titles(title: title, listKey: id, load: (start, size) => session.provider.playlist(id, Page(start, size)), queue: (shuffle) => PlaylistSource(id, shuffle: shuffle)),
       CollectionRoute(:final id, :final title) =>
-        Titles(title: title, listKey: id, load: (start, size) => provider().collection(id, Page(start, size)), queue: (shuffle) => CollectionSource(id, shuffle: shuffle)),
+        Titles(title: title, listKey: id, load: (start, size) => session.provider.collection(id, Page(start, size)), queue: (shuffle) => CollectionSource(id, shuffle: shuffle)),
       TitlesRoute(:final section, :final title, :final person, :final collection) => Titles(
           title: title,
           listKey: '$section/$person/$collection',
-          load: (start, size) => provider().titles(section, TitleQuery(sort: Sort.released, person: person, collection: collection), Page(start, size)),
+          load: (start, size) => session.provider.titles(section, TitleQuery(sort: Sort.released, person: person, collection: collection), Page(start, size)),
         ),
       ShowRoute(:final id) => ShowPage(id: id),
       SeasonRoute(:final show, :final season, :final episode) => Season(show: show, season: season, episode: episode),

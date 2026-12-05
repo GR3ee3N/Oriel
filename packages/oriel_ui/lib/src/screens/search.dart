@@ -97,7 +97,7 @@ class _SearchState extends State<Search> {
       error = null;
     });
     try {
-      final rows = await provider().search(q);
+      final rows = await session.provider.search(q);
       rows.sort((a, b) => _rank(a.type).compareTo(_rank(b.type)));
       if (n != _request || !mounted) return;
       setState(() {

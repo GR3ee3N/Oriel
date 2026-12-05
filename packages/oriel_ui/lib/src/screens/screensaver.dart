@@ -15,7 +15,7 @@ typedef _Picture = ({Item item, String title, int? year, ArtRef backdrop});
 
 /// Home row items with artwork, shuffled; episodes and seasons use their show's.
 Future<List<_Picture>> _pictures() async {
-  final rows = await provider().home();
+  final rows = await session.provider.home();
   final seen = <ArtRef>{};
   final out = <_Picture>[];
   for (final r in rows) {
@@ -76,13 +76,13 @@ class _ScreensaverState extends State<Screensaver> with SingleTickerProviderStat
   }
 
   Future<void> _next() async {
-    if (!mounted || !hasProvider) return;
+    if (!mounted || !session.hasProvider) return;
     final list = _list ?? const [];
     if (list.isNotEmpty) {
       final p = list[_n++ % list.length];
-      final source = provider().image(p.backdrop, 1920, 1080);
+      final source = session.provider.image(p.backdrop, 1920, 1080);
       if (source != null) await preload(source);
-      if (!mounted || !hasProvider) return;
+      if (!mounted || !session.hasProvider) return;
       final logo = await logoReady(p.item);
       if (!mounted) return;
       final instant = _theme.reduceMotion;

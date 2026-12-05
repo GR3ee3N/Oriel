@@ -20,7 +20,6 @@ import 'package:oriel_ui/src/screens/osd.dart';
 import 'package:oriel_ui/src/screens/osd_strip.dart';
 import 'package:oriel_ui/src/screens/screensaver.dart';
 import 'package:oriel_ui/src/screens/show.dart';
-import 'package:oriel_ui/src/servers.dart';
 import 'package:oriel_ui/src/session.dart';
 import 'package:oriel_ui/src/spoilers.dart';
 import 'package:oriel_ui/src/theme.dart';
@@ -193,6 +192,9 @@ class _SessionAccount extends Fake implements media.Account {
 
   @override
   Future<media.Provider> connect(String id) => onConnect(id);
+
+  @override
+  void dispose() {}
 }
 
 class _FakeBundle extends CachingAssetBundle {
@@ -294,8 +296,8 @@ void main() {
         episodesBySeason: {'s1': [ep1], 's2': [ep2]},
         failTargetItem: true,
       );
-      setProvider(fake);
-      addTearDown(() => setProvider(null));
+      session.setProvider(fake);
+      addTearDown(() => session.setProvider(null));
 
       await tester.pumpWidget(_wrap(const ShowPage(id: 'show1')));
       await tester.pump();
@@ -383,8 +385,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final fakeProvider = _OsdProvider(_OsdPlayback((_, _) async => null));
-      setProvider(fakeProvider);
-      addTearDown(() => setProvider(null));
+      session.setProvider(fakeProvider);
+      addTearDown(() => session.setProvider(null));
       addTearDown(() => player.setForTest(current: null, queue: null));
 
       final items = [
@@ -439,9 +441,9 @@ void main() {
 
       media.Frame? nextFrame = media.Frame(bytes: _FakeBundle._png);
       final fakeProvider = _OsdProvider(_OsdPlayback((_, _) async => _StaticThumbs(() => nextFrame)));
-      setProvider(fakeProvider);
+      session.setProvider(fakeProvider);
       addTearDown(() {
-        setProvider(null);
+        session.setProvider(null);
         player.setForTest(current: null, queue: null);
         appSteady.value = appState.value = AppState.fromJson(const {});
       });
@@ -516,11 +518,11 @@ void main() {
     test('unwraps ParallelWaitError AsyncError, guards superseded attempts, and clears state synchronously on signOut', () async {
       final prevStore = store;
       store = _MemStore({'clientId': 'test-client'});
-      sendMediaSourceForTest = (_) async {};
+      session.sendMediaSourceForTest = (_) async {};
       addTearDown(() {
         store = prevStore;
-        sendMediaSourceForTest = null;
-        setProvider(null);
+        session.sendMediaSourceForTest = null;
+        session.setProvider(null);
       });
 
       const user = media.Profile(id: 'u1', name: 'Test');
@@ -528,7 +530,7 @@ void main() {
       const serverInfo = media.ServerInfo(id: 'srv1', name: 'Home', address: 'http://127.0.0.1:8096', local: true);
 
       // 1. ParallelWaitError with ServerError(503) formats as start.httpError.
-      openAccount = (_) async => _SessionAccount(
+      session.openAccount = (_) async => _SessionAccount(
             profilesList: const [user],
             serversList: const [serverChoice],
             onConnect: (_) async => _SessionProvider(
@@ -536,7 +538,7 @@ void main() {
               onLibraries: () => Future.error(const media.ServerError(503, 'unavailable')),
             ),
           );
-      await start();
+      await session.start();
       expect(session.phase, Phase.error);
       expect(session.error, t('start.httpError', {'status': 503}));
 
@@ -544,7 +546,7 @@ void main() {
       // and signOut clears phase/stack/versions/revealed synchronously.
       final librariesCompleter = Completer<List<media.Library>>();
       final signOutCompleter = Completer<void>();
-      openAccount = (_) async => _SessionAccount(
+      session.openAccount = (_) async => _SessionAccount(
             profilesList: const [user],
             serversList: const [serverChoice],
             onConnect: (_) async => _SessionProvider(
@@ -554,18 +556,18 @@ void main() {
             onSignOut: () => signOutCompleter.future,
           );
 
-      final startFuture = start();
+      final startFuture = session.start();
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(session.phase, Phase.connecting);
 
       push(const SettingsRoute());
       versions.value = const {'srv1/m1': 2};
       revealed.value = 'ep1';
-      final signOutFuture = signOut();
+      final signOutFuture = session.signOut();
 
       // Synchronously after signOut() starts (before account.signOut() completes):
       expect(session.phase, Phase.loading);
-      expect(hasProvider, isFalse);
+      expect(session.hasProvider, isFalse);
       expect(root().route, isA<HomeRoute>());
       expect(stack.value.length, 1);
       expect(versions.value, isEmpty);
@@ -576,14 +578,14 @@ void main() {
       librariesCompleter.complete(const [media.Library(id: 'l1', title: 'Movies', kind: media.LibraryKind.movie)]);
       await startFuture;
       expect(session.phase, Phase.loading);
-      expect(hasProvider, isFalse);
+      expect(session.hasProvider, isFalse);
 
       // Finish signOut and cancel the signIn wait loop cleanly.
       signOutCompleter.complete();
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(session.phase, Phase.signin);
       // Cancel signIn loop by starting a restored no-op or changing user.
-      unawaited(changeUser());
+      unawaited(session.changeUser());
       await signOutFuture;
     });
   });
@@ -595,7 +597,7 @@ void main() {
 
       final prevStore = store;
       store = _MemStore({'clientId': 'test-client'});
-      sendMediaSourceForTest = (_) async {};
+      session.sendMediaSourceForTest = (_) async {};
       final adoptedIds = <String>[];
       const user = media.Profile(id: 'u1', name: 'Test');
       const serverChoice = media.ServerChoice(id: 'srv1', name: 'Home');
@@ -613,17 +615,17 @@ void main() {
           );
         },
       );
-      openAccount = (_) async => _SessionAccount(
+      session.openAccount = (_) async => _SessionAccount(
             profilesList: const [user],
             serversList: const [serverChoice],
             onConnect: (_) async => prov,
           );
       addTearDown(() {
         store = prevStore;
-        sendMediaSourceForTest = null;
+        session.sendMediaSourceForTest = null;
         exitAsked.value = false;
         player.setForTest(current: null, queue: null);
-        setProvider(null);
+        session.setProvider(null);
         appSteady.value = appState.value = AppState.fromJson(const {});
       });
 
@@ -698,14 +700,14 @@ void main() {
       });
       needTextFonts(String.fromCharCode(20005));
       await Future<void>.delayed(const Duration(milliseconds: 50));
-      expect(extraFonts, isNot(contains('BrokenFace')));
+      expect(extraFonts.value, isNot(contains('BrokenFace')));
 
       // Switching version clears faces and does not throw.
       appSteady.value = appState.value = AppState.fromJson({
         'fonts': {'status': 'missing', 'version': null, 'scripts': <String>[]},
       });
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(extraFonts, isEmpty);
+      expect(extraFonts.value, isEmpty);
     });
   });
 }

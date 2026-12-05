@@ -44,13 +44,14 @@ Paged<Item> _paged(Object? r, [Page? page, String? library]) {
 }
 
 class JellyfinProvider implements Provider {
-  JellyfinProvider(this._server, this._t) : playback = JellyfinPlayback(_server);
+  JellyfinProvider(this._server, this._t, {TrackChoices? choices}) : choices = choices ?? TrackChoices();
 
   final Server _server;
   final Text _t;
+  final TrackChoices choices;
 
   @override
-  final JellyfinPlayback playback;
+  late final JellyfinPlayback playback = JellyfinPlayback(_server, choices: choices);
 
   // Jellyfin has no Watchlist, and its box sets span the server, so it lists
   // no collections per library.
@@ -64,7 +65,7 @@ class JellyfinProvider implements Provider {
   ServerInfo get server => ServerInfo(id: _server.id, name: _server.name, local: _server.local, address: _server.address);
 
   @override
-  MediaSource mediaSource() => MediaSource(_server.address, {'Authorization': authorization(_server.token)});
+  MediaSource mediaSource() => MediaSource(_server.address, {'Authorization': _server.client.authorization(_server.token)});
 
   // Jellyfin has no HDR filter, and track choices stay on this box.
   @override
@@ -135,7 +136,7 @@ class JellyfinProvider implements Provider {
   }
 
   @override
-  void invalidate() => api.invalidate();
+  void invalidate() => _server.cache.clear();
 
   @override
   Future<List<Row>> home() async {
@@ -197,7 +198,7 @@ class JellyfinProvider implements Provider {
   @override
   Future<List<({String key, int size})>> letters(String library, TitleQuery q) async {
     final base = {...await _query(library, q.copyWith(sort: Sort.title)), 'Fields': null}..removeWhere((_, v) => v == null);
-    return api.cached('${_server.id}/${_server.userId}/letters?${jsonEncode(base)}', () async {
+    return api.cached(_server, '${_server.id}/${_server.userId}/letters?${jsonEncode(base)}', () async {
       final sizes = await [_count({...base, 'NameLessThan': 'A'}), for (final l in _letters) _count({...base, 'NameStartsWith': l})].wait;
       final keys = ['#', ..._letters];
       return [for (var i = 0; i < keys.length; i++) if (sizes[i] > 0) (key: keys[i], size: sizes[i])];
@@ -264,7 +265,7 @@ class JellyfinProvider implements Provider {
   @override
   Future<void> setWatched(String id, bool watched) async {
     await _server.send(watched ? 'POST' : 'DELETE', '/UserPlayedItems/$id', params: {'userId': _server.userId});
-    api.invalidate();
+    _server.cache.clear();
   }
 
   @override

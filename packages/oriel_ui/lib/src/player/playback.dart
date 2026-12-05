@@ -12,7 +12,6 @@ import '../data.dart';
 import '../format.dart';
 import '../i18n.dart';
 import '../prefs.dart';
-import '../servers.dart';
 import '../session.dart';
 import 'chapters.dart';
 import 'queue.dart';
@@ -287,7 +286,7 @@ class PlayerController extends ChangeNotifier {
   /// Without one from the server, [fallback] plays on its own.
   Future<void> startQueue(QueueSource from, bool fromStart, {int version = 0, String? fallback}) async {
     final request = _newRequest();
-    final server = _source = provider();
+    final server = _source = session.provider;
     final built = await server.playback.queue(from).then<({Queue queue, QueueEntry first})?>((v) => v).catchError((Object e) {
       log('playback: no play queue: $e');
       return null;
@@ -304,7 +303,7 @@ class PlayerController extends ChangeNotifier {
   void playEntry(QueueEntry entry, [bool fromCredits = false]) {
     final request = _newRequest();
     if (bridge.state.player.state == PlayerState.idle || _current == null) {
-      final server = _source ?? (hasProvider ? provider() : null);
+      final server = _source ?? (session.hasProvider ? session.provider : null);
       if (server == null) return;
       _begin(server, entry.item.id, entry.entry, false, 0, _queue, request).catchError(_warn('entry'));
       return;
@@ -355,7 +354,7 @@ class PlayerController extends ChangeNotifier {
     final item = note['id'];
     if (item is! String) return log('playback: the playing item is unknown');
     final request = _newRequest();
-    final s = _source = provider();
+    final s = _source = session.provider;
     final queueId = note['queue'] as String?;
     final entry = note['entry'] as String?;
     final queue = queueId != null ? await s.playback.around(queueId, entry).then<Queue?>((v) => v).catchError((Object _) => null) : null;

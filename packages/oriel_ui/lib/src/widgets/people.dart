@@ -85,7 +85,7 @@ class _PersonCard extends StatelessWidget {
         height: _size,
         child: Center(
           child: RoundedNetImage(
-            person.photo == null ? null : provider().image(person.photo!, _size.toInt(), _size.toInt()),
+            person.photo == null ? null : session.provider.image(person.photo!, _size.toInt(), _size.toInt()),
             radius: _size / 2,
             fallback: Center(child: Text(person.name.characters.firstOrNull ?? '', style: inter(56, weight: FontWeight.w700, color: C.ink3))),
           ),

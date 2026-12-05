@@ -3,6 +3,7 @@
 // notices, the exit question, the player controls and the screensaver.
 
 import 'dart:async';
+import 'dart:io';
 
 import 'player/view.dart';
 import 'screens/address.dart';
@@ -14,8 +15,32 @@ import 'screens/splash.dart';
 import 'screens/users.dart';
 import 'ui.dart';
 
+/// Image loads use the same certificates as the server's API.
+class _OrielHttpOverrides extends HttpOverrides {
+  @override
+  HttpClient createHttpClient(SecurityContext? context) => super.createHttpClient(context ?? securityContext())
+    ..maxConnectionsPerHost = 6
+    ..userAgent = httpUserAgent;
+}
+
+/// Configure and start an Oriel, Dormer or Cupola app.
+void runOrielApp(AppConfig config) {
+  configureApp(config);
+  httpUserAgent = config.product;
+  HttpOverrides.global = _OrielHttpOverrides();
+  WidgetsFlutterBinding.ensureInitialized();
+  // Posters and stills at their shown size; backdrops are painted by the page itself.
+  PaintingBinding.instance.imageCache
+    ..maximumSize = 500
+    ..maximumSizeBytes = 128 << 20;
+  session.configure((id) => config.openAccount(id, config));
+  runApp(OrielApp(config: config));
+}
+
 class OrielApp extends StatefulWidget {
-  const OrielApp({super.key});
+  const OrielApp({super.key, this.config});
+
+  final AppConfig? config;
 
   @override
   State<OrielApp> createState() => _OrielAppState();
@@ -32,6 +57,11 @@ class _OrielAppState extends State<OrielApp> {
   @override
   void initState() {
     super.initState();
+    final config = widget.config;
+    if (config != null) {
+      configureApp(config);
+      session.configure((id) => config.openAccount(id, config));
+    }
     _stopState = watchState();
     _watched.addListener(_adopt);
     _watched.addListener(_saverFollows);
@@ -39,7 +69,7 @@ class _OrielAppState extends State<OrielApp> {
     _stopKeys = listenKeys(_onKey);
     bridge.connect();
     player.attach();
-    start();
+    session.start();
     // Tell the add-on once the first frame is drawn.
     afterFrame(() => bridge.ready());
   }

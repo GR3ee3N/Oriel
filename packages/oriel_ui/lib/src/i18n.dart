@@ -13,12 +13,12 @@ final _placeholder = RegExp(r'\{(\w+)\}');
 Map<String, Object> get _strings => en;
 
 String? _configVar(String name) => switch (name) {
-      'product' => product,
-      'media' => serverKind == ServerKind.plex ? 'Plex' : 'the server',
-      'mediaTitle' => serverKind == ServerKind.plex ? 'Plex' : 'The server',
-      'serverKind' => switch (serverKind) { ServerKind.plex => 'Plex', ServerKind.jellyfin => 'Jellyfin', ServerKind.silo => 'Silo' },
-      'serverPrefix' => serverKind == ServerKind.plex ? 'Plex ' : '',
-      'defaultPort' => serverKind == ServerKind.silo ? '8090' : '8096',
+      'product' => appConfig.product,
+      'media' => appConfig.serverKind == ServerKind.plex ? 'Plex' : 'the server',
+      'mediaTitle' => appConfig.serverKind == ServerKind.plex ? 'Plex' : 'The server',
+      'serverKind' => switch (appConfig.serverKind) { ServerKind.plex => 'Plex', ServerKind.jellyfin => 'Jellyfin', ServerKind.silo => 'Silo' },
+      'serverPrefix' => appConfig.serverKind == ServerKind.plex ? 'Plex ' : '',
+      'defaultPort' => appConfig.serverKind == ServerKind.silo ? '8090' : '8096',
       _ => null,
     };
 

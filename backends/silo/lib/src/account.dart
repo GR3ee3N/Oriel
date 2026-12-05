@@ -7,10 +7,8 @@
 import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart' hide Stream;
 
-import 'api.dart' as api;
 import 'client.dart';
 import 'discovery.dart' as discovery;
-import 'playback.dart' as playback;
 import 'provider.dart';
 
 typedef _Saved = ({String address, String id, String name});
@@ -27,13 +25,12 @@ String _spaced(String code) {
 
 /// The Silo account; [text] gives the interface's sentences.
 Future<Account> siloAccount({required String clientId, required String productName, required String appVersion, required Text text, Store? settings, Future<String> Function() currentRun = runId}) async {
-  setDeviceId(clientId);
-  product = productName;
-  version = appVersion;
+  final client = ClientConfig(deviceId: clientId, product: productName, version: appVersion);
   final storage = settings ?? store;
   final saved = await storage.load();
   final s = saved['server'] as Map?, t = saved['silo'] as Map?;
   return _SiloAccount(
+    client,
     text,
     s == null ? null : (address: s['address'] as String, id: s['id'] as String, name: s['name'] as String),
     t == null ? null : (access: t['access'] as String, refresh: t['refresh'] as String),
@@ -46,11 +43,13 @@ Future<Account> siloAccount({required String clientId, required String productNa
 }
 
 class _SiloAccount implements Account {
-  _SiloAccount(this._t, this._server, _Tokens? tokens, this._savedUser, this._savedRun, this._profileToken, this._store, this._run) {
-    if (tokens != null) _login = Login(tokens.access, tokens.refresh, _keepTokens);
+  _SiloAccount(this._client, this._t, this._server, _Tokens? tokens, this._savedUser, this._savedRun, this._profileToken, this._store, this._run) {
+    if (tokens != null) _login = Login(tokens.access, tokens.refresh, _keepTokens, client: _client);
   }
 
+  final ClientConfig _client;
   final Text _t;
+  final TrackChoices _choices = TrackChoices();
   _Saved? _server;
   Login? _login;
   String? _savedUser, _savedRun, _profileToken;
@@ -58,6 +57,7 @@ class _SiloAccount implements Account {
   final Future<String> Function() _run;
   Profile? _current;
   List<Json> _household = [];
+  SiloProvider? _provider;
 
   @override
   late final AddressStep address = _Address(this);
@@ -76,7 +76,7 @@ class _SiloAccount implements Account {
   Server _signedIn([String? profile]) {
     final server = _server, login = _login;
     if (server == null || login == null) throw Exception(_t('start.serverGone'));
-    return Server(server.address, server.id, server.name, login, profile: profile, profileToken: profile != null && profile == _savedUser ? _profileToken : null);
+    return Server(server.address, server.id, server.name, login, profile: profile, profileToken: profile != null && profile == _savedUser ? _profileToken : null, client: _client);
   }
 
   Profile _profileOf(Json p, Server at) => Profile(
@@ -100,8 +100,8 @@ class _SiloAccount implements Account {
   Future<Profile> _use(Profile profile, [String? token]) async {
     if (_current?.id != profile.id) {
       _login?.mediaServer = null;
-      api.invalidate();
-      playback.choices.clear();
+      _provider?.invalidate();
+      _choices.clear();
     }
     final run = await _run();
     await _store.save({'userId': profile.id, 'userRun': run, 'profileToken': token});
@@ -114,8 +114,9 @@ class _SiloAccount implements Account {
 
   Future<void> _setLogin(Login? login, {String? profile, String? token}) async {
     _login?.mediaServer = null;
-    api.invalidate();
-    playback.choices.clear();
+    _provider?.invalidate();
+    _provider = null;
+    _choices.clear();
     _login = login;
     _current = null;
     _household = [];
@@ -129,7 +130,7 @@ class _SiloAccount implements Account {
   }
 
   Future<void> _added(Map pair, {String? profile, String? token}) =>
-      _setLogin(Login(pair['access_token'] as String, pair['refresh_token'] as String, _keepTokens), profile: profile, token: token);
+      _setLogin(Login(pair['access_token'] as String, pair['refresh_token'] as String, _keepTokens, client: _client), profile: profile, token: token);
 
   /// Keep the first address that answers as a Silo server, as server [id]
   /// when given; whether one did.
@@ -137,7 +138,7 @@ class _SiloAccount implements Account {
     for (final address in addresses) {
       Map? identity;
       try {
-        identity = await request(address, '/system/identity', timeout: const Duration(seconds: 5)) as Map?;
+        identity = await _client.request(address, '/system/identity', timeout: const Duration(seconds: 5)) as Map?;
       } catch (_) {
         continue;
       }
@@ -145,7 +146,7 @@ class _SiloAccount implements Account {
       if (found is! String || found.isEmpty || (id != null && found != id)) continue;
       Map? branding;
       try {
-        branding = await request(address, '/theme/branding', timeout: const Duration(seconds: 5)) as Map?;
+        branding = await _client.request(address, '/theme/branding', timeout: const Duration(seconds: 5)) as Map?;
       } catch (_) {}
       if (_server?.id != found) await _setLogin(null);
       final name = branding?['server_name'];
@@ -175,7 +176,7 @@ class _SiloAccount implements Account {
     while (!cancel.cancelled) {
       Map start;
       try {
-        start = await request(at.address, '/auth/device/start', method: 'POST', body: {'device_name': '$product on Kodi', 'device_platform': 'kodi'}, cancel: cancel) as Map;
+        start = await _client.request(at.address, '/auth/device/start', method: 'POST', body: {'device_name': '${_client.product} on Kodi', 'device_platform': 'kodi'}, cancel: cancel) as Map;
       } on HttpCancelledException {
         return;
       }
@@ -197,7 +198,7 @@ class _SiloAccount implements Account {
           if (cancel.cancelled) return;
           Map poll;
           try {
-            poll = await request(at.address, '/auth/device/poll', method: 'POST', body: {'device_code': start['device_code']}, cancel: cancel) as Map;
+            poll = await _client.request(at.address, '/auth/device/poll', method: 'POST', body: {'device_code': start['device_code']}, cancel: cancel) as Map;
           } on HttpCancelledException {
             return;
           } on Offline {
@@ -226,7 +227,7 @@ class _SiloAccount implements Account {
       } finally {
         if (!approved && !gone) {
           try {
-            await request(at.address, '/auth/device/cancel', method: 'POST', body: {'device_code': start['device_code']}, timeout: const Duration(seconds: 5));
+            await _client.request(at.address, '/auth/device/cancel', method: 'POST', body: {'device_code': start['device_code']}, timeout: const Duration(seconds: 5));
           } catch (_) {}
         }
       }
@@ -313,8 +314,11 @@ class _SiloAccount implements Account {
   Future<Provider> connect(String id) async {
     final current = _current;
     if (_server == null || _login == null || current == null) throw Exception(_t('start.serverGone'));
-    return SiloProvider(_signedIn(current.id), _t);
+    return _provider = SiloProvider(_signedIn(current.id), _t, choices: _choices);
   }
+
+  @override
+  void dispose() => _client.dispose();
 }
 
 class _Address implements AddressStep {
@@ -348,5 +352,5 @@ class _Password implements PasswordStep {
 
   @override
   Future<void> signIn(String name, String password) async =>
-      _a._added(await request(_a._server!.address, '/auth/login', method: 'POST', body: {'username': name, 'password': password}) as Map);
+      _a._added(await _a._client.request(_a._server!.address, '/auth/login', method: 'POST', body: {'username': name, 'password': password}) as Map);
 }

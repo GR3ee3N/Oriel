@@ -12,7 +12,7 @@ const _logoW = 720, _logoH = 240;
 /// Sized title-logo image when the server supplied one; episodes use the show logo.
 ImageSource? logoFor(Item? item) {
   final path = item?.art.logo;
-  return path != null ? provider().image(path, _logoW, _logoH, logo: true) : null;
+  return path != null ? session.provider.image(path, _logoW, _logoH, logo: true) : null;
 }
 
 /// Wait for a logo decode attempt before changing item information.

@@ -78,7 +78,7 @@ class _HomeState extends State<Home> {
       if (mounted) setState(() => slow = true);
     });
     try {
-      final hubs = await provider().home();
+      final hubs = await session.provider.home();
       if (n != _request || !mounted) return;
       final rows = homeRows(hubs);
       setState(() {

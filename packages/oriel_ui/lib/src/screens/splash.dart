@@ -146,7 +146,7 @@ class _SplashState extends State<Splash> {
                   ms: 700,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 28),
-                    child: Text(product, style: inter(56, weight: w750, letterSpacing: -0.02 * 56, height: 1.15)),
+                    child: Text(appConfig.product, style: inter(56, weight: w750, letterSpacing: -0.02 * 56, height: 1.15)),
                   ),
                 ),
                 if (error) ...[
@@ -161,7 +161,7 @@ class _SplashState extends State<Splash> {
                   Padding(
                     padding: const EdgeInsets.only(top: 40),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      SplashButton(label: t('action.retry'), autofocus: true, onSelect: retry),
+                      SplashButton(label: t('action.retry'), autofocus: true, onSelect: session.retry),
                       if (session.servers.length > 1) ...[
                         const SizedBox(width: 20),
                         SplashButton(label: t('start.chooseServer'), onSelect: () => setState(() => choosing = true)),

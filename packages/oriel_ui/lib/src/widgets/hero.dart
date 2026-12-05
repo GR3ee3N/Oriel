@@ -37,7 +37,7 @@ class HeroModel extends ValueNotifier<HeroState?> {
 
   // A season's own metadata rarely has a summary, so seasons use their show's.
   Future<Item?> _fullOf(Item item) =>
-      provider().item(item.kind == Kind.season ? (item.show?.id ?? item.id) : item.id).then<Item?>((v) => v).catchError((Object _) => null);
+      session.provider.item(item.kind == Kind.season ? (item.show?.id ?? item.id) : item.id).then<Item?>((v) => v).catchError((Object _) => null);
 
   /// Show [item] after focus settles; [around] are neighbours to fetch ahead.
   void show(Item item, [List<Item> around = const []]) {

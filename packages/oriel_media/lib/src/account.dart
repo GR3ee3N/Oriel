@@ -156,4 +156,7 @@ abstract interface class Account {
   /// Connect the current profile to a server; throws Unreachable when none
   /// of its addresses answer.
   Future<Provider> connect(String id);
+
+  /// Release resources held by this account, such as its HTTP client.
+  void dispose();
 }

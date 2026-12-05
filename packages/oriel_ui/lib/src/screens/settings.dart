@@ -86,14 +86,14 @@ class _SettingsState extends State<Settings> {
   @override
   void initState() {
     super.initState();
-    for (final l in <Listenable>[prefs, spoilerVersion, appSteady]) {
+    for (final l in <Listenable>[prefs, prefs.spoilerVersion, appSteady]) {
       l.addListener(_changed);
     }
   }
 
   @override
   void dispose() {
-    for (final l in <Listenable>[prefs, spoilerVersion, appSteady]) {
+    for (final l in <Listenable>[prefs, prefs.spoilerVersion, appSteady]) {
       l.removeListener(_changed);
     }
     super.dispose();
@@ -133,8 +133,8 @@ class _SettingsState extends State<Settings> {
             selected: () => prefs.accent,
             onChoose: (id) => prefs.setAccent(id as String),
           ),
-          _onOff(t('settings.spoilers'), t('settings.spoilersHint'), () => hidesUnwatched(user?.id), (on) {
-            if (user != null) setHidesUnwatched(user.id, on);
+          _onOff(t('settings.spoilers'), t('settings.spoilersHint'), () => prefs.hidesUnwatched(user?.id), (on) {
+            if (user != null) prefs.setHidesUnwatched(user.id, on);
           }),
           _onOff(t('settings.motion'), t('settings.motionHint'), () => prefs.reduceMotion, prefs.setReduceMotion),
           if (fonts != null)
@@ -156,14 +156,14 @@ class _SettingsState extends State<Settings> {
       (
         label: t('settings.account'),
         settings: [
-          _Setting.action(label: t('settings.profile'), value: () => session.user?.name ?? '', onSelect: session.multiUser ? changeUser : null),
+          _Setting.action(label: t('settings.profile'), value: () => session.user?.name ?? '', onSelect: session.multiUser ? session.changeUser : null),
           if (session.servers.length > 1)
             _Setting.choice(
               label: t('settings.server'),
               value: () => session.serverName ?? '',
-              options: () => [for (final o in serverOptions()) PanelOption<Object>(label: o.label, value: o.value)],
+              options: () => [for (final o in session.serverOptions()) PanelOption<Object>(label: o.label, value: o.value)],
               selected: () => session.serverId ?? '',
-              onChoose: (id) => chooseServer(id as String),
+              onChoose: (id) => session.chooseServer(id as String),
             ),
           if (session.multiUser) _onOff(t('settings.autoSignIn'), t('settings.autoSignInHint'), () => prefs.autoSignIn, prefs.setAutoSignIn),
           _Setting.action(label: t('action.signOut'), onSelect: () => setState(() => leaving = true)),
@@ -172,7 +172,7 @@ class _SettingsState extends State<Settings> {
       (
         label: t('settings.about'),
         settings: [
-          _Setting.action(label: t('settings.version'), value: () => '$product $version'),
+          _Setting.action(label: t('settings.version'), value: () => '${appConfig.product} ${appConfig.version}'.trim()),
           _Setting.action(label: t('settings.server'), hint: session.serverAddress, value: () => session.serverName ?? ''),
           _onOff(t('settings.debugLog'), t('settings.debugLogHint'), () => prefs.debugLog, prefs.setDebugLog),
         ],
@@ -249,7 +249,7 @@ class _SettingsState extends State<Settings> {
           title: t('action.signOut'),
           choices: [
             DialogChoice(t('action.cancel'), () => setState(() => leaving = false)),
-            DialogChoice(t('action.signOut'), signOut),
+            DialogChoice(t('action.signOut'), session.signOut),
           ],
           onCancel: () => setState(() => leaving = false),
         ),

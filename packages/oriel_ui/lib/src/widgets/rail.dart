@@ -132,7 +132,7 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   List<_Destination> _destinations() => [
         _Destination(t('nav.search'), 'search', const SearchRoute()),
         _Destination(t('nav.home'), 'home', const HomeRoute()),
-        if (hasProvider && provider().watchlist != null) _Destination(t('nav.watchlist'), 'watchlist', const WatchlistRoute()),
+        if (session.hasProvider && session.provider.watchlist != null) _Destination(t('nav.watchlist'), 'watchlist', const WatchlistRoute()),
         for (final s in session.libraries) _Destination(clean(s.title), libraryIcon(s.kind.name), LibraryRoute(s.id, clean(s.title), s.kind.name)),
         if (session.playlists > 0) _Destination(t('nav.playlists'), 'playlist', const PlaylistsRoute()),
       ];
@@ -146,9 +146,9 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
   }
 
   List<({String label, String icon, bool selected, void Function() onSelect})> _accountOptions() => [
-        if (session.multiUser) (label: t('nav.switchUser'), icon: 'user', selected: false, onSelect: changeUser),
+        if (session.multiUser) (label: t('nav.switchUser'), icon: 'user', selected: false, onSelect: session.changeUser),
         if (session.servers.length > 1)
-          for (final o in serverOptions()) (label: o.label, icon: 'server', selected: o.value == session.serverId, onSelect: () => chooseServer(o.value)),
+          for (final o in session.serverOptions()) (label: o.label, icon: 'server', selected: o.value == session.serverId, onSelect: () => session.chooseServer(o.value)),
       ];
 
   @override

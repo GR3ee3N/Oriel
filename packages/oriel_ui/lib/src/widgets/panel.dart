@@ -156,11 +156,11 @@ class ServerPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Panel<String>(
         title: t('settings.server'),
-        options: [for (final o in serverOptions()) PanelOption(label: o.label, value: o.value, icon: 'server')],
+        options: [for (final o in session.serverOptions()) PanelOption(label: o.label, value: o.value, icon: 'server')],
         selected: session.serverId,
         onChoose: (id) {
           onClose();
-          chooseServer(id);
+          session.chooseServer(id);
         },
         onClose: onClose,
       );

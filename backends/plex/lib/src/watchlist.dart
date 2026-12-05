@@ -36,7 +36,7 @@ class PlexWatchlist implements Watchlist {
     final items = () async {
       final all = <Json>[];
       for (var start = 0;; start += _page) {
-        final body = await request('$base/library/sections/watchlist/all', token: token(), params: {'X-Plex-Container-Start': start, 'X-Plex-Container-Size': _page, 'sort': 'watchlistedAt:desc'});
+        final body = await server.client.request('$base/library/sections/watchlist/all', token: token(), params: {'X-Plex-Container-Start': start, 'X-Plex-Container-Size': _page, 'sort': 'watchlistedAt:desc'});
         final mc = body['MediaContainer'] as Json;
         final page = [for (final m in (mc['Metadata'] as List? ?? const [])) m as Json];
         all.addAll(page);
@@ -84,13 +84,13 @@ class PlexWatchlist implements Watchlist {
 
   @override
   Future<void> set(String guid, bool on) async {
-    await request('$base/actions/${on ? 'addToWatchlist' : 'removeFromWatchlist'}', method: 'PUT', token: token(), params: {'ratingKey': _discoverKey(guid)}, body: false);
+    await server.client.request('$base/actions/${on ? 'addToWatchlist' : 'removeFromWatchlist'}', method: 'PUT', token: token(), params: {'ratingKey': _discoverKey(guid)}, body: false);
     forget();
   }
 
   @override
   Future<Item?> details(String guid) async {
-    final body = await request('$base/library/metadata/${_discoverKey(guid)}', token: token());
+    final body = await server.client.request('$base/library/metadata/${_discoverKey(guid)}', token: token());
     final m = ((body['MediaContainer'] as Map)['Metadata'] as List?)?.firstOrNull as Map?;
     return m == null ? null : item(m.cast());
   }

@@ -64,7 +64,7 @@ class _UsersState extends State<Users> {
       error = '';
     });
     try {
-      await pickUser(user, pin, cancel);
+      await session.pickUser(user, pin, cancel);
     } catch (e) {
       log('users: $e');
       if (mounted && attempt == _attempt) {
@@ -81,7 +81,7 @@ class _UsersState extends State<Users> {
         // Back returns to the library during a profile switch, or exits at
         // startup when no library session exists.
         BackHandler(onBack: () {
-          if (!keepUser()) askExit();
+          if (!session.keepUser()) askExit();
         }),
         Positioned.fill(
           child: Padding(
@@ -116,7 +116,7 @@ class _UsersState extends State<Users> {
             autofocus: last ? user.id == session.lastUser : i == 0,
             onSelect: () => user.protected ? setState(() => asking = user) : _choose(user),
           ),
-        if (session.canAddUser) _User(user: Profile(id: '', name: t('start.addUser')), add: true, autofocus: false, onSelect: addUser),
+        if (session.canAddUser) _User(user: Profile(id: '', name: t('start.addUser')), add: true, autofocus: false, onSelect: session.addUser),
       ]),
       Padding(padding: const EdgeInsets.only(top: 24), child: Text(error, style: inter(T.body, color: C.danger, height: 1.35))),
     ]);

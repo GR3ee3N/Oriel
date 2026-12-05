@@ -21,7 +21,6 @@ import 'package:oriel_ui/src/screens/search.dart';
 import 'package:oriel_ui/src/screens/signin.dart';
 import 'package:oriel_ui/src/screens/splash.dart';
 import 'package:oriel_ui/src/screens/users.dart';
-import 'package:oriel_ui/src/servers.dart';
 import 'package:oriel_ui/src/session.dart';
 import 'package:oriel_ui/src/spoilers.dart';
 import 'package:oriel_ui/src/theme.dart';
@@ -178,6 +177,9 @@ class _StubAccount extends Fake implements media.Account {
     onCode(const media.SignInCode(code: 'ABCD', title: 'Sign in', hint: 'Hint'));
     await cancel.whenCancelled;
   }
+
+  @override
+  void dispose() {}
 }
 
 class _FakeBundle extends CachingAssetBundle {
@@ -225,28 +227,28 @@ void main() {
       expect(tileSubtitle(movie), '2003 · 1 h 48 min');
     });
 
-    test('loadPrefs bumps spoilerVersion and ignores malformed JSON values', () {
-      final before = spoilerVersion.value;
-      loadPrefs({
+    test('prefs.load bumps spoilerVersion and ignores malformed JSON values', () {
+      final before = prefs.spoilerVersion.value;
+      prefs.load({
         'libraries': 'not-a-map',
         'hideUnwatched': {'u1': true, 'bad': 42, 7: true},
       });
-      expect(spoilerVersion.value, before + 1);
-      expect(hidesUnwatched('u1'), isTrue);
-      expect(hidesUnwatched('bad'), isFalse);
-      loadPrefs({});
+      expect(prefs.spoilerVersion.value, before + 1);
+      expect(prefs.hidesUnwatched('u1'), isTrue);
+      expect(prefs.hidesUnwatched('bad'), isFalse);
+      prefs.load({});
     });
 
     test('spoilers cleans episodeTitle and trims episodeHeading when number is null', () {
       session.user = const media.Profile(id: 'u-spoil', name: 'Test');
-      setHidesUnwatched('u-spoil', false);
+      prefs.setHidesUnwatched('u-spoil', false);
       addTearDown(() {
-        setHidesUnwatched('u-spoil', false);
+        prefs.setHidesUnwatched('u-spoil', false);
         session.user = null;
       });
       final ep = media.Item(id: 'e1', kind: media.Kind.episode, title: '  Pilot\u200B  Title  ');
       expect(episodeTitle(ep), 'Pilot Title');
-      setHidesUnwatched('u-spoil', true);
+      prefs.setHidesUnwatched('u-spoil', true);
       expect(episodeHeading(ep), 'Episode');
     });
 
@@ -264,8 +266,8 @@ void main() {
       expect(calls, 1);
 
       final completer = Completer<media.Item?>();
-      setProvider(_ShowWaitProvider(completer.future));
-      addTearDown(() => setProvider(null));
+      session.setProvider(_ShowWaitProvider(completer.future));
+      addTearDown(() => session.setProvider(null));
       final starter = Starter();
       starter.start(media.Item(id: 'sh1', kind: media.Kind.show, title: 'Show'));
       starter.dispose();
@@ -283,8 +285,8 @@ void main() {
             media.Row(id: 'r1', title: 'Other', type: 'playlist', items: [media.Item(id: 'p1', kind: media.Kind.playlist, title: 'P')]),
             media.Row(id: 'r2', title: 'Movies', type: 'movie', items: [media.Item(id: 'm1', kind: media.Kind.movie, title: 'M')]),
           ]);
-      setProvider(fake);
-      addTearDown(() => setProvider(null));
+      session.setProvider(fake);
+      addTearDown(() => session.setProvider(null));
 
       await tester.pumpWidget(_wrap(const Search()));
       await tester.pump();
@@ -307,7 +309,7 @@ void main() {
       final pickCompleter = Completer<media.Profile>();
       const alice = media.Profile(id: 'u1', name: 'Alice', protected: true);
       const bob = media.Profile(id: 'u2', name: 'Bob');
-      openAccount = (_) async => _StubAccount(
+      session.openAccount = (_) async => _StubAccount(
             profilesList: const [alice, bob],
             onPick: (_, _) => pickCompleter.future,
           );
@@ -318,7 +320,7 @@ void main() {
           ..changed();
       });
 
-      unawaited(start());
+      unawaited(session.start());
       await tester.pump();
       await tester.pump();
       expect(session.phase, Phase.users);
@@ -369,8 +371,8 @@ void main() {
       });
 
       // 1. SignIn with failing passwordUsers() still displays Other user.
-      openAccount = (_) async => _StubAccount(password: _StubPassword(() => Future.error(StateError('fail'))));
-      unawaited(start());
+      session.openAccount = (_) async => _StubAccount(password: _StubPassword(() => Future.error(StateError('fail'))));
+      unawaited(session.start());
       await tester.pump();
       await tester.pump();
 
@@ -382,8 +384,8 @@ void main() {
 
       // 2. Address with stream error and a FoundServer having empty addresses must not throw.
       final ctrl = StreamController<media.FoundServer>();
-      openAccount = (_) async => _StubAccount(address: _StubAddress(ctrl.stream));
-      unawaited(start());
+      session.openAccount = (_) async => _StubAccount(address: _StubAddress(ctrl.stream));
+      unawaited(session.start());
       await tester.pump();
       await tester.pump();
 
@@ -415,8 +417,8 @@ void main() {
         onCopies: (_) async => const {},
         onDetails: (_) async => null,
       );
-      setProvider(_StubProvider(watchlist: wl));
-      addTearDown(() => setProvider(null));
+      session.setProvider(_StubProvider(watchlist: wl));
+      addTearDown(() => session.setProvider(null));
 
       // WatchlistPage failure offers a Retry button.
       await tester.pumpWidget(_wrap(const WatchlistPage()));
@@ -448,15 +450,15 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final picsCompleter = Completer<List<media.Row>>();
-      setProvider(_StubProvider(
+      session.setProvider(_StubProvider(
         onHome: () => picsCompleter.future,
         onLibraryRows: (_) => Future.error(StateError('down')),
       ));
-      addTearDown(() => setProvider(null));
+      addTearDown(() => session.setProvider(null));
 
       // Library Recommended error shows Retry button.
       final key = '${session.user?.id}/${session.serverId}/sec1';
-      saveLibraryState(key, const LibraryState(view: LibraryView.recommended));
+      prefs.saveLibraryState(key, const LibraryState(view: LibraryView.recommended));
       await tester.pumpWidget(_wrap(const LibraryPage(section: 'sec1', title: 'Movies', type: 'movie')));
       await tester.pump();
       await tester.pump();
@@ -490,8 +492,8 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1920, 1080));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      setProvider(_StubProvider());
-      addTearDown(() => setProvider(null));
+      session.setProvider(_StubProvider());
+      addTearDown(() => session.setProvider(null));
 
       await tester.pumpWidget(_wrap(const Avatar(name: '🎬 Test')));
       await tester.pump();
@@ -558,7 +560,7 @@ void main() {
       await tester.pump();
       expect(tester.takeException(), isNull);
 
-      setProvider(null);
+      session.setProvider(null);
       await tester.pumpWidget(_wrap(const Rail()));
       await tester.pump();
       expect(tester.takeException(), isNull);
@@ -573,8 +575,8 @@ void main() {
 
       final toggleCompleter = Completer<void>();
       final wl = _StubWatchlist(onSet: (_, _) => toggleCompleter.future);
-      setProvider(_StubProvider(watchlist: wl));
-      addTearDown(() => setProvider(null));
+      session.setProvider(_StubProvider(watchlist: wl));
+      addTearDown(() => session.setProvider(null));
 
       var item = media.Item(id: 'm1', guid: 'g1', kind: media.Kind.movie, title: 'One');
       late StateSetter setLocal;

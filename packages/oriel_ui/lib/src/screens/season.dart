@@ -39,7 +39,7 @@ class Season extends StatefulWidget {
 
 class _SeasonState extends State<Season> {
   late final show = loadItem(widget.show, logo: true);
-  late final seasons = Load<List<Item>>(() => provider().children(widget.show));
+  late final seasons = Load<List<Item>>(() => session.provider.children(widget.show));
   late String season = widget.season;
   late Load<({String season, List<Item> list})> episodes = _episodes();
   final starter = Starter();
@@ -114,7 +114,7 @@ class _SeasonState extends State<Season> {
 
   Load<({String season, List<Item> list})> _episodes() {
     final key = season;
-    return Load(() async => (season: key, list: await provider().children(key)))..addListener(_episodesChanged);
+    return Load(() async => (season: key, list: await session.provider.children(key)))..addListener(_episodesChanged);
   }
 
   // Null until the season's own episodes arrive; another season's, or a
@@ -159,7 +159,7 @@ class _SeasonState extends State<Season> {
     shownId = id;
     if (id != null && full?.value?.id != id) {
       full?.dispose();
-      full = Load<Item?>(() => provider().item(id).catchError((Object _) => null), reload: false)..addListener(_changed);
+      full = Load<Item?>(() => session.provider.item(id).catchError((Object _) => null), reload: false)..addListener(_changed);
     }
   }
 

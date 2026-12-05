@@ -66,8 +66,8 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryState extends State<LibraryPage> {
   late final String stateKey = '${session.user?.id}/${session.serverId}/${widget.section}';
-  late LibraryState state = libraryState(stateKey);
-  late final collections = provider().collections;
+  late LibraryState state = prefs.libraryState(stateKey);
+  late final collections = session.provider.collections;
   late final Load<int?> collectionCount = Load(
     () => collections == null ? Future.value(null) : collections!(widget.section, const Page(0, 0)).then((p) => p.total),
     reload: false,
@@ -92,7 +92,7 @@ class _LibraryState extends State<LibraryPage> {
 
   void update({LibraryView? view, TitleQuery? query}) {
     setState(() => state = LibraryState(view: view ?? state.view, query: query ?? state.query));
-    saveLibraryState(stateKey, state);
+    prefs.saveLibraryState(stateKey, state);
   }
 
   @override
@@ -157,7 +157,7 @@ class _Recommended extends StatefulWidget {
 }
 
 class _RecommendedState extends State<_Recommended> {
-  late final hubs = Load<List<media.Row>>(() => provider().libraryRows(widget.section))..addListener(_changed);
+  late final hubs = Load<List<media.Row>>(() => session.provider.libraryRows(widget.section))..addListener(_changed);
   List<Item>? _shownFirst;
 
   @override
@@ -235,7 +235,7 @@ class _TitlesState extends State<_Titles> {
   int? total;
   bool pending = false;
   _Panel? panel;
-  late final Load<int> all = Load(() => provider().titles(widget.section, const TitleQuery(), const Page(0, 0)).then((p) => p.total), reload: false)
+  late final Load<int> all = Load(() => session.provider.titles(widget.section, const TitleQuery(), const Page(0, 0)).then((p) => p.total), reload: false)
     ..addListener(_changed);
   Load<List<({String key, int start})>>? letters;
   String? _lettersKey;
@@ -281,7 +281,7 @@ class _TitlesState extends State<_Titles> {
     letters = Load(() async {
       var at = 0;
       return [
-        for (final l in await provider().letters(widget.section, q)) (key: l.key, start: (at += l.size) - l.size),
+        for (final l in await session.provider.letters(widget.section, q)) (key: l.key, start: (at += l.size) - l.size),
       ];
     }, reload: query.unwatched)
       ..addListener(_changed);
@@ -332,7 +332,7 @@ class _TitlesState extends State<_Titles> {
         bottom: 0,
         child: Grid(
           listKey: '${widget.section}/${_queryKey(query)}',
-          load: (start, size) => provider().titles(widget.section, query, Page(start, size)),
+          load: (start, size) => session.provider.titles(widget.section, query, Page(start, size)),
           onSelect: open,
           onTotal: (n) => setState(() => total = n),
           onPending: (p) => setState(() => pending = p),
@@ -379,7 +379,7 @@ class _TitlesState extends State<_Titles> {
 Future<String> _valueTitle(String section, FilterField field, String key) async {
   final fixed = _fields.where((f) => f.id == field).firstOrNull?.values?.where((v) => v.key == key).firstOrNull;
   if (fixed != null || field == FilterField.hdr) return fixed?.title ?? key;
-  final values = await provider().filterValues(section, field).catchError((Object _) => <Choice>[]);
+  final values = await session.provider.filterValues(section, field).catchError((Object _) => <Choice>[]);
   return values.where((v) => v.key == key).firstOrNull?.title ?? key;
 }
 
@@ -461,7 +461,7 @@ class _FilterPanelState extends State<_FilterPanel> {
   String? _titlesFor;
   List<Choice>? values;
 
-  List<_Field> get fields => _fields.where((f) => (!f.movieOnly || widget.type == 'movie') && (!f.hdr || provider().features.hdrFilter)).toList();
+  List<_Field> get fields => _fields.where((f) => (!f.movieOnly || widget.type == 'movie') && (!f.hdr || session.provider.features.hdrFilter)).toList();
 
   @override
   void initState() {
@@ -489,7 +489,7 @@ class _FilterPanelState extends State<_FilterPanel> {
       field = f;
       values = null;
     });
-    final load = f.values != null || f.id == FilterField.hdr ? Future.value(f.values ?? const <Choice>[]) : provider().filterValues(widget.section, f.id).catchError((Object _) => <Choice>[]);
+    final load = f.values != null || f.id == FilterField.hdr ? Future.value(f.values ?? const <Choice>[]) : session.provider.filterValues(widget.section, f.id).catchError((Object _) => <Choice>[]);
     load.then((v) {
       if (mounted && field == f) setState(() => values = v);
     });

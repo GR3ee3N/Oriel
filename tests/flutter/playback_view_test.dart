@@ -6,7 +6,7 @@ import 'package:oriel_ui/src/player/view.dart';
 import 'package:oriel_ui/src/data.dart';
 import 'package:oriel_ui/src/keys.dart';
 import 'package:oriel_ui/src/screens/search.dart';
-import 'package:oriel_ui/src/servers.dart';
+import 'package:oriel_ui/src/session.dart';
 import 'package:oriel_ui/src/nav.dart';
 import 'package:oriel_ui/src/widgets/dialog.dart';
 
@@ -85,8 +85,8 @@ void main() {
 
   testWidgets('Search keeps its query and reloads progress after playback', (tester) async {
     final server = _SearchServer();
-    setProvider(server);
-    addTearDown(() => setProvider(null));
+    session.setProvider(server);
+    addTearDown(() => session.setProvider(null));
     await tester.binding.setSurfaceSize(const Size(1920, 1080));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     Future<void> show(Mode mode) async {

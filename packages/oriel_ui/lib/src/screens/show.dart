@@ -29,8 +29,8 @@ class ShowPage extends StatefulWidget {
 
 class _ShowPageState extends State<ShowPage> {
   late final show = loadItem(widget.id, logo: true);
-  late final seasons = Load<List<Item>>(() => provider().children(widget.id));
-  late final more = Load<List<media.Row>>(() => provider().related(widget.id).catchError((Object _) => <media.Row>[]), reload: false);
+  late final seasons = Load<List<Item>>(() => session.provider.children(widget.id));
+  late final more = Load<List<media.Row>>(() => session.provider.related(widget.id).catchError((Object _) => <media.Row>[]), reload: false);
   final starter = Starter();
   // Episodes of the only season, for its row, or of the first season when
   // the server names no next episode, for the main button.
@@ -75,7 +75,7 @@ class _ShowPageState extends State<ShowPage> {
     if (want != _episodesFor) {
       episodes?.removeListener(_changed);
       episodes?.dispose();
-      episodes = want == null ? null : (Load(() async => (season: want, list: await provider().children(want)))..addListener(_changed));
+      episodes = want == null ? null : (Load(() async => (season: want, list: await session.provider.children(want)))..addListener(_changed));
       _episodesFor = want;
     }
     final target = _target();
@@ -85,7 +85,7 @@ class _ShowPageState extends State<ShowPage> {
       _targetFullId = target?.id;
       targetFull = target == null
           ? null
-          : (Load<Item?>(() => provider().item(target.id).catchError((Object _) => null), reload: false)..addListener(_changed));
+          : (Load<Item?>(() => session.provider.item(target.id).catchError((Object _) => null), reload: false)..addListener(_changed));
     }
     if (mounted) setState(() {});
   }

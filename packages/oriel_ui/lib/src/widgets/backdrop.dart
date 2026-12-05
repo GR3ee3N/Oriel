@@ -12,13 +12,13 @@ import 'package:flutter/widgets.dart' hide Icon, Route, Page, Hero;
 import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart' hide Row;
 
-import '../servers.dart';
+import '../session.dart';
 import '../theme.dart';
 
 const _w = 1920, _h = 1080;
 
 /// The painted backdrop's own size, for preloading.
-ImageSource? backdropSource(ArtRef art) => provider().image(art, _w, _h);
+ImageSource? backdropSource(ArtRef art) => session.provider.image(art, _w, _h);
 
 const _fallback = Corners(0x1d2338, 0x2a3352, 0x0d1018, 0x121624);
 // Dim the colour field to keep white text readable.
@@ -382,7 +382,7 @@ class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin
     }
   }
 
-  ImageSource? _source(ArtRef? art) => art != null && hasProvider ? backdropSource(art) : null;
+  ImageSource? _source(ArtRef? art) => art != null && session.hasProvider ? backdropSource(art) : null;
 
   Future<void> _show() async {
     final art = widget.art, colors = widget.colors;

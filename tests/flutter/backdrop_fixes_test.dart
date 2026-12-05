@@ -5,7 +5,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oriel_media/oriel_media.dart' as media;
-import 'package:oriel_ui/src/servers.dart';
+import 'package:oriel_ui/src/session.dart';
 import 'package:oriel_ui/src/widgets/backdrop.dart';
 import 'package:oriel_ui/src/widgets/hero.dart';
 
@@ -124,8 +124,8 @@ void main() {
         art: const media.Artwork(backdrop: media.ArtRef('/hero-bg.png'), colors: fullColors),
       );
     });
-    setProvider(stub);
-    addTearDown(() => setProvider(null));
+    session.setProvider(stub);
+    addTearDown(() => session.setProvider(null));
 
     // 1. Failed fetch must NOT poison _prepared: second prepareBackdrop retries HTTP.
     await tester.runAsync(() => prepareBackdrop(const media.ArtRef('/flaky.png'), null));

@@ -384,7 +384,7 @@ class _OsdState extends State<Osd> {
           child: SizedBox(
             width: 320,
             height: 180,
-            child: path == null ? blank : NetImage(provider().image(path, 320, 180, blur: hidden(next.item)), fallback: blank),
+            child: path == null ? blank : NetImage(session.provider.image(path, 320, 180, blur: hidden(next.item)), fallback: blank),
           ),
         ),
         const SizedBox(width: 20),

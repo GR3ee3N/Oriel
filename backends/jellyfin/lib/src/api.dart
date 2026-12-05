@@ -1,4 +1,4 @@
-// Jellyfin requests the provider makes, kept briefly in the shared cache,
+// Jellyfin requests the provider makes, kept briefly in the server's cache,
 // and image URLs. Lists ask for few fields; details ask for files, tracks,
 // people and chapters.
 
@@ -8,24 +8,19 @@ import 'package:oriel_media/oriel_media.dart';
 
 import 'client.dart';
 
-final _cache = ReplyCache();
-
-/// Drop cached replies, after changes such as playback or watched state.
-void invalidate() => _cache.clear();
-
 /// Fields for tiles & rows: images, counts and what the hero shows.
 const list = 'ImageBlurHashes,ChildCount,RecursiveItemCount,Overview,Genres';
 
 /// Fields for a detail page.
 const detail = '$list,People,Studios,Taglines,MediaSources,MediaStreams,Chapters,Trickplay';
 
-/// Cache a composite result under [key] in the shared reply cache.
-Future<T> cached<T>(String key, Future<T> Function() load) => _cache.cached(key, load);
+/// Cache a composite result under [key] in [server]'s reply cache.
+Future<T> cached<T>(Server server, String key, Future<T> Function() load) => server.cache.cached(key, load);
 
 /// A GET for the signed-in user, from the cache when it's fresh.
 Future<dynamic> get(Server server, String path, [Params params = const {}]) {
   final query = {'userId': server.userId, ...params}..removeWhere((_, v) => v == null);
-  return _cache.cached('${server.id}/${server.userId}$path?${jsonEncode(query)}', () => server.get(path, query));
+  return server.cache.cached('${server.id}/${server.userId}$path?${jsonEncode(query)}', () => server.get(path, query));
 }
 
 /// An image at w×h. [logo] keeps a logo's shape and transparency inside

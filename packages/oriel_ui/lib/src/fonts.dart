@@ -16,10 +16,7 @@ import 'package:oriel_kodi/oriel_kodi.dart';
 import 'data.dart';
 
 /// The loaded slices' families, in the order text tries them.
-List<String> extraFonts = const [];
-
-/// Notifies text widgets when the list of fallback families changes.
-final fontsVersion = ValueNotifier(0);
+final extraFonts = ValueNotifier<List<String>>(const []);
 
 class _Face {
   _Face(this.name, this.files, this.ranges);
@@ -260,9 +257,9 @@ void _need(Iterable<int> chars) {
 }
 
 void _setFonts() {
-  extraFonts = [
+  final next = List<String>.unmodifiable([
     for (final f in _faces)
       if (f.loaded) f.name,
-  ];
-  fontsVersion.value++;
+  ]);
+  if (!listEquals(extraFonts.value, next)) extraFonts.value = next;
 }

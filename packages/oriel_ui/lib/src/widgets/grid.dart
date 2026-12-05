@@ -81,7 +81,7 @@ class _GridState extends State<Grid> {
   void initState() {
     super.initState();
     dataVersion.addListener(_refresh);
-    spoilerVersion.addListener(_restyle);
+    prefs.spoilerVersion.addListener(_restyle);
     _loadPage(0);
   }
 
@@ -115,7 +115,7 @@ class _GridState extends State<Grid> {
   void dispose() {
     _settle?.cancel();
     dataVersion.removeListener(_refresh);
-    spoilerVersion.removeListener(_restyle);
+    prefs.spoilerVersion.removeListener(_restyle);
     super.dispose();
   }
 

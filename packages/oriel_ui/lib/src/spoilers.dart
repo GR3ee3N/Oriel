@@ -16,7 +16,7 @@ final revealed = ValueNotifier<String?>(null);
 
 bool hidden(Item? item) {
   if (item == null || item.kind != Kind.episode || (item.plays ?? 0) > 0) return false;
-  return hidesUnwatched(session.user?.id) && revealed.value != item.id;
+  return prefs.hidesUnwatched(session.user?.id) && revealed.value != item.id;
 }
 
 /// Episode title as shown.

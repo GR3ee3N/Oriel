@@ -132,7 +132,7 @@ class PlexPlayback implements PlaybackBackend {
     if (code >= 2000) throw Exception('Plex can’t convert this item: $text');
     final streams = (((((d['Metadata'] as List?)?.firstOrNull as Map?)?['Media'] as List?)?.firstOrNull as Map?)?['Part'] as List?)?.firstOrNull as Map?;
     final burnt = ((streams?['Stream'] as List?) ?? const []).any((s) => s['streamType'] == 3 && s['selected'] == true && s['decision'] == 'burn');
-    final query = Uri(queryParameters: {...params, ...identity()}).query;
+    final query = Uri(queryParameters: {...params, ...server.client.identity()}).query;
     return (path: '/video/:/transcode/universal/start.mkv?$query', burnt: burnt, decision: '$code $text');
   }
 
@@ -165,7 +165,7 @@ class PlexPlayback implements PlaybackBackend {
   /// Add playback session identity to a Kodi path; the proxy supplies the token.
   @override
   String sessionPath(String path, String session) {
-    final query = Uri(queryParameters: {'X-Plex-Session-Identifier': session, ...identity()}).query;
+    final query = Uri(queryParameters: {'X-Plex-Session-Identifier': session, ...server.client.identity()}).query;
     return '$path${path.contains('?') ? '&' : '?'}$query';
   }
 
@@ -231,7 +231,7 @@ class Bif implements Thumbs {
   final int _count, _interval;
 
   static Future<Bif?> load(Server server, String partId) async {
-    final data = await bytes(Uri.parse(server.url('/library/parts/$partId/indexes/sd')), headers: {'X-Plex-Token': server.token});
+    final data = await server.client.bytes(Uri.parse(server.url('/library/parts/$partId/indexes/sd')), headers: {'X-Plex-Token': server.token});
     if (data == null || data.length < 64) return null;
     final view = ByteData.sublistView(data);
     if (view.getUint32(0) != 0x89424946) return null;
