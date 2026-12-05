@@ -31,13 +31,14 @@ class PanelOption<V> {
 /// Back calls [onClose]. The caller decides whether a choice closes the
 /// panel, so one panel can step into a sub-list.
 class Panel<V> extends StatefulWidget {
-  const Panel({super.key, required this.title, this.hint, required this.options, this.selected, this.focus, required this.onChoose, required this.onClose});
+  const Panel({super.key, required this.title, this.hint, required this.options, this.selected, this.focus, required this.onChoose, required this.onClose, this.portal = true});
   final String title;
   final String? hint;
   final List<PanelOption<V>> options;
   final V? selected, focus;
   final void Function(V value) onChoose;
   final void Function() onClose;
+  final bool portal;
 
   @override
   State<Panel<V>> createState() => _PanelState<V>();
@@ -68,6 +69,7 @@ class _PanelState<V> extends State<Panel<V>> {
   @override
   Widget build(BuildContext context) => FocusLayer(
         prefix: 'panel',
+        portal: widget.portal,
         onBack: widget.onClose,
         builder: (context, scope) {
           _scope = scope;

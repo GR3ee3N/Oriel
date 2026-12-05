@@ -10,7 +10,6 @@ import 'package:oriel_media/oriel_media.dart';
 import '../actions.dart';
 import '../data.dart';
 import '../format.dart';
-import '../frame.dart';
 import '../i18n.dart';
 import '../session.dart';
 import '../theme.dart';
@@ -64,8 +63,7 @@ class _HomeState extends State<Home> {
   int _request = 0;
   late final hero = HeroModel((_) => markHomeReady());
   int rowCount = 2;
-  int? tilesAhead = 2;
-  bool fillPending = false;
+  bool _filling = false;
   bool decided = false;
   ({String owner, String hub, String key})? first;
 
@@ -102,7 +100,7 @@ class _HomeState extends State<Home> {
         current = rows;
         _start(rows);
       });
-      _fillShelf(rows.length);
+      _fillRows(rows.length);
       // Release the splash when Home has no rows.
       if (rows.isEmpty) markHomeReady();
     } catch (e) {
@@ -118,34 +116,20 @@ class _HomeState extends State<Home> {
     }
   }
 
-  // Mount the first two rows a few tiles per frame while the splash runs.
-  // Farther rows fill one per idle frame. Down can request its neighbour early.
-  void _fillShelf(int total) {
-    if (fillPending || total == 0) return;
-    final ahead = tilesAhead;
-    if (ahead != null) {
-      // At 1920 px the widest window holds eight posters and two neighbours.
-      fillPending = true;
-      afterFrame(() {
-        fillPending = false;
-        if (!mounted) return;
-        setState(() => tilesAhead = ahead >= 8 ? null : ahead + 2);
-        _fillShelf(current?.length ?? 0);
-      });
-      return;
-    }
-    if (rowCount >= total) return;
-    fillPending = true;
-    afterFrame(() {
-      SchedulerBinding.instance.scheduleTask(() {
-        fillPending = false;
-        if (!mounted) return;
-        if (rowCount < total) {
-          setState(() => rowCount++);
-          _fillShelf(current?.length ?? 0);
-        }
-      }, Priority.idle);
-    });
+  // Mount the visible rows first; farther rows fill one per idle frame.
+  // Down can request its neighbour early.
+  void _fillRows(int total) {
+    if (_filling || rowCount >= total) return;
+    _filling = true;
+    SchedulerBinding.instance.scheduleTask(() {
+      _filling = false;
+      if (!mounted) return;
+      final count = current?.length ?? 0;
+      if (rowCount < count) {
+        setState(() => rowCount++);
+        _fillRows(count);
+      }
+    }, Priority.idle);
   }
 
   // The anchored item, if it's still on Home.
@@ -162,7 +146,6 @@ class _HomeState extends State<Home> {
       final anchor = first;
       if (homeReady.value) {
         rowCount = rows.length;
-        tilesAhead = null;
       } else if (anchor != null) {
         rowCount = rows.indexWhere((hub) => hub.id == anchor.hub) + 2;
       }
@@ -221,14 +204,13 @@ class _HomeState extends State<Home> {
                   title: hubTitle(hub),
                   items: hub.items,
                   shape: shapeOf(hub),
-                  tilesAhead: tilesAhead,
                   group: 'hub-${hub.id}',
                   autofocus: start == null && i == 0,
                   focusKey: start?.hub == hub.id ? start!.key : null,
                   onFocus: (item) {
                     if (i + 2 > rowCount && rowCount < rows.length) {
                       setState(() => rowCount = i + 2);
-                      _fillShelf(rows.length);
+                      _fillRows(rows.length);
                     }
                     _anchor = (owner: _owner(), hub: hub.id, key: item.id);
                     hero.show(item, neighbours(hub.items, item));

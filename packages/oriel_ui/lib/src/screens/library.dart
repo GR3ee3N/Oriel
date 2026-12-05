@@ -247,8 +247,7 @@ class _TitlesState extends State<_Titles> {
     ..addListener(_changed);
   Load<List<({String key, int start})>>? letters;
   String? _lettersKey;
-  GridJump? jump;
-  int jumps = 0;
+  final _grid = GridController();
 
   TitleQuery get query => widget.state.query;
   Map<FilterField, String> get filters => query.filters;
@@ -344,7 +343,7 @@ class _TitlesState extends State<_Titles> {
           onSelect: open,
           onTotal: (n) => setState(() => total = n),
           onPending: (p) => setState(() => pending = p),
-          jump: jump,
+          controller: _grid,
           empty: filtered
               ? Message(icon: 'filter', title: t('library.emptyFiltered', {'library': widget.title}), children: [
                   Button(icon: 'restart', label: t('action.clearFilters'), autofocus: true, onSelect: () => _setQuery(filters: const {}, unwatched: false)),
@@ -358,7 +357,7 @@ class _TitlesState extends State<_Titles> {
           top: 332,
           width: 64,
           height: 660,
-          child: _Letters(letters: az, onJump: (index) => setState(() => jump = (index: index, n: ++jumps))),
+          child: _Letters(letters: az, onJump: _grid.jumpTo),
         ),
       if (panel == _Panel.sort)
         Panel<Sort>(
@@ -588,10 +587,13 @@ class _Letters extends StatefulWidget {
 }
 
 class _LettersState extends State<_Letters> {
-  static const _step = 44.0;
-  static const _visible = 15;
-  int at = 0;
   final _entries = <int, FocusEntry>{};
+
+  @override
+  void didUpdateWidget(_Letters old) {
+    super.didUpdateWidget(old);
+    _entries.removeWhere((i, _) => i >= widget.letters.length);
+  }
 
   // Up and Down stay in the strip; Left returns to the poster focused last.
   bool _arrow(int i, Direction d) {
@@ -603,42 +605,35 @@ class _LettersState extends State<_Letters> {
     return true;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final n = widget.letters.length;
-    final offset = (at - _visible ~/ 2).clamp(0, (n - _visible).clamp(0, 1 << 30)) * _step;
-    return ClipRect(
-      child: OverflowBox(
-        alignment: Alignment.topCenter,
-        maxHeight: double.infinity,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: offset),
-          duration: AppTheme.of(context).move,
-          curve: ease,
-          builder: (_, y, child) => Transform.translate(offset: Offset(0, -y), child: child),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            for (final (i, l) in widget.letters.indexed)
-              Focusable(
-                onEntry: (e) => _entries[i] = e,
-                options: FocusOptions(
-                  group: 'az',
-                  area: 'az',
-                  label: l.key,
-                  onFocus: () => setState(() => at = i),
-                  onArrow: (d) => _arrow(i, d),
-                  onSelect: () => widget.onJump(l.start),
-                ),
-                builder: (context, focused) => Container(
-                  width: 52,
-                  height: 44,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : null, borderRadius: BorderRadius.circular(22)),
-                  child: OrielText(l.key, style: inter(22, weight: FontWeight.w700, color: focused ? C.accentText : C.ink3)),
-                ),
-              ),
-          ]),
-        ),
-      ),
-    );
+  void _reveal(int i) {
+    final e = _entries[i];
+    if (e == null || !e.connected) return;
+    Scrollable.ensureVisible(e.context, alignment: 0.5, duration: AppTheme.of(context).move, curve: ease);
   }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+        physics: const NeverScrollableScrollPhysics(),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (final (i, l) in widget.letters.indexed)
+            Focusable(
+              onEntry: (e) => _entries[i] = e,
+              options: FocusOptions(
+                group: 'az',
+                area: 'az',
+                label: l.key,
+                onFocus: () => _reveal(i),
+                onArrow: (d) => _arrow(i, d),
+                onSelect: () => widget.onJump(l.start),
+              ),
+              builder: (context, focused) => Container(
+                width: 52,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : null, borderRadius: BorderRadius.circular(22)),
+                child: OrielText(l.key, style: inter(22, weight: FontWeight.w700, color: focused ? C.accentText : C.ink3)),
+              ),
+            ),
+        ]),
+      );
 }

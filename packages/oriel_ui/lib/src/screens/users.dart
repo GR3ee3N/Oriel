@@ -191,9 +191,7 @@ class PinPad extends StatefulWidget {
 class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateInput<PinPad> {
   String pin = '';
   bool wrong = false;
-  String _scope = 'main';
   AppThemeData _theme = AppTheme.fallback;
-  late final void Function() _removeKey;
   late final _shaker = AnimationController(vsync: this, duration: const Duration(milliseconds: 420));
   late final _shakeX = _shaker.drive(_shakeOffset);
   late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
@@ -218,19 +216,11 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
         });
       }
     });
-    // Accept digit keys directly from the remote.
-    _removeKey = onKey((key) {
-      final d = key.digit;
-      if (d == null || nav.activeScope.value != _scope) return false;
-      _press(d);
-      return true;
-    });
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _scope = Scope.of(context);
     _theme = AppTheme.of(context);
     if (_theme.reduceMotion && _pulse.isAnimating) _pulse.reset();
   }
@@ -249,10 +239,17 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
 
   @override
   void dispose() {
-    _removeKey();
     _shaker.dispose();
     _pulse.dispose();
     super.dispose();
+  }
+
+  // Accept digit keys directly from the remote while the PIN pad's scope is active.
+  bool _onKey(RemoteKey key) {
+    final d = key.digit;
+    if (d == null) return false;
+    _press(d);
+    return true;
   }
 
   void _press(String key) {
@@ -275,8 +272,10 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
   @override
   Widget build(BuildContext context) {
     const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'cancel', '0', 'del'];
-    return BackHandler(
-      onBack: widget.onCancel,
+    return KeyHandler(
+      onKey: _onKey,
+      child: BackHandler(
+        onBack: widget.onCancel,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Avatar(name: widget.user.name, photo: widget.user.photo, size: 112, fontSize: 48, color: C.bgRaise3),
         Padding(padding: const EdgeInsets.only(top: 20), child: OrielText(widget.user.name, style: inter(T.title, weight: FontWeight.w700, height: 1.15))),
@@ -329,6 +328,7 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
         ),
         Padding(padding: const EdgeInsets.only(top: 24), child: OrielText(widget.error, style: inter(T.body, color: C.danger, height: 1.35))),
       ]),
+      ),
     );
   }
 }

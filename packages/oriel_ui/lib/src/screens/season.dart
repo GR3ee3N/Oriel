@@ -7,6 +7,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:oriel_media/oriel_media.dart';
 
@@ -89,8 +90,7 @@ class _SeasonState extends State<Season> {
   final _stills = <int, FocusEntry>{};
   FocusEntry? _home;
   final _tabKeys = <String, GlobalKey>{};
-  final _tabsRow = GlobalKey();
-  double tabShift = 0;
+  final _tabsScroll = ScrollController();
   bool _showCast = false;
   String _scope = 'main';
 
@@ -116,6 +116,7 @@ class _SeasonState extends State<Season> {
   void dispose() {
     _settleTimer?.cancel();
     _col.dispose();
+    _tabsScroll.dispose();
     revealed.removeListener(_changed);
     nav.current.removeListener(_focusMoved);
     player.lastPlayed.removeListener(_played);
@@ -232,21 +233,32 @@ class _SeasonState extends State<Season> {
     });
   }
 
-  // Long season names can run past the Home button; the tabs move so the
+  // Long season names can run past the Home button; the tabs scroll so the
   // focused or active one shows in full.
   void _showTab(String id) {
-    final box = _tabKeys[id]?.currentContext?.findRenderObject() as RenderBox?;
-    final row = _tabsRow.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || row == null || !box.attached || !row.attached) return;
-    final left = box.localToGlobal(Offset.zero, ancestor: row).dx;
-    final right = left + box.size.width;
-    var shift = tabShift;
-    if (right - shift > 1420) {
-      shift = right - 1420;
-    } else if (left < shift) {
-      shift = left;
+    final ro = _tabKeys[id]?.currentContext?.findRenderObject();
+    if (ro == null || !_tabsScroll.hasClients) return;
+    final vp = RenderAbstractViewport.of(ro);
+    final lead = vp.getOffsetToReveal(ro, 0.0).offset;
+    final trail = vp.getOffsetToReveal(ro, 1.0).offset;
+    final pos = _tabsScroll.position;
+    final cur = pos.pixels;
+    final double target;
+    if (trail > cur) {
+      target = trail;
+    } else if (lead < cur) {
+      target = lead;
+    } else {
+      return;
     }
-    if (shift != tabShift) setState(() => tabShift = shift);
+    final clamped = target.clamp(pos.minScrollExtent, pos.maxScrollExtent);
+    if ((clamped - cur).abs() < 0.5) return;
+    final move = AppTheme.of(context).move;
+    if (move == Duration.zero) {
+      _tabsScroll.jumpTo(clamped);
+    } else {
+      _tabsScroll.animateTo(clamped, duration: move, curve: ease);
+    }
   }
 
   void _showActiveTab() => afterFrame(() {
@@ -358,38 +370,31 @@ class _SeasonState extends State<Season> {
         opacity: scrolled ? 0 : 1,
         duration: move,
         curve: ease,
-        child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.centerLeft,
-            maxWidth: double.infinity,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: tabShift),
-              duration: move,
-              curve: ease,
-              builder: (_, x, child) => Transform.translate(offset: Offset(-x, 0), child: child),
-              child: Row(key: _tabsRow, mainAxisSize: MainAxisSize.min, children: [
-                for (final (i, se) in list.indexed)
-                  Padding(
-                    key: _tabKeys.putIfAbsent(se.id, GlobalKey.new),
-                    padding: EdgeInsets.only(left: i > 0 ? 8 : 0),
-                    child: TabButton(
-                      label: seasonName(se),
-                      active: se.id == season,
-                      group: 'tabs',
-                      initial: false,
-                      entry: () => se.id == season,
-                      onArrow: (d) {
-                        if (d != Direction.up || _home == null) return false;
-                        nav.focusOn(_home!);
-                        return true;
-                      },
-                      onFocus: () => _showTab(se.id),
-                      onSelect: () => _choose(se.id),
-                    ),
-                  ),
-              ]),
-            ),
-          ),
+        child: SingleChildScrollView(
+          controller: _tabsScroll,
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            for (final (i, se) in list.indexed)
+              Padding(
+                key: _tabKeys.putIfAbsent(se.id, GlobalKey.new),
+                padding: EdgeInsets.only(left: i > 0 ? 8 : 0),
+                child: TabButton(
+                  label: seasonName(se),
+                  active: se.id == season,
+                  group: 'tabs',
+                  initial: false,
+                  entry: () => se.id == season,
+                  onArrow: (d) {
+                    if (d != Direction.up || _home == null) return false;
+                    nav.focusOn(_home!);
+                    return true;
+                  },
+                  onFocus: () => _showTab(se.id),
+                  onSelect: () => _choose(se.id),
+                ),
+              ),
+          ]),
         ),
       ),
     );
@@ -405,7 +410,7 @@ class _SeasonState extends State<Season> {
             ? title
             : ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 320, maxHeight: 64),
-                child: Image(image: imageProvider(logo), key: ValueKey(logo.cacheKey), fit: BoxFit.contain, alignment: Alignment.bottomLeft, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => title),
+                child: Image(image: imageProvider(logo), fit: BoxFit.contain, alignment: Alignment.bottomLeft, filterQuality: FilterQuality.medium, errorBuilder: (_, _, _) => title),
               ),
       ),
     );
@@ -469,7 +474,7 @@ class _SeasonState extends State<Season> {
       );
     } else if (list == null) {
       body = Row(children: [
-        for (var i = 0; i < 5; i++)
+        for (var i = 0; i < _visible; i++)
           Container(
             margin: EdgeInsets.only(left: i > 0 ? 32 : 0),
             width: 400,

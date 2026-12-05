@@ -6,6 +6,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
 
@@ -84,30 +85,95 @@ class FocusEntry {
   }
 }
 
+class _CurrentNotifier extends ValueNotifier<FocusEntry?> {
+  _CurrentNotifier() : super(null);
+  FocusEntry? _value;
+
+  @override
+  FocusEntry? get value => _value;
+
+  @override
+  set value(FocusEntry? next) {
+    if (_value == next) return;
+    _value = next;
+    notifyListeners();
+  }
+
+  void clearSilently() {
+    _value = null;
+  }
+
+  void notify() => notifyListeners();
+}
+
 class Nav {
   Nav._();
   static final instance = Nav._();
 
   final _entries = <String, Set<FocusEntry>>{};
   final Map<String, FocusEntry> _last = {};
-  final current = ValueNotifier<FocusEntry?>(null);
+  final _current = _CurrentNotifier();
+  ValueListenable<FocusEntry?> get current => _current;
   final activeScope = ValueNotifier<String>('main');
   final _back = <String, List<void Function()>>{};
+  final _layers = <({String scope, String base})>[];
+  String _targetScope = 'main';
+  bool _freshPending = false;
+  bool _flushScheduled = false;
+  bool _notifyNull = false;
 
   void _focus(FocusEntry? e) {
     if (e != null) _last[e.scope] = e;
-    final prev = current.value;
+    final prev = _current.value;
     if (prev == e) return;
     prev?.focused.value = false;
     e?.focused.value = true;
-    current.value = e;
+    _current.value = e;
     if (e != null) {
       debugInput('focus: ${e.options.label}');
       e.options.onFocus?.call();
     }
   }
 
+  void _scheduleFlush() {
+    if (_flushScheduled) return;
+    _flushScheduled = true;
+    scheduleMicrotask(_flush);
+  }
+
+  void _flush() {
+    _flushScheduled = false;
+    final target = _targetScope;
+    final fresh = _freshPending;
+    final notifyNull = _notifyNull;
+    _freshPending = false;
+    _notifyNull = false;
+    if (activeScope.value != target || fresh) {
+      if (fresh) _last.remove(target);
+      activeScope.value = target;
+      _restore(target);
+      return;
+    }
+    final cur = _current.value;
+    final wantAuto = cur != null && cur.implicit && _inScope(target).any((e) => e.options.autofocus);
+    if (cur == null || wantAuto) {
+      _restore(target);
+    }
+    if (_current.value == null && notifyNull) {
+      _current.notify();
+    }
+  }
+
   bool hasTargets(String scope) => _entries.containsKey(scope);
+
+  /// The topmost open layer anchored on [base], or null if none.
+  String? topLayerFor(String base) {
+    String? cur;
+    for (final l in _layers) {
+      if (l.base == (cur ?? base)) cur = l.scope;
+    }
+    return cur;
+  }
 
   Iterable<FocusEntry> _inScope(String scope) => _entries[scope] ?? const <FocusEntry>{};
 
@@ -124,31 +190,61 @@ class Nav {
 
   void register(FocusEntry e) {
     (_entries[e.scope] ??= {}).add(e);
-    bool wanted() => e.scope == activeScope.value && (current.value == null || (e.options.autofocus && current.value!.implicit));
-    if (wanted()) {
-      // An earlier element in the same build can take focus first, so check again when the task runs.
-      scheduleMicrotask(() {
-        if (wanted() && (_entries[e.scope]?.contains(e) ?? false)) _restore(e.scope);
-      });
+    if (e.scope == _targetScope && (_current.value == null || (e.options.autofocus && _current.value!.implicit))) {
+      _scheduleFlush();
     }
   }
 
   void unregister(FocusEntry e) {
-    final entries = _entries[e.scope]!;
-    entries.remove(e);
-    if (entries.isEmpty) _entries.remove(e.scope);
+    final entries = _entries[e.scope];
+    if (entries != null) {
+      entries.remove(e);
+      if (entries.isEmpty) _entries.remove(e.scope);
+    }
     if (_column?.e == e) _column = null;
     if (_last[e.scope] == e) _last.remove(e.scope);
-    if (current.value == e) {
-      current.value = null;
-      scheduleMicrotask(() {
-        if (current.value == null) _restore(activeScope.value);
-      });
+    if (_current.value == e) {
+      _current.clearSilently();
+      _notifyNull = true;
+      _scheduleFlush();
     }
+    e.focused.dispose();
   }
 
-  /// Enter a focus scope; [fresh] clears its remembered focus.
+  /// Push a modal/overlay focus scope onto the layer stack. Updates the stack
+  /// synchronously and activates [scope] on the next microtask so mounting
+  /// inside build/initState never notifies scope listeners mid-build.
+  void pushScope(String scope) {
+    _layers.removeWhere((l) => l.scope == scope);
+    _layers.add((scope: scope, base: _targetScope));
+    _targetScope = scope;
+    _freshPending = true;
+    _scheduleFlush();
+  }
+
+  /// Pop an overlay focus scope from the layer stack, returning focus to its
+  /// base scope if [scope] is currently active.
+  void popScope(String scope) {
+    final i = _layers.indexWhere((l) => l.scope == scope);
+    if (i < 0) return;
+    final removed = _layers.removeAt(i);
+    // A child layer can outlive the layer that opened it; re-anchor its base.
+    for (var j = i; j < _layers.length; j++) {
+      if (_layers[j].base == scope) {
+        _layers[j] = (scope: _layers[j].scope, base: removed.base);
+      }
+    }
+    if (_targetScope != scope) return;
+    _targetScope = removed.base;
+    _freshPending = false;
+    _scheduleFlush();
+  }
+
+  /// Enter a focus scope immediately; [fresh] clears its remembered focus.
   void setScope(String scope, {bool fresh = false}) {
+    _targetScope = scope;
+    _freshPending = false;
+    _notifyNull = false;
     if (fresh) _last.remove(scope);
     if (scope == activeScope.value && !fresh) return;
     activeScope.value = scope;
@@ -261,15 +357,19 @@ class Nav {
   }
 
   bool playFocused() {
-    final handler = current.value?.options.onPlay;
+    final e = _current.value;
+    if (e == null || !e.connected) return false;
+    final handler = e.options.onPlay;
     if (handler == null) return false;
     Future.sync(handler).catchError((Object e) => log('play: $e'));
     return true;
   }
 
   void select() {
-    current.value?.implicit = false;
-    final handler = current.value?.options.onSelect;
+    final e = _current.value;
+    if (e == null || !e.connected) return;
+    e.implicit = false;
+    final handler = e.options.onSelect;
     if (handler == null) return;
     Future.sync(handler).catchError((Object e, StackTrace s) => log('select: $e\n$s'));
   }
@@ -322,12 +422,22 @@ class Focusable extends StatefulWidget {
 class _FocusableState extends State<Focusable> {
   FocusEntry? _entry;
 
+  void _onFocused() {
+    if (mounted) setState(() {});
+  }
+
+  void _detach(FocusEntry entry) {
+    entry.focused.removeListener(_onFocused);
+    nav.unregister(entry);
+  }
+
   void _updateEntry() {
     final scope = widget.options.scope ?? Scope.of(context);
     var entry = _entry;
     if (entry == null || entry.scope != scope) {
-      if (entry != null) nav.unregister(entry);
+      if (entry != null) _detach(entry);
       _entry = entry = FocusEntry(widget.options, context, scope);
+      entry.focused.addListener(_onFocused);
       nav.register(entry);
     } else {
       entry.options = widget.options;
@@ -349,12 +459,12 @@ class _FocusableState extends State<Focusable> {
 
   @override
   void dispose() {
-    nav.unregister(_entry!);
+    if (_entry != null) _detach(_entry!);
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder(valueListenable: _entry!.focused, builder: (context, f, _) => widget.builder(context, f));
+  Widget build(BuildContext context) => widget.builder(context, _entry!.focused.value);
 }
 
 /// Register a Back handler while this widget is mounted.

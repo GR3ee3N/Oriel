@@ -76,7 +76,6 @@ class NetImage extends StatelessWidget {
     if (source == null) return fallback;
     return Image(
       image: imageProvider(source!),
-      key: ValueKey(source!.cacheKey),
       opacity: opacity == 1 ? null : AlwaysStoppedAnimation(opacity),
       fit: fit,
       filterQuality: FilterQuality.medium,

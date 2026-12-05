@@ -43,7 +43,7 @@ class PlaybackViewState extends State<PlaybackView> {
       switch (mode) {
         case Mode.browse:
           final remembered = _returnTo;
-          nav.setScope(remembered != null && nav.hasTargets(remembered) ? remembered : page);
+          nav.setScope(remembered != null && nav.hasTargets(remembered) ? remembered : (nav.topLayerFor(page) ?? page));
           _returnTo = null;
         case Mode.osd:
           nav.setScope('osd', fresh: true);

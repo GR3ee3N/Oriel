@@ -12,7 +12,6 @@ import '../data.dart';
 import '../format.dart';
 import '../i18n.dart';
 import '../keys.dart';
-import '../nav.dart';
 import '../session.dart';
 import '../spoilers.dart';
 import '../theme.dart';
@@ -45,34 +44,26 @@ class _SearchState extends State<Search> {
   Object? error;
   bool searching = false;
   int _request = 0;
-  late final void Function() _removeKeys;
-  String _scope = 'main';
 
   @override
   void initState() {
     super.initState();
     dataVersion.addListener(_reload);
-    // The remote's number keys type while Search is the active screen.
-    _removeKeys = onKey((key) {
-      final d = key.digit;
-      if (nav.activeScope.value != _scope || d == null) return false;
-      _insert(d);
-      return true;
-    });
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _scope = Scope.of(context);
   }
 
   @override
   void dispose() {
     _timer?.cancel();
     dataVersion.removeListener(_reload);
-    _removeKeys();
     super.dispose();
+  }
+
+  // The remote's number keys type while Search is the active screen.
+  bool _onKey(RemoteKey key) {
+    final d = key.digit;
+    if (d == null) return false;
+    _insert(d);
+    return true;
   }
 
   void _scheduleSearch() {
@@ -159,37 +150,40 @@ class _SearchState extends State<Search> {
       note = _note(t('search.none', {'server': server, 'query': settled}));
     }
     final rows = settled.isEmpty || error != null ? const <MediaRow>[] : (results ?? const <MediaRow>[]);
-    return Stack(children: [
-      const Positioned.fill(child: ScreenBg()),
-      Positioned(left: D.rootX, top: 72, child: PageHead(title: t('nav.search'))),
-      Positioned(left: D.rootX, top: 200, width: keyboardWidth, child: _keyboard()),
-      ?note,
-      Positioned(
-        top: 176,
-        left: 756,
-        right: 0,
-        bottom: 0,
-        child: Shelf(
-          inset: 24,
-          children: [
-            for (final hub in rows)
-              TileRow(
-                key: ValueKey('${hub.type?.name ?? 'mixed'}/${hub.id}'),
-                title: _groups[hub.type] != null ? t(_groups[hub.type]!) : hubTitle(hub),
-                items: hub.items,
-                shape: hub.type == Kind.episode ? TileShape.wide : TileShape.poster,
-                group: 'results-${hub.type?.name ?? 'mixed'}',
-                lines: hub.type == Kind.episode
-                    ? (e) => (clean(e.show?.title), [episodeCode(e), clean(episodeTitle(e))].where((s) => s.isNotEmpty).join(' · '))
-                    : null,
-                onSelect: open,
-              ),
-          ],
+    return KeyHandler(
+      onKey: _onKey,
+      child: Stack(children: [
+        const Positioned.fill(child: ScreenBg()),
+        Positioned(left: D.rootX, top: 72, child: PageHead(title: t('nav.search'))),
+        Positioned(left: D.rootX, top: 200, width: keyboardWidth, child: _keyboard()),
+        ?note,
+        Positioned(
+          top: 176,
+          left: 756,
+          right: 0,
+          bottom: 0,
+          child: Shelf(
+            inset: 24,
+            children: [
+              for (final hub in rows)
+                TileRow(
+                  key: ValueKey('${hub.type?.name ?? 'mixed'}/${hub.id}'),
+                  title: _groups[hub.type] != null ? t(_groups[hub.type]!) : hubTitle(hub),
+                  items: hub.items,
+                  shape: hub.type == Kind.episode ? TileShape.wide : TileShape.poster,
+                  group: 'results-${hub.type?.name ?? 'mixed'}',
+                  lines: hub.type == Kind.episode
+                      ? (e) => (clean(e.show?.title), [episodeCode(e), clean(episodeTitle(e))].where((s) => s.isNotEmpty).join(' · '))
+                      : null,
+                  onSelect: open,
+                ),
+            ],
+          ),
         ),
-      ),
-      const Positioned(right: D.safeX, top: 64, child: Clock()),
-      const Positioned.fill(child: Rail()),
-    ]);
+        const Positioned(right: D.safeX, top: 64, child: Clock()),
+        const Positioned.fill(child: Rail()),
+      ]),
+    );
   }
 
   Widget _note(String title, [Widget? action]) => Positioned(

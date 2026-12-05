@@ -15,6 +15,7 @@ import 'package:flutter/widgets.dart';
 import '../frame.dart';
 import '../nav.dart';
 import '../theme.dart';
+import 'slide.dart';
 
 class Shelf extends StatefulWidget {
   const Shelf({super.key, this.inset = D.edge, this.lead, this.scroll, required this.children});
@@ -40,10 +41,7 @@ class _Section extends InheritedWidget {
 
 class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
   double offset = 0;
-  double _from = 0, _to = 0;
-  final _scrollY = ValueNotifier<double>(0);
-  late final _controller = AnimationController(vsync: this);
-  late final _curved = _controller.drive(CurveTween(curve: ease));
+  late final _slide = SlideOffset(this, onChange: (y) => widget.scroll?.value = -y);
   final _column = GlobalKey();
   final _box = GlobalKey();
 
@@ -53,7 +51,6 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
   @override
   void initState() {
     super.initState();
-    _controller.addListener(_onTick);
     nav.current.addListener(_follow);
   }
 
@@ -71,7 +68,7 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
       final target = widget.scroll;
       if (target != null) {
         scheduleMicrotask(() {
-          if (mounted && identical(widget.scroll, target)) target.value = -_scrollY.value;
+          if (mounted && identical(widget.scroll, target)) target.value = -_slide.value;
         });
       }
     }
@@ -89,35 +86,14 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
   @override
   void dispose() {
     nav.current.removeListener(_follow);
-    _controller.removeListener(_onTick);
-    _controller.dispose();
-    _scrollY.dispose();
+    _slide.dispose();
     super.dispose();
-  }
-
-  void _onTick() {
-    final y = _from + (_to - _from) * _curved.value;
-    _scrollY.value = y;
-    widget.scroll?.value = -y;
   }
 
   void _place(double px) {
     if (px == offset) return;
     offset = px;
-    final target = -px;
-    final d = _theme.move;
-    if (d == Duration.zero) {
-      _controller.stop();
-      _from = _to = target;
-      _scrollY.value = target;
-      widget.scroll?.value = px;
-    } else {
-      _from = _scrollY.value;
-      _to = target;
-      _controller
-        ..duration = d
-        ..forward(from: 0);
-    }
+    _slide.animateTo(-px, _theme.move);
   }
 
   void _follow() {
@@ -161,12 +137,12 @@ class _ShelfState extends State<Shelf> with SingleTickerProviderStateMixin {
             right: 0,
             top: 22,
             child: ValueListenableBuilder<double>(
-              valueListenable: _scrollY,
+              valueListenable: _slide.notifier,
               builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
               child: RepaintBoundary(
                 child: Padding(
                   padding: EdgeInsets.only(top: widget.lead ?? 0),
-                  child: _ShelfColumn(key: _column, scrollY: _scrollY, lead: widget.lead ?? 0, height: box.maxHeight, children: sections),
+                  child: _ShelfColumn(key: _column, scrollY: _slide.notifier, lead: widget.lead ?? 0, height: box.maxHeight, children: sections),
                 ),
               ),
             ),

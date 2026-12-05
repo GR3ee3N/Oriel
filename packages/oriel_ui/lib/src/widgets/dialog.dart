@@ -2,11 +2,8 @@
 // share. Each takes a focus scope of its own while it's open, and Back
 // closes it.
 
-import 'dart:async';
-
 import 'package:flutter/widgets.dart';
 
-import '../frame.dart';
 import '../i18n.dart';
 import '../nav.dart';
 import '../theme.dart';
@@ -29,9 +26,7 @@ class FocusLayer extends StatefulWidget {
 
 class _FocusLayerState extends State<FocusLayer> {
   static int _layers = 0;
-  static final _open = <String, _FocusLayerState>{};
   late final String scope = '${widget.prefix}-${_layers++}';
-  late String previous;
   late final void Function() _removeBack;
   final _portal = OverlayPortalController();
 
@@ -39,33 +34,14 @@ class _FocusLayerState extends State<FocusLayer> {
   void initState() {
     super.initState();
     _removeBack = nav.onBack(scope, () => widget.onBack());
-    _portal.show();
-    afterFrame(() {
-      if (!mounted) return;
-      previous = nav.activeScope.value;
-      _open[scope] = this;
-      nav.setScope(scope, fresh: true);
-    });
+    if (widget.portal) _portal.show();
+    nav.pushScope(scope);
   }
 
-  // The focus goes back where it was when this layer opened, unless
-  // something else, such as a screen opened from the layer, has taken it.
   @override
   void dispose() {
     _removeBack();
-    scheduleMicrotask(() {
-      if (_open.remove(scope) == null) return;
-      // A child can outlive the panel that opened it.
-      for (final layer in _open.values) {
-        if (layer.previous == scope) layer.previous = previous;
-      }
-      if (nav.activeScope.value != scope) return;
-      var back = previous;
-      while (_open[back]?.mounted == false) {
-        back = _open[back]!.previous;
-      }
-      nav.setScope(back);
-    });
+    nav.popScope(scope);
     super.dispose();
   }
 
@@ -84,7 +60,7 @@ class DialogChoice {
 /// Centred question with its choices in a row. The first choice has focus
 /// and should be the safe one; Back calls [onCancel].
 class OrielDialog extends StatelessWidget {
-  const OrielDialog({super.key, required this.title, this.body, required this.choices, required this.onCancel, this.wide = false});
+  const OrielDialog({super.key, required this.title, this.body, required this.choices, required this.onCancel, this.wide = false, this.portal = true});
   final String title;
   final String? body;
   final List<DialogChoice> choices;
@@ -92,10 +68,12 @@ class OrielDialog extends StatelessWidget {
 
   /// Wider panel for reading, e.g. a full description.
   final bool wide;
+  final bool portal;
 
   @override
   Widget build(BuildContext context) => FocusLayer(
         prefix: 'dialog',
+        portal: portal,
         onBack: onCancel,
         builder: (context, scope) => Stack(children: [
           const Positioned.fill(child: ColoredBox(color: Color(0xb30b0d12))),

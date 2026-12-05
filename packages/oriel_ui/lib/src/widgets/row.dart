@@ -13,6 +13,7 @@ import '../nav.dart';
 import '../prefs.dart';
 import '../theme.dart';
 import 'image.dart';
+import 'slide.dart';
 import 'text.dart';
 import 'tile.dart';
 
@@ -34,7 +35,6 @@ class TileRow extends StatefulWidget {
     required this.group,
     this.autofocus = false,
     this.focusKey,
-    this.tilesAhead,
     this.enterKey,
     this.onFocus,
     required this.onSelect,
@@ -57,9 +57,6 @@ class TileRow extends StatefulWidget {
   /// Initial tile id to focus and scroll into view.
   final String? focusKey;
 
-  /// Limits how many tiles are built ahead of focus while Home opens.
-  final int? tilesAhead;
-
   /// Tile id that Up and Down enter the row at until it has had the focus;
   /// the row stays where it is and takes no focus.
   final String? enterKey;
@@ -75,17 +72,18 @@ class TileRow extends StatefulWidget {
   State<TileRow> createState() => _TileRowState();
 }
 
-class _TileRowState extends State<TileRow> {
+class _TileRowState extends State<TileRow> with SingleTickerProviderStateMixin {
   late int col = math.max(0, widget.items?.indexWhere((m) => m.id == widget.focusKey) ?? 0);
   bool visited = false;
   late bool waiting = widget.items == null;
   // The placeholder focused last, while the row waits for its items.
   int? placeholder;
   final entries = <int, FocusEntry>{};
-  // Built tiles by index, with the item each shows: moving focus leaves the
-  // other tiles as they are.
-  final _cells = <int, (Item?, Widget)>{};
   Timer? _preload;
+  AppThemeData _theme = AppTheme.fallback;
+  late final _slide = SlideOffset(this);
+  int _fit = 0;
+  int _lastFirst = -1;
 
   double get step => tileSizes[widget.shape]!.width + _gap;
   int get _visible => (1920 / step).ceil();
@@ -100,13 +98,20 @@ class _TileRowState extends State<TileRow> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _theme = AppTheme.of(context);
+  }
+
+  @override
   void dispose() {
     prefs.spoilerVersion.removeListener(_restyle);
     _preload?.cancel();
+    _slide.dispose();
     super.dispose();
   }
 
-  void _restyle() => setState(_cells.clear);
+  void _restyle() => setState(() {});
 
   bool _isEntry(int i, Item? item) {
     final key = widget.enterKey;
@@ -123,12 +128,14 @@ class _TileRowState extends State<TileRow> {
   }
 
   void _focused(int i, Item? item) {
-    if (col != i || !visited) setState(() {
-      col = i;
-      visited = true;
-    });
-    placeholder = item == null ? i : null;
+    col = i;
+    visited = true;
     final items = widget.items;
+    final count = items?.length ?? _visible;
+    final fit = _fit > 0 ? _fit : _visible - 1;
+    final nextFirst = _first(count, fit);
+    if (nextFirst != _lastFirst) setState(() {});
+    placeholder = item == null ? i : null;
     if (item == null || items == null) return;
     widget.onFocus?.call(item);
     // Decode nearby images after scrolling settles to keep loading work out of the animation.
@@ -145,14 +152,6 @@ class _TileRowState extends State<TileRow> {
   void didUpdateWidget(TileRow old) {
     super.didUpdateWidget(old);
     final items = widget.items;
-    if (!identical(items, old.items) ||
-        old.shape != widget.shape ||
-        old.group != widget.group ||
-        old.autofocus != widget.autofocus ||
-        old.focusKey != widget.focusKey ||
-        old.lines != widget.lines) {
-      _cells.clear();
-    }
     if (identical(items, old.items)) return;
     if (items == null) {
       waiting = true;
@@ -202,16 +201,22 @@ class _TileRowState extends State<TileRow> {
   }
 
   Widget _row(int fit) {
+    _fit = fit;
     final items = widget.items;
     final count = items?.length ?? _visible;
     final size = tileSizes[widget.shape]!;
     final first = _first(count, fit);
+    if (_lastFirst < 0) {
+      _lastFirst = first;
+      _slide.jumpTo(-first * step);
+    } else if (first != _lastFirst) {
+      _lastFirst = first;
+      _slide.animateTo(-first * step, _theme.move);
+    }
     // Build the tiles on screen and two either side; focus moves one at a time.
-    final ahead = math.min(_visible + 2, widget.tilesAhead ?? count);
-    final from = math.max(0, first - 2), to = math.min(count, col + ahead);
+    final from = math.max(0, first - 2), to = math.min(count, first + _visible + 2);
     final enter = widget.enterKey == null ? -1 : (items?.indexWhere((m) => m.id == widget.enterKey) ?? -1);
     entries.removeWhere((i, _) => (i < from || i >= to) && i != enter);
-    _cells.removeWhere((i, _) => (i < from || i >= to) && i != enter);
     final indices = [for (var i = from; i < to; i++) i, if (enter >= 0 && (enter < from || enter >= to)) enter];
     return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       if (widget.title.isNotEmpty)
@@ -222,11 +227,9 @@ class _TileRowState extends State<TileRow> {
       SizedBox(
         height: size.height + 16 + captionHeight(widget.shape),
         width: double.infinity,
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: -first * step),
-          duration: AppTheme.of(context).move,
-          curve: ease,
-          builder: (context, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
+        child: ValueListenableBuilder<double>(
+          valueListenable: _slide.notifier,
+          builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
           child: Stack(clipBehavior: Clip.none, children: [
             for (final i in indices) Positioned(key: ValueKey(i), left: i * step, top: 0, child: _cell(i, items?[i])),
           ]),
@@ -235,29 +238,23 @@ class _TileRowState extends State<TileRow> {
     ]);
   }
 
-  Widget _cell(int i, Item? item) {
-    final built = _cells[i];
-    if (built != null && identical(built.$1, item)) return built.$2;
-    final cell = RepaintBoundary(
-      child: Tile(
-        item: item,
-        shape: widget.shape,
-        group: widget.group,
-        entry: () => _isEntry(i, item),
-        autofocus: widget.focusKey != null ? item?.id == widget.focusKey : widget.autofocus && i == 0,
-        lines: widget.lines,
-        onArrow: (d) => widget.onArrow?.call(d) ?? false,
-        onEntry: (e) {
-          entries[i] = e;
-          if (item != null) widget.onTileEntry?.call(item.id, e);
-        },
-        onFocus: () => _focused(i, item),
-        onSelect: () {
-          if (item != null) widget.onSelect(item);
-        },
-      ),
-    );
-    _cells[i] = (item, cell);
-    return cell;
-  }
+  Widget _cell(int i, Item? item) => RepaintBoundary(
+        child: Tile(
+          item: item,
+          shape: widget.shape,
+          group: widget.group,
+          entry: () => _isEntry(i, item),
+          autofocus: widget.focusKey != null ? item?.id == widget.focusKey : widget.autofocus && i == 0,
+          lines: widget.lines,
+          onArrow: (d) => widget.onArrow?.call(d) ?? false,
+          onEntry: (e) {
+            entries[i] = e;
+            if (item != null) widget.onTileEntry?.call(item.id, e);
+          },
+          onFocus: () => _focused(i, item),
+          onSelect: () {
+            if (item != null) widget.onSelect(item);
+          },
+        ),
+      );
 }

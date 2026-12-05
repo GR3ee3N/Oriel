@@ -68,7 +68,6 @@ class _OsdState extends State<Osd> {
   FocusEntry? _stripFrom;
   int _held = 0;
   DateTime _lastArrow = DateTime(0);
-  late final void Function() _removeKey;
   Timer? _hideTimer;
   Object? _idleKey;
   bool _wasOsd = false;
@@ -82,20 +81,20 @@ class _OsdState extends State<Osd> {
   void initState() {
     super.initState();
     _watched.addListener(_changed);
-    // Any key restarts the hide timer.
-    _removeKey = onKey((_) {
-      if (appState.value.mode == Mode.osd) _arm(force: true);
-      return false;
-    });
     _changed(notify: false);
   }
 
   @override
   void dispose() {
     _watched.removeListener(_changed);
-    _removeKey();
     _hideTimer?.cancel();
     super.dispose();
+  }
+
+  // Any key restarts the hide timer while the OSD is up.
+  bool _onKey(RemoteKey _) {
+    if (appState.value.mode == Mode.osd) _arm(force: true);
+    return false;
   }
 
   void _changed({bool notify = true}) {
@@ -230,34 +229,38 @@ class _OsdState extends State<Osd> {
     final p = player.current;
     if (p == null) return const SizedBox.shrink();
     final promptOnly = player.prompt.value != null && !expanded;
-    return Stack(children: [
-      if (promptOnly) _prompt(p),
-      if (!promptOnly && !_going) _panel(p),
-      if (menu == _OsdMenu.audio)
-        Panel<Track>(
-          title: t('player.audio'),
-          hint: trackHint(),
-          options: [for (final a in p.audio) PanelOption(label: a.label, value: a, detail: a.detail.isEmpty ? null : a.detail)],
-          selected: p.audio.where((a) => a.id == p.audioId).firstOrNull,
-          onChoose: (track) {
-            player.chooseAudio(track);
-            _set(() => menu = null);
-          },
-          onClose: () => _set(() => menu = null),
-        ),
-      if (menu == _OsdMenu.subtitles) _subtitles(p),
-      if (menu == _OsdMenu.quality)
-        Panel<int>(
-          title: t('player.quality'),
-          options: [for (final q in qualities) PanelOption(label: q.label, value: q.kbps)],
-          selected: p.quality,
-          onChoose: (kbps) {
-            player.chooseQuality(kbps);
-            _set(() => menu = null);
-          },
-          onClose: () => _set(() => menu = null),
-        ),
-    ]);
+    return KeyHandler(
+      anyScope: true,
+      onKey: _onKey,
+      child: Stack(children: [
+        if (promptOnly) _prompt(p),
+        if (!promptOnly && !_going) _panel(p),
+        if (menu == _OsdMenu.audio)
+          Panel<Track>(
+            title: t('player.audio'),
+            hint: trackHint(),
+            options: [for (final a in p.audio) PanelOption(label: a.label, value: a, detail: a.detail.isEmpty ? null : a.detail)],
+            selected: p.audio.where((a) => a.id == p.audioId).firstOrNull,
+            onChoose: (track) {
+              player.chooseAudio(track);
+              _set(() => menu = null);
+            },
+            onClose: () => _set(() => menu = null),
+          ),
+        if (menu == _OsdMenu.subtitles) _subtitles(p),
+        if (menu == _OsdMenu.quality)
+          Panel<int>(
+            title: t('player.quality'),
+            options: [for (final q in qualities) PanelOption(label: q.label, value: q.kbps)],
+            selected: p.quality,
+            onChoose: (kbps) {
+              player.chooseQuality(kbps);
+              _set(() => menu = null);
+            },
+            onClose: () => _set(() => menu = null),
+          ),
+      ]),
+    );
   }
 
   Widget _subtitles(Playback p) {

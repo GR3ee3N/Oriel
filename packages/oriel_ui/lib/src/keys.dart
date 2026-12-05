@@ -3,6 +3,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
 
+import 'nav.dart';
+
 int _privateForms = 0;
 
 /// Suppress input diagnostics for the lifetime of a password form or PIN pad.
@@ -77,17 +79,63 @@ void Function() listenKeys(void Function(RemoteKey key) handler) {
 }
 
 // Screens that read keys themselves, such as the PIN pad's digits. The
-// latest hook sees a key first; returning true keeps it from the rest.
-final _hooks = <bool Function(RemoteKey key)>[];
+// latest matching hook sees a key first; returning true keeps it from the rest.
+final _hooks = <({String? scope, bool Function(RemoteKey key) hook})>[];
 
-void Function() onKey(bool Function(RemoteKey key) hook) {
-  _hooks.add(hook);
-  return () => _hooks.remove(hook);
+void Function() onKey(bool Function(RemoteKey key) hook, {String? scope}) {
+  final entry = (scope: scope, hook: hook);
+  _hooks.add(entry);
+  return () => _hooks.remove(entry);
 }
 
-bool hooked(RemoteKey key) {
-  for (final h in _hooks.reversed.toList()) {
-    if (h(key)) return true;
+bool hooked(RemoteKey key, [String? scope]) {
+  final active = scope ?? nav.activeScope.value;
+  for (final entry in _hooks.reversed.toList()) {
+    if (entry.scope != null && entry.scope != active) continue;
+    if (entry.hook(key)) return true;
   }
   return false;
+}
+
+/// Register a key handler while this widget is mounted. By default it only
+/// receives keys when its enclosing [Scope] is active; set [anyScope] to
+/// observe keys across every scope.
+class KeyHandler extends StatefulWidget {
+  const KeyHandler({super.key, required this.onKey, this.anyScope = false, this.child = const SizedBox.shrink()});
+  final bool Function(RemoteKey key) onKey;
+  final bool anyScope;
+  final Widget child;
+
+  @override
+  State<KeyHandler> createState() => _KeyHandlerState();
+}
+
+class _KeyHandlerState extends State<KeyHandler> {
+  void Function()? _remove;
+
+  void _attach() {
+    _remove?.call();
+    _remove = onKey((k) => widget.onKey(k), scope: widget.anyScope ? null : Scope.of(context));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _attach();
+  }
+
+  @override
+  void didUpdateWidget(KeyHandler old) {
+    super.didUpdateWidget(old);
+    if (old.anyScope != widget.anyScope) _attach();
+  }
+
+  @override
+  void dispose() {
+    _remove?.call();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

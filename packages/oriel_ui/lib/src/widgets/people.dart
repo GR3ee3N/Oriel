@@ -8,6 +8,7 @@ import '../nav.dart';
 import '../session.dart';
 import '../theme.dart';
 import 'image.dart';
+import 'slide.dart';
 import 'text.dart';
 import 'tile.dart';
 
@@ -28,13 +29,37 @@ class People extends StatefulWidget {
   State<People> createState() => _PeopleState();
 }
 
-class _PeopleState extends State<People> {
+class _PeopleState extends State<People> with SingleTickerProviderStateMixin {
   int col = 0;
+  AppThemeData _theme = AppTheme.fallback;
+  late final _slide = SlideOffset(this);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _theme = AppTheme.of(context);
+  }
 
   @override
   void didUpdateWidget(People old) {
     super.didUpdateWidget(old);
-    col = widget.people.isEmpty ? 0 : col.clamp(0, widget.people.length - 1);
+    final next = widget.people.isEmpty ? 0 : col.clamp(0, widget.people.length - 1);
+    if (next != col) {
+      col = next;
+      _slide.animateTo(-col * (_size + _gap), _theme.move);
+    }
+  }
+
+  @override
+  void dispose() {
+    _slide.dispose();
+    super.dispose();
+  }
+
+  void _focus(int i) {
+    if (col == i) return;
+    setState(() => col = i);
+    _slide.animateTo(-col * (_size + _gap), _theme.move);
   }
 
   @override
@@ -46,10 +71,8 @@ class _PeopleState extends State<People> {
         SizedBox(
           height: _size + 16 + T.caption * 1.35 * 2,
           width: double.infinity,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: -col * (_size + _gap)),
-            duration: AppTheme.of(context).move,
-            curve: ease,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _slide.notifier,
             builder: (_, x, child) => Transform.translate(offset: Offset(x, 0), child: child),
             child: Stack(clipBehavior: Clip.none, children: [
               for (final (i, p) in widget.people.indexed)
@@ -65,7 +88,7 @@ class _PeopleState extends State<People> {
                         group: widget.group,
                         initial: widget.initial,
                         entry: () => i == col,
-                        onFocus: () => setState(() => col = i),
+                        onFocus: () => _focus(i),
                         onSelect: () => widget.onSelect(p),
                       ),
                     ),

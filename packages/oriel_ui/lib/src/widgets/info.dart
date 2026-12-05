@@ -171,7 +171,6 @@ class Logo extends StatelessWidget {
       constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
       child: Image(
         image: imageProvider(url!),
-        key: ValueKey(url!.cacheKey),
         fit: BoxFit.contain,
         alignment: Alignment.bottomLeft,
         filterQuality: FilterQuality.medium,

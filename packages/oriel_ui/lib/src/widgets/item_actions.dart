@@ -8,6 +8,7 @@ import 'package:oriel_media/oriel_media.dart';
 import '../actions.dart';
 import '../data.dart';
 import '../format.dart';
+import '../frame.dart';
 import '../i18n.dart';
 import '../player/tracks.dart';
 import '../session.dart';
@@ -33,6 +34,7 @@ class WatchedButton extends StatefulWidget {
 }
 
 class _WatchedButtonState extends State<WatchedButton> {
+  final _portal = OverlayPortalController();
   String? _busyFor;
   ({Item item, bool on})? asking;
 
@@ -41,7 +43,22 @@ class _WatchedButtonState extends State<WatchedButton> {
   @override
   void didUpdateWidget(WatchedButton old) {
     super.didUpdateWidget(old);
-    if (old.item.id != widget.item.id) asking = null;
+    if (old.item.id != widget.item.id && asking != null) {
+      asking = null;
+      afterFrame(() {
+        if (mounted && asking == null && _portal.isShowing) _portal.hide();
+      });
+    }
+  }
+
+  void _openAsk(Item item, bool on) {
+    setState(() => asking = (item: item, on: on));
+    if (!_portal.isShowing) _portal.show();
+  }
+
+  void _closeAsk() {
+    setState(() => asking = null);
+    if (_portal.isShowing) _portal.hide();
   }
 
   void _write(Item item, bool on) {
@@ -57,9 +74,25 @@ class _WatchedButtonState extends State<WatchedButton> {
   @override
   Widget build(BuildContext context) {
     final watched = isWatched(widget.item);
-    final ask = asking;
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Button(
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (_) {
+        final ask = asking;
+        if (ask == null) return const SizedBox.shrink();
+        return OrielDialog(
+          portal: false,
+          title: '${ask.on ? t('action.markWatched') : t('action.markUnwatched')}: ${clean(ask.item.title)}?',
+          choices: [
+            DialogChoice(t('action.cancel'), _closeAsk),
+            DialogChoice(ask.on ? t('action.markWatched') : t('action.markUnwatched'), () {
+              _closeAsk();
+              _write(ask.item, ask.on);
+            }),
+          ],
+          onCancel: _closeAsk,
+        );
+      },
+      child: Button(
         icon: 'check',
         label: watched ? t('action.markUnwatched') : t('action.markWatched'),
         busy: busy,
@@ -69,23 +102,11 @@ class _WatchedButtonState extends State<WatchedButton> {
         group: widget.group,
         onSelect: () {
           final item = widget.item;
-          if (item.kind == Kind.show || item.kind == Kind.season) return setState(() => asking = (item: item, on: !watched));
+          if (item.kind == Kind.show || item.kind == Kind.season) return _openAsk(item, !watched);
           _write(item, !watched);
         },
       ),
-      if (ask != null)
-        OrielDialog(
-          title: '${ask.on ? t('action.markWatched') : t('action.markUnwatched')}: ${clean(ask.item.title)}?',
-          choices: [
-            DialogChoice(t('action.cancel'), () => setState(() => asking = null)),
-            DialogChoice(ask.on ? t('action.markWatched') : t('action.markUnwatched'), () {
-              setState(() => asking = null);
-              _write(ask.item, ask.on);
-            }),
-          ],
-          onCancel: () => setState(() => asking = null),
-        ),
-    ]);
+    );
   }
 }
 
@@ -201,6 +222,7 @@ class TrackChips extends StatefulWidget {
 }
 
 class _TrackChipsState extends State<TrackChips> {
+  final _portal = OverlayPortalController();
   late Load<Item?> details = Load(() => session.provider.item(widget.item.id));
   _TrackPanel? panel;
 
@@ -215,12 +237,27 @@ class _TrackChipsState extends State<TrackChips> {
   void didUpdateWidget(TrackChips old) {
     super.didUpdateWidget(old);
     if (old.item.id != widget.item.id) {
-      panel = null;
+      if (panel != null) {
+        panel = null;
+        afterFrame(() {
+          if (mounted && panel == null && _portal.isShowing) _portal.hide();
+        });
+      }
       details
         ..removeListener(_changed)
         ..dispose();
       details = Load(() => session.provider.item(widget.item.id))..addListener(_changed);
     }
+  }
+
+  void _openPanel(_TrackPanel next) {
+    setState(() => panel = next);
+    if (!_portal.isShowing) _portal.show();
+  }
+
+  void _closePanel() {
+    setState(() => panel = null);
+    if (_portal.isShowing) _portal.hide();
   }
 
   @override
@@ -244,7 +281,7 @@ class _TrackChipsState extends State<TrackChips> {
 
   void _save(_TrackPanel kind, int id) {
     final f = full;
-    setState(() => panel = null);
+    _closePanel();
     if (f == null || file == null) return;
     session.provider.playback.saveTrack(f, version, kind == _TrackPanel.audio ? TrackKind.audio : TrackKind.subtitle, id).then((_) => refresh()).catchError((Object e) {
       log('tracks: $e');
@@ -267,37 +304,41 @@ class _TrackChipsState extends State<TrackChips> {
   Widget build(BuildContext context) {
     final a = audio, s = subtitles;
     final chips = <Widget>[
-      if (_versions.length > 1) Chip(icon: 'version', label: t('details.version'), value: _versionName(version), group: widget.group, onSelect: () => setState(() => panel = _TrackPanel.version)),
-      if (a.length > 1) Chip(icon: 'audio', value: _audioLabel(_current(a) ?? a.first), group: widget.group, onSelect: () => setState(() => panel = _TrackPanel.audio)),
+      if (_versions.length > 1) Chip(icon: 'version', label: t('details.version'), value: _versionName(version), group: widget.group, onSelect: () => _openPanel(_TrackPanel.version)),
+      if (a.length > 1) Chip(icon: 'audio', value: _audioLabel(_current(a) ?? a.first), group: widget.group, onSelect: () => _openPanel(_TrackPanel.audio)),
       if (s.isNotEmpty)
-        Chip(icon: 'subtitles', label: t('details.subtitles'), value: _current(s)?.label ?? t('details.subtitlesOff'), group: widget.group, onSelect: () => setState(() => panel = _TrackPanel.subtitles)),
+        Chip(icon: 'subtitles', label: t('details.subtitles'), value: _current(s)?.label ?? t('details.subtitlesOff'), group: widget.group, onSelect: () => _openPanel(_TrackPanel.subtitles)),
     ];
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      if (chips.isNotEmpty) Row(mainAxisSize: MainAxisSize.min, spacing: 14, children: chips),
-      if (panel == _TrackPanel.version)
-        Panel<int>(
-          title: t('details.version'),
-          options: [for (final (i, m) in _versions.indexed) PanelOption(label: versionLabel(m).label, detail: versionLabel(m).detail, value: i)],
-          selected: version,
-          onChoose: (i) {
-            setState(() => panel = null);
-            chooseVersion(widget.item.id, i);
-          },
-          onClose: () => setState(() => panel = null),
-        ),
-      if (panel == _TrackPanel.audio || panel == _TrackPanel.subtitles)
-        Builder(builder: (context) {
-          final kind = panel!;
-          final tracks = kind == _TrackPanel.audio ? a : [subtitlesOff(), ...s];
+    return OverlayPortal(
+      controller: _portal,
+      overlayChildBuilder: (_) {
+        final kind = panel;
+        if (kind == null) return const SizedBox.shrink();
+        if (kind == _TrackPanel.version) {
           return Panel<int>(
-            title: kind == _TrackPanel.audio ? t('details.audio') : t('details.subtitles'),
-            hint: trackHint(),
-            options: [for (final x in tracks) PanelOption(label: x.label, value: x.id, detail: x.detail.isEmpty ? null : x.detail)],
-            selected: _current(tracks)?.id ?? 0,
-            onChoose: (id) => _save(kind, id),
-            onClose: () => setState(() => panel = null),
+            portal: false,
+            title: t('details.version'),
+            options: [for (final (i, m) in _versions.indexed) PanelOption(label: versionLabel(m).label, detail: versionLabel(m).detail, value: i)],
+            selected: version,
+            onChoose: (i) {
+              _closePanel();
+              chooseVersion(widget.item.id, i);
+            },
+            onClose: _closePanel,
           );
-        }),
-    ]);
+        }
+        final tracks = kind == _TrackPanel.audio ? a : [subtitlesOff(), ...s];
+        return Panel<int>(
+          portal: false,
+          title: kind == _TrackPanel.audio ? t('details.audio') : t('details.subtitles'),
+          hint: trackHint(),
+          options: [for (final x in tracks) PanelOption(label: x.label, value: x.id, detail: x.detail.isEmpty ? null : x.detail)],
+          selected: _current(tracks)?.id ?? 0,
+          onChoose: (id) => _save(kind, id),
+          onClose: _closePanel,
+        );
+      },
+      child: chips.isEmpty ? const SizedBox.shrink() : Row(mainAxisSize: MainAxisSize.min, spacing: 14, children: chips),
+    );
   }
 }

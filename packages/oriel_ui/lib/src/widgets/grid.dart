@@ -15,6 +15,7 @@ import '../nav.dart';
 import '../prefs.dart';
 import '../theme.dart';
 import 'controls.dart';
+import 'slide.dart';
 import 'tile.dart';
 
 const _cols = 6;
@@ -28,8 +29,13 @@ const _after = 3;
 // Tiles built per frame outside the focused row & when upgrading placeholders.
 const _perFrame = 3;
 
-/// A jump to an item from the A–Z strip; a new [n] repeats the same index.
-typedef GridJump = ({int index, int n});
+/// Imperative jump handle for a [Grid], used by the A–Z strip.
+class GridController {
+  void Function(int index)? _jump;
+
+  /// Scroll to [index] and move focus to its tile once built.
+  void jumpTo(int index) => _jump?.call(index);
+}
 
 class Grid extends StatefulWidget {
   const Grid({
@@ -39,7 +45,7 @@ class Grid extends StatefulWidget {
     required this.onSelect,
     this.onTotal,
     this.onPending,
-    this.jump,
+    this.controller,
     this.empty,
     this.dim,
     this.lines,
@@ -55,7 +61,7 @@ class Grid extends StatefulWidget {
 
   /// True while a new key's first page is loading.
   final void Function(bool pending)? onPending;
-  final GridJump? jump;
+  final GridController? controller;
 
   /// Shown when the server returns no items.
   final Widget? empty;
@@ -70,7 +76,7 @@ class Grid extends StatefulWidget {
   State<Grid> createState() => _GridState();
 }
 
-class _GridState extends State<Grid> {
+class _GridState extends State<Grid> with SingleTickerProviderStateMixin {
   Map<int, Item> items = {};
   int? total;
   int row = 0, last = 0;
@@ -83,14 +89,16 @@ class _GridState extends State<Grid> {
   Timer? _settle;
   bool _defer = false;
   final _tiles = <int, FocusEntry>{};
-  // Built tiles by index, with the item and dim state each shows: moving focus
-  // and building new rows leave the other tiles as they are.
+  // Built tiles by index, with the item and dim state each shows: pacing
+  // builds new tiles at _perFrame per frame while leaving built tiles alone.
   final _cells = <int, (Item?, bool, Widget)>{};
   AppThemeData _theme = AppTheme.fallback;
+  late final _slide = SlideOffset(this);
 
   @override
   void initState() {
     super.initState();
+    widget.controller?._jump = _jump;
     dataVersion.addListener(_refresh);
     prefs.spoilerVersion.addListener(_restyle);
     _loadPage(0);
@@ -107,6 +115,10 @@ class _GridState extends State<Grid> {
   @override
   void didUpdateWidget(Grid old) {
     super.didUpdateWidget(old);
+    if (old.controller != widget.controller) {
+      if (identical(old.controller?._jump, _jump)) old.controller?._jump = null;
+      widget.controller?._jump = _jump;
+    }
     if (old.listKey != widget.listKey || old.lines != widget.lines) _cells.clear();
     if (old.listKey != widget.listKey) {
       final gen = ++generation;
@@ -118,13 +130,13 @@ class _GridState extends State<Grid> {
       });
       _loadPage(0);
     }
-    final jump = widget.jump;
-    if (jump != null && jump != old.jump) _jump(jump.index, notify: false);
   }
 
   @override
   void dispose() {
+    if (identical(widget.controller?._jump, _jump)) widget.controller?._jump = null;
     _settle?.cancel();
+    _slide.dispose();
     dataVersion.removeListener(_refresh);
     prefs.spoilerVersion.removeListener(_restyle);
     super.dispose();
@@ -142,6 +154,7 @@ class _GridState extends State<Grid> {
           replacing = false;
           row = 0;
           items = {};
+          _slide.jumpTo(0);
         }
         for (final (i, m) in paged.items.indexed) {
           items[page * _page + i] = m;
@@ -155,6 +168,7 @@ class _GridState extends State<Grid> {
           final end = paged.total > 0 ? paged.total - 1 : 0;
           last = last.clamp(0, end);
           row = row.clamp(0, end ~/ _cols);
+          _slide.animateTo(-row * _pitch, _theme.move);
         });
         widget.onTotal?.call(paged.total);
       }
@@ -200,15 +214,12 @@ class _GridState extends State<Grid> {
   }
 
   // Build the target's row, then focus its tile after the frame.
-  void _jump(int index, {bool notify = true}) {
+  void _jump(int index) {
     final n = total ?? 0;
     final at = index.clamp(0, (n - 1).clamp(0, 1 << 30));
     final targetRow = at ~/ _cols;
-    if (notify) {
-      setState(() => row = targetRow);
-    } else {
-      row = targetRow;
-    }
+    setState(() => row = targetRow);
+    _slide.animateTo(-row * _pitch, _theme.move);
     _loadAround();
     afterFrame(() {
       final e = _tiles[at];
@@ -289,10 +300,8 @@ class _GridState extends State<Grid> {
           right: 0,
           top: 24,
           bottom: 0,
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(end: -row * _pitch),
-            duration: _theme.move,
-            curve: ease,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _slide.notifier,
             builder: (_, y, child) => Transform.translate(offset: Offset(0, y), child: child),
             child: Stack(clipBehavior: Clip.none, children: [
               for (var i = from; i < to; i++)
@@ -349,6 +358,7 @@ class _GridState extends State<Grid> {
             if (_defer) setState(() => _defer = false);
           });
           setState(() => row = r);
+          _slide.animateTo(-row * _pitch, _theme.move);
           _loadAround();
         }
         if (failed) _retry();
