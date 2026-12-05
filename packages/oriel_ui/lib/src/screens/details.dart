@@ -3,8 +3,14 @@
 // behind scrolled rows.
 
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/widgets.dart';
 
-import '../ui.dart';
+import '../i18n.dart';
+import '../theme.dart';
+import '../widgets/controls.dart';
+import '../widgets/dialog.dart';
+import '../widgets/panel.dart';
+import '../widgets/skeleton.dart';
 
 // Rows start at y=770 under the info; scrolled rows move up to y=182.
 const detailLead = 588.0;
@@ -115,3 +121,68 @@ class DetailFailed extends StatelessWidget {
 
 /// Buttons in a row, 18px apart.
 Widget actionRow(List<Widget> buttons) => Row(spacing: 18, children: buttons);
+
+class DetailMoreOption {
+  const DetailMoreOption({required this.label, required this.icon, required this.onSelect});
+  final String label;
+  final String icon;
+  final VoidCallback onSelect;
+}
+
+/// Unified More panel and Full description reader for Movie, Show, and Season screens.
+class DetailMore extends StatefulWidget {
+  const DetailMore({
+    super.key,
+    required this.title,
+    this.descriptionTitle,
+    this.description,
+    this.options = const [],
+    required this.onClose,
+  });
+
+  final String title;
+  final String? descriptionTitle;
+  final String? description;
+  final List<DetailMoreOption> options;
+  final VoidCallback onClose;
+
+  @override
+  State<DetailMore> createState() => _DetailMoreState();
+}
+
+class _DetailMoreState extends State<DetailMore> {
+  late bool _reading = widget.options.isEmpty && _hasDescription;
+  int? _focus;
+
+  bool get _hasDescription => (widget.description ?? '').isNotEmpty;
+
+  @override
+  Widget build(BuildContext context) {
+    if (_reading && _hasDescription) {
+      return Reader(
+        title: widget.descriptionTitle ?? widget.title,
+        text: widget.description!,
+        onClose: widget.options.isEmpty ? widget.onClose : () => setState(() => _reading = false),
+      );
+    }
+    final items = <PanelOption<int>>[
+      if (_hasDescription) PanelOption(label: t('action.description'), value: -1, icon: 'info'),
+      for (final (i, o) in widget.options.indexed) PanelOption(label: o.label, value: i, icon: o.icon),
+    ];
+    return Panel<int>(
+      title: widget.title,
+      options: items,
+      focus: _focus,
+      onChoose: (choice) {
+        _focus = choice;
+        if (choice == -1) {
+          setState(() => _reading = true);
+          return;
+        }
+        widget.onClose();
+        widget.options[choice].onSelect();
+      },
+      onClose: widget.onClose,
+    );
+  }
+}

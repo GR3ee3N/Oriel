@@ -17,7 +17,7 @@ class _SearchServer extends Fake implements media.Provider {
   media.Watchlist? get watchlist => null;
 
   @override
-  Future<List<media.Row>> search(String query) async {
+  Future<List<media.MediaRow>> search(String query) async {
     queries.add(query);
     return [];
   }

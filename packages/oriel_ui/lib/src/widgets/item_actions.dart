@@ -1,7 +1,20 @@
 // Detail-page actions shared by movies and shows: watched state, Watchlist,
 // and audio and subtitle choice before playback.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../actions.dart';
+import '../data.dart';
+import '../format.dart';
+import '../i18n.dart';
+import '../player/tracks.dart';
+import '../session.dart';
+import 'controls.dart';
+import 'dialog.dart';
+import 'load.dart';
+import 'panel.dart';
 
 /// Toggle watched state. The target is captured on Select, so moving focus
 /// while the server answers can't change which item is written. A whole
@@ -61,7 +74,7 @@ class _WatchedButtonState extends State<WatchedButton> {
         },
       ),
       if (ask != null)
-        Dialog(
+        OrielDialog(
           title: '${ask.on ? t('action.markWatched') : t('action.markUnwatched')}: ${clean(ask.item.title)}?',
           choices: [
             DialogChoice(t('action.cancel'), () => setState(() => asking = null)),

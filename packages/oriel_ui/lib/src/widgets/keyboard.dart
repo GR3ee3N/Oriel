@@ -1,7 +1,12 @@
 // The on-screen keyboard of the address and password screens, laid out like
 // Search's (search.css): fields above a grid of keys six wide.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../nav.dart';
+import '../theme.dart';
+import 'icon.dart';
+import 'text.dart';
 
 const keyboardWidth = 520.0;
 const _gap = 10.0;
@@ -36,7 +41,7 @@ class KeyGrid extends StatelessWidget {
                 height: 64,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(color: focused ? a : C.surface, borderRadius: BorderRadius.circular(12)),
-                child: Text(
+                child: OrielText(
                   k.wide || exact ? k.label : k.label.toUpperCase(),
                   style: inter(k.wide ? T.caption : T.body, weight: FontWeight.w600, color: focused ? C.accentText : (k.on ? a : C.ink2)),
                 ),
@@ -66,10 +71,10 @@ class KeyField extends StatelessWidget {
         border: Border.all(width: 4, color: focused ? a : const Color(0x00000000)),
       ),
       child: Row(children: [
-        Icon(icon, color: C.ink3),
+        OrielIcon(icon, color: C.ink3),
         const SizedBox(width: 14),
         if (text.isEmpty)
-          Text(placeholder, style: inter(T.body, weight: FontWeight.w500, color: C.ink3))
+          OrielText(placeholder, style: inter(T.body, weight: FontWeight.w500, color: C.ink3))
         else
           // Text wider than the field loses its start, keeping the newest characters beside the caret.
           Flexible(
@@ -77,7 +82,7 @@ class KeyField extends StatelessWidget {
               scrollDirection: Axis.horizontal,
               reverse: true,
               physics: const NeverScrollableScrollPhysics(),
-              child: Text(text, maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w600)),
+              child: OrielText(text, maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w600)),
             ),
           ),
         const SizedBox(width: 14),

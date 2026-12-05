@@ -5,10 +5,6 @@
 import 'package:oriel_media/oriel_media.dart';
 
 import 'blurhash.dart';
-import 'client.dart';
-
-List<Json> jsonList(Object? v) => [for (final e in (v as List? ?? const [])) e as Json];
-int? _int(Object? v) => v is num ? v.toInt() : null;
 
 const _kinds = {
   'Movie': Kind.movie,
@@ -38,15 +34,15 @@ Item item(Json j, [String? library]) {
   Ref? show, season;
   if (kind == Kind.episode) {
     if (j['SeriesId'] != null) show = Ref(j['SeriesId'] as String, title: j['SeriesName'] as String? ?? '');
-    if (j['SeasonId'] != null) season = Ref(j['SeasonId'] as String, title: j['SeasonName'] as String?, number: _int(j['ParentIndexNumber']));
+    if (j['SeasonId'] != null) season = Ref(j['SeasonId'] as String, title: j['SeasonName'] as String?, number: jsonInt(j['ParentIndexNumber']));
   } else if (kind == Kind.season && j['SeriesId'] != null) {
     show = Ref(j['SeriesId'] as String, title: j['SeriesName'] as String? ?? '');
   }
   final user = j['UserData'] as Json?;
   Episodes? episodes;
   if (kind == Kind.show || kind == Kind.season) {
-    final total = _int(j['RecursiveItemCount']) ?? (kind == Kind.season ? _int(j['ChildCount']) : null);
-    if (total != null) episodes = Episodes(total, (total - (_int(user?['UnplayedItemCount']) ?? total)).clamp(0, total));
+    final total = jsonInt(j['RecursiveItemCount']) ?? (kind == Kind.season ? jsonInt(j['ChildCount']) : null);
+    if (total != null) episodes = Episodes(total, (total - (jsonInt(user?['UnplayedItemCount']) ?? total)).clamp(0, total));
   }
   final people = j['People'] == null ? null : jsonList(j['People']);
   final rating = (j['CommunityRating'] as num?)?.toDouble();
@@ -58,8 +54,8 @@ Item item(Json j, [String? library]) {
     art: _artwork(j),
     show: show,
     season: season,
-    number: _int(j['IndexNumber']),
-    year: _int(j['ProductionYear']),
+    number: jsonInt(j['IndexNumber']),
+    year: jsonInt(j['ProductionYear']),
     released: _date(j['PremiereDate']),
     summary: j['Overview'] as String?,
     tagline: (j['Taglines'] as List?)?.firstOrNull as String?,
@@ -68,9 +64,9 @@ Item item(Json j, [String? library]) {
     audienceRating: rating != null && rating != 0 ? (rating * 10).round() / 10 : null,
     duration: _ms(j['RunTimeTicks']),
     position: _ms(user?['PlaybackPositionTicks']),
-    plays: user == null ? null : (user['Played'] == true ? ((_int(user['PlayCount']) ?? 0) < 1 ? 1 : _int(user['PlayCount'])) : 0),
+    plays: user == null ? null : (user['Played'] == true ? ((jsonInt(user['PlayCount']) ?? 0) < 1 ? 1 : jsonInt(user['PlayCount'])) : 0),
     episodes: episodes,
-    count: kind == Kind.show || kind == Kind.collection || kind == Kind.playlist ? _int(j['ChildCount']) : null,
+    count: kind == Kind.show || kind == Kind.collection || kind == Kind.playlist ? jsonInt(j['ChildCount']) : null,
     library: library,
     genres: (j['Genres'] as List?)?.cast<String>(),
     directors: people?.where((p) => p['Type'] == 'Director').map((p) => p['Name'] as String).toList(),
@@ -112,34 +108,26 @@ Artwork _artwork(Json j) {
   );
 }
 
-/// Jellyfin's codec names where they differ from FFmpeg's, as the rest of
-/// the interface uses them.
-const _codecs = {'subrip': 'srt', 'pgssub': 'pgs', 'dvdsub': 'vobsub', 'dvbsub': 'dvb', 'dts': 'dca'};
-String? _codec(Object? c) => c is String ? _codecs[c.toLowerCase()] ?? c.toLowerCase() : null;
-
-/// No language: Jellyfin's "und" means undetermined.
-String? _language(Object? code) => code is! String || code.isEmpty || code == 'und' ? null : languageTag(code);
-
 Version _version(Json j, Json s) {
   final streams = jsonList(s['MediaStreams']);
   final sourceId = s['Id'] as String;
   final video = streams.where((x) => x['Type'] == 'Video').firstOrNull;
   final trickplay = ((j['Trickplay'] as Map?)?[sourceId] as Map?) ?? const {};
-  final bitrate = _int(s['Bitrate']);
+  final bitrate = jsonInt(s['Bitrate']);
   return Version(
     id: sourceId,
     thumbs: trickplay.isNotEmpty,
     file: FileRef(sourceId, '/Videos/${j['Id']}/stream?static=true&mediaSourceId=$sourceId'),
     container: (s['Container'] as String?)?.split(',').first,
     bitrate: bitrate != null && bitrate != 0 ? (bitrate / 1000).round() : null,
-    size: _int(s['Size']) == 0 ? null : _int(s['Size']),
+    size: jsonInt(s['Size']) == 0 ? null : jsonInt(s['Size']),
     duration: _ms(s['RunTimeTicks']),
     video: video == null ? null : _videoStream(video),
     videoCodec: video?['Codec'] as String?,
-    resolution: video == null ? null : _resolution(_int(video['Width']) ?? 0, _int(video['Height']) ?? 0),
-    audio: [for (final x in streams.where((x) => x['Type'] == 'Audio')) _audioStream(x, _int(s['DefaultAudioStreamIndex']))],
+    resolution: video == null ? null : _resolution(jsonInt(video['Width']) ?? 0, jsonInt(video['Height']) ?? 0),
+    audio: [for (final x in streams.where((x) => x['Type'] == 'Audio')) _audioStream(x, jsonInt(s['DefaultAudioStreamIndex']))],
     subtitles: [
-      for (final x in streams.where((x) => x['Type'] == 'Subtitle')) _subtitleStream(x, _int(s['DefaultSubtitleStreamIndex']), '/Videos/${j['Id']}/$sourceId/Subtitles'),
+      for (final x in streams.where((x) => x['Type'] == 'Subtitle')) _subtitleStream(x, jsonInt(s['DefaultSubtitleStreamIndex']), '/Videos/${j['Id']}/$sourceId/Subtitles'),
     ],
   );
 }
@@ -160,28 +148,24 @@ Range _range(Object? type) {
 VideoStream _videoStream(Json s) {
   final range = _range(s['VideoRangeType']);
   final dv = range == Range.dv;
-  final profile = _int(s['DvProfile']);
+  final profile = jsonInt(s['DvProfile']);
   return VideoStream(
     range: range,
     codec: s['Codec'] as String?,
     dvProfile: dv && profile != 0 ? profile : null,
-    dvCompat: dv ? _int(s['DvBlSignalCompatibilityId']) : null,
+    dvCompat: dv ? jsonInt(s['DvBlSignalCompatibilityId']) : null,
   );
 }
 
 const _layouts = {'mono': '1.0', 'stereo': '2.0'};
 final _parenSuffix = RegExp(r'\(.*\)$');
 final _layout = RegExp(r'^\d\.\d$');
-final _atmos = RegExp('atmos', caseSensitive: false);
-final _dtsx = RegExp('dts:x', caseSensitive: false);
-final _ma = RegExp(r'\bMA\b');
-final _hra = RegExp(r'\bHRA\b');
 
 String? _channels(Json s) {
   final layout = (s['ChannelLayout'] as String?)?.toLowerCase().replaceFirst(_parenSuffix, '');
   if (layout != null && _layouts[layout] != null) return _layouts[layout];
   if (layout != null && _layout.hasMatch(layout)) return layout;
-  return channelLayout(_int(s['Channels']));
+  return channelLayout(jsonInt(s['Channels']));
 }
 
 AudioStream _audioStream(Json s, int? preferred) {
@@ -189,20 +173,20 @@ AudioStream _audioStream(Json s, int? preferred) {
   // "Dolby TrueHD + Dolby Atmos"; the file's own title sometimes does instead.
   final profile = s['Profile'] as String? ?? '';
   final named = '$profile ${s['Title'] ?? ''}';
-  final c = _codec(s['Codec']);
+  final c = normalizeCodec(s['Codec']);
   final layout = _channels(s);
-  final index = _int(s['Index'])!;
+  final index = jsonInt(s['Index'])!;
   return AudioStream(
     // Shift stream index by 1 so FFmpeg stream 0 does not collide with the "none" sentinel (0).
     id: index + 1,
     index: index,
-    atmos: _atmos.hasMatch(named),
-    dtsx: _dtsx.hasMatch(named),
+    atmos: isAtmos(named),
+    dtsx: isDtsX(named),
     selected: index == preferred,
     codec: c,
     channels: layout,
-    dtsHd: c == 'dca' && _ma.hasMatch(profile) ? DtsHd.ma : (c == 'dca' && _hra.hasMatch(profile) ? DtsHd.hra : null),
-    language: _language(s['Language']),
+    dtsHd: dtsHdOf(c, profile),
+    language: cleanLanguageTag(s['Language']),
     title: (s['Title'] as String?)?.isNotEmpty == true ? s['Title'] as String : null,
     format: c == null ? null : [c == 'dca' ? 'DTS' : c.toUpperCase(), ?layout].join(' '),
   );
@@ -211,8 +195,8 @@ AudioStream _audioStream(Json s, int? preferred) {
 /// [files] is where the version's subtitle files are served; Kodi loads a
 /// file of the track's own format.
 SubtitleStream _subtitleStream(Json s, int? preferred, String files) {
-  final index = _int(s['Index'])!;
-  final c = _codec(s['Codec']);
+  final index = jsonInt(s['Index'])!;
+  final c = normalizeCodec(s['Codec']);
   return SubtitleStream(
     // Shift stream index by 1 so FFmpeg stream 0 does not collide with subtitles off (0).
     id: index + 1,
@@ -220,7 +204,7 @@ SubtitleStream _subtitleStream(Json s, int? preferred, String files) {
     forced: s['IsForced'] == true,
     hearingImpaired: s['IsHearingImpaired'] == true,
     selected: index == preferred,
-    language: _language(s['Language']),
+    language: cleanLanguageTag(s['Language']),
     title: (s['Title'] as String?)?.isNotEmpty == true ? s['Title'] as String : null,
     codec: c,
     file: s['IsExternal'] == true ? '$files/$index/0/Stream.${c ?? 'srt'}' : null,

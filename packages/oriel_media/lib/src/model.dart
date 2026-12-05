@@ -618,8 +618,8 @@ class Choice {
 }
 
 /// Which part of a longer list to load.
-class Page {
-  const Page(this.start, this.size);
+class PageRange {
+  const PageRange(this.start, this.size);
   final int start, size;
 }
 
@@ -631,15 +631,15 @@ class Paged<T> {
 }
 
 /// A row of titles, such as Continue Watching or Recently Added.
-class Row {
-  const Row({required this.id, required this.title, required this.type, required this.items});
+class MediaRow {
+  const MediaRow({required this.id, required this.title, required this.type, required this.items});
 
   /// Plex hub identifiers, e.g. 'home.continue'; other servers use the same
   /// ids for the same rows, so they share their translated titles.
   final String id;
   final String title;
 
-  /// The row's item type, e.g. 'movie', 'episode' or 'mixed'.
-  final String type;
+  /// The row's item kind, or null when the row holds mixed kinds.
+  final Kind? type;
   final List<Item> items;
 }

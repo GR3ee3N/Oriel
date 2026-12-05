@@ -100,8 +100,6 @@ Future<void> preload(ImageSource source) {
 Future<T?> within<T>(Future<T> future, int ms) =>
     future.then<T?>((v) => v, onError: (Object _, StackTrace _) => null).timeout(Duration(milliseconds: ms), onTimeout: () => null);
 
-void afterFrame(VoidCallback f) => WidgetsBinding.instance.addPostFrameCallback((_) => f());
-
 /// A BoxFit.cover network image drawn into a rounded rectangle in one pass
 /// with an ImageShader.
 class RoundedNetImage extends StatefulWidget {

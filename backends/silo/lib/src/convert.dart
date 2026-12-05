@@ -9,11 +9,8 @@
 import 'package:oriel_media/oriel_media.dart';
 
 import 'api.dart';
-import 'client.dart';
 import 'thumbhash.dart';
 
-List<Json> jsonList(Object? v) => [for (final e in (v as List? ?? const [])) e as Json];
-int? _int(Object? v) => v is num ? v.toInt() : null;
 String? _text(Object? v) => v is String && v.isNotEmpty ? v : null;
 
 const _kinds = {'movie': Kind.movie, 'series': Kind.show, 'season': Kind.season, 'episode': Kind.episode};
@@ -32,16 +29,13 @@ String seasonId(String show, int number) => '$show~$number';
   return number == null ? null : (show: id.substring(0, at), number: number);
 }
 
-/// A track or catalog language; Silo sends BCP 47 tags, older scans ISO 639-2.
-String? _language(Object? code) => code is! String || code.isEmpty || code == 'und' ? null : languageTag(code);
-
-Episodes? _rollup(Json? r) => r == null ? null : Episodes((_int(r['watched_count']) ?? 0) + (_int(r['unplayed_count']) ?? 0), _int(r['watched_count']) ?? 0);
+Episodes? _rollup(Json? r) => r == null ? null : Episodes((jsonInt(r['watched_count']) ?? 0) + (jsonInt(r['unplayed_count']) ?? 0), jsonInt(r['watched_count']) ?? 0);
 
 /// A card from a listing, row or search, or a title's details.
 Item item(Json j, [String? library]) {
   final kind = _kinds[j['type']] ?? Kind.other;
   final series = j['series_id'] as String?;
-  final seasonNumber = _int(j['season_number']);
+  final seasonNumber = jsonInt(j['season_number']);
   final user = j['user_state'] as Json?;
   final detail = j.containsKey('versions');
   final rollup = detail ? j['user_data'] as Json? : null;
@@ -50,8 +44,8 @@ Item item(Json j, [String? library]) {
   var position = _ms(j['position_seconds']);
   Episodes? episodes;
   if ((kind == Kind.show || kind == Kind.season) && user?['unplayed_count'] != null) {
-    final watched = _int(user!['watched_count']) ?? 0;
-    episodes = Episodes(watched + _int(user['unplayed_count'])!, watched);
+    final watched = jsonInt(user!['watched_count']) ?? 0;
+    episodes = Episodes(watched + jsonInt(user['unplayed_count'])!, watched);
   }
   if (rollup != null) {
     plays = rollup['played'] == true ? 1 : 0;
@@ -75,8 +69,8 @@ Item item(Json j, [String? library]) {
     art: _artwork(j),
     show: (kind == Kind.episode || kind == Kind.season) && series != null ? Ref(series, title: j['series_title'] as String? ?? '') : null,
     season: kind == Kind.episode && series != null && seasonNumber != null ? Ref(seasonId(series, seasonNumber), number: seasonNumber) : null,
-    number: kind == Kind.episode ? _int(j['episode_number']) : (kind == Kind.season ? seasonNumber : null),
-    year: _int(j['year']),
+    number: kind == Kind.episode ? jsonInt(j['episode_number']) : (kind == Kind.season ? seasonNumber : null),
+    year: jsonInt(j['year']),
     released: _day(j['release_date']),
     summary: j['overview'] as String?,
     tagline: detail ? j['tagline'] as String? : null,
@@ -87,7 +81,7 @@ Item item(Json j, [String? library]) {
     position: position,
     plays: plays,
     episodes: episodes,
-    count: detail && kind == Kind.show ? _int(j['season_count']) : null,
+    count: detail && kind == Kind.show ? jsonInt(j['season_count']) : null,
     library: library,
     genres: genres == null || genres.isEmpty ? null : genres,
     directors: detail ? [for (final c in jsonList(j['crew'])) if (c['job'] == 'Director') c['name'] as String] : null,
@@ -177,7 +171,7 @@ Artwork _artwork(Json j) {
 
 /// A season from a show's season list.
 Item season(Json s, Ref show, Artwork showArt) {
-  final number = _int(s['season_number'])!;
+  final number = jsonInt(s['season_number'])!;
   return Item(
     id: seasonId(show.id, number),
     kind: Kind.season,
@@ -186,7 +180,7 @@ Item season(Json s, Ref show, Artwork showArt) {
     number: number,
     summary: s['overview'] as String?,
     episodes: _rollup(s['user_data'] as Json?),
-    count: _int(s['episode_count']),
+    count: jsonInt(s['episode_count']),
     art: showArt.copyWith(image: art(s['poster_url'], s['poster_thumbhash']) ?? showArt.showImage),
   );
 }
@@ -199,8 +193,8 @@ Item episode(Json e, Item parent) {
     kind: Kind.episode,
     title: e['title'] as String? ?? '',
     show: parent.show,
-    season: Ref(parent.id, title: parent.title, number: _int(e['season_number'])),
-    number: _int(e['episode_number']),
+    season: Ref(parent.id, title: parent.title, number: jsonInt(e['season_number'])),
+    number: jsonInt(e['episode_number']),
     released: e['air_date'] as String?,
     summary: e['overview'] as String?,
     duration: _minutes(e['runtime']) ?? _ms(user?['duration_seconds']),
@@ -221,10 +215,6 @@ Item episode(Json e, Item parent) {
 final _uhd = RegExp('4k|uhd', caseSensitive: false);
 final _digits = RegExp(r'\d+');
 final _layout = RegExp(r'^\d\.\d$');
-final _atmos = RegExp('atmos', caseSensitive: false);
-final _dtsx = RegExp('dts:x', caseSensitive: false);
-final _ma = RegExp(r'\bMA\b');
-final _hra = RegExp(r'\bHRA\b');
 
 /// '2160p', '4K' or a height, as '4k', '1080', '720' or 'sd'.
 String? _resolution(String? text, int height) {
@@ -236,7 +226,7 @@ String? _resolution(String? text, int height) {
 }
 
 Range _range(Json v) {
-  if (v['dolby_vision'] != null && v['dolby_vision'] != '' || (_int(v['dv_profile']) ?? 0) != 0) return Range.dv;
+  if (v['dolby_vision'] != null && v['dolby_vision'] != '' || (jsonInt(v['dv_profile']) ?? 0) != 0) return Range.dv;
   if (v['hdr10_plus'] == true) return Range.hdr10plus;
   final type = '${v['video_range_type'] ?? ''} ${v['video_range'] ?? ''}'.toUpperCase();
   if (type.contains('HLG')) return Range.hlg;
@@ -247,37 +237,33 @@ Range _range(Json v) {
 VideoStream _videoStream(Json v) {
   final range = _range(v);
   final dv = range == Range.dv;
-  final profile = _int(v['dv_profile']);
+  final profile = jsonInt(v['dv_profile']);
   return VideoStream(
     range: range,
     codec: (v['codec'] as String?)?.toLowerCase(),
     dvProfile: dv && profile != 0 ? profile : null,
-    dvCompat: dv ? _int(v['dv_bl_compat_id']) : null,
+    dvCompat: dv ? jsonInt(v['dv_bl_compat_id']) : null,
   );
 }
-
-/// FFmpeg's codec names, as the rest of the interface uses them.
-const _codecs = {'subrip': 'srt', 'hdmv_pgs_subtitle': 'pgs', 'pgssub': 'pgs', 'dvdsub': 'vobsub', 'dts': 'dca'};
-String? _codec(Object? c) => c is String && c.isNotEmpty ? _codecs[c.toLowerCase()] ?? c.toLowerCase() : null;
 
 /// Audio tracks are numbered from 1 in the file's order, the ordinal Silo
 /// plays them by plus one.
 AudioStream _audioStream(Json s, int ordinal, int preferred) {
   final profile = s['profile'] as String? ?? '';
   final named = '$profile ${s['title'] ?? ''} ${s['embedded_title'] ?? ''}';
-  final c = _codec(s['codec']);
+  final c = normalizeCodec(s['codec']);
   final layoutText = s['layout'] as String?;
-  final layout = layoutText != null && _layout.hasMatch(layoutText) ? layoutText : channelLayout(_int(s['channels']));
+  final layout = layoutText != null && _layout.hasMatch(layoutText) ? layoutText : channelLayout(jsonInt(s['channels']));
   return AudioStream(
     id: ordinal + 1,
     index: ordinal,
-    atmos: _atmos.hasMatch(named),
-    dtsx: _dtsx.hasMatch(named),
+    atmos: isAtmos(named),
+    dtsx: isDtsX(named),
     selected: ordinal == preferred,
     codec: c,
     channels: layout,
-    dtsHd: c == 'dca' && _ma.hasMatch(profile) ? DtsHd.ma : (c == 'dca' && _hra.hasMatch(profile) ? DtsHd.hra : null),
-    language: _language(s['language']),
+    dtsHd: dtsHdOf(c, profile),
+    language: cleanLanguageTag(s['language']),
     title: _text(s['embedded_title']) ?? _text(s['title']),
     format: c == null ? null : [c == 'dca' ? 'DTS' : c.toUpperCase(), ?layout].join(' '),
   );
@@ -293,10 +279,10 @@ SubtitleStream _subtitleStream(int place, Json s) {
     forced: s['forced'] == true,
     hearingImpaired: s['hearing_impaired'] == true,
     selected: s['forced'] == true && s['default'] == true,
-    index: external ? null : _int(s['index']),
-    language: _language(s['language']),
+    index: external ? null : jsonInt(s['index']),
+    language: cleanLanguageTag(s['language']),
     title: _text(s['embedded_title']) ?? _text(s['title']),
-    codec: _codec(s['codec']),
+    codec: normalizeCodec(s['codec']),
     file: external ? 'subtitle:$place' : null,
   );
 }
@@ -307,7 +293,7 @@ int? subtitlePlace(String file) => file.startsWith('subtitle:') ? int.tryParse(f
 Version _fileVersion(Json f) {
   final video = jsonList(f['video_tracks']).firstOrNull;
   final audio = f['audio_tracks'] == null ? null : jsonList(f['audio_tracks']);
-  final preferred = _int(f['effective_audio_track_index']) ?? (audio == null ? 0 : audio.indexWhere((a) => a['default'] == true).clamp(0, 1 << 30));
+  final preferred = jsonInt(f['effective_audio_track_index']) ?? (audio == null ? 0 : audio.indexWhere((a) => a['default'] == true).clamp(0, 1 << 30));
   // Silo counts files beside the video before the file's own tracks.
   final subs = jsonList(f['subtitle_tracks']);
   final ordered = [...subs.where((s) => s['external'] == true), ...subs.where((s) => s['external'] != true)];
@@ -317,11 +303,11 @@ Version _fileVersion(Json f) {
     thumbs: false,
     file: FileRef(fileId, '/api/v2/stream/$fileId'),
     container: _text(f['container'])?.split(',').first,
-    bitrate: _int(f['bitrate']) == 0 ? null : _int(f['bitrate']),
-    size: _int(f['file_size']) == 0 ? null : _int(f['file_size']),
+    bitrate: jsonInt(f['bitrate']) == 0 ? null : jsonInt(f['bitrate']),
+    size: jsonInt(f['file_size']) == 0 ? null : jsonInt(f['file_size']),
     duration: _ms(f['duration']),
     videoCodec: _text(f['codec_video'])?.toLowerCase(),
-    resolution: _resolution(f['resolution'] as String?, _int(video?['height']) ?? 0),
+    resolution: _resolution(f['resolution'] as String?, jsonInt(video?['height']) ?? 0),
     video: video == null ? null : _videoStream(video),
     audio: audio == null ? null : [for (final (i, a) in audio.indexed) _audioStream(a, i, preferred)],
     subtitles: [for (final (i, s) in ordered.indexed) _subtitleStream(i, s)],

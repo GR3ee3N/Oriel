@@ -1,8 +1,22 @@
 // The sign-in code to enter on another device, and for servers that take
 // passwords, their users and a name and password form.
 
-import '../ui.dart';
-import 'library.dart' show PageHead;
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../i18n.dart';
+import '../keys.dart';
+import '../nav.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/icon.dart';
+import '../widgets/keyboard.dart';
+import '../widgets/page_head.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 
 class SignIn extends StatefulWidget {
   const SignIn({super.key});
@@ -107,23 +121,23 @@ class _CodeState extends State<_Code> {
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               const Mark(size: 110),
               const SizedBox(height: 36),
-              Text(code?.title ?? '', textAlign: TextAlign.center, style: inter(T.title, weight: FontWeight.w700, height: 1.15)),
+              OrielText(code?.title ?? '', textAlign: TextAlign.center, style: inter(T.title, weight: FontWeight.w700, height: 1.15)),
               if (code?.code != '') ...[
                 Padding(
                   padding: const EdgeInsets.only(top: 24),
-                  child: Text(code?.hint ?? '', textAlign: TextAlign.center, style: inter(30, color: C.ink2, height: 1.35)),
+                  child: OrielText(code?.hint ?? '', textAlign: TextAlign.center, style: inter(30, color: C.ink2, height: 1.35)),
                 ),
                 Padding(
                   // Letter spacing also follows the last letter; shift it back to centre the code.
                   padding: const EdgeInsets.fromLTRB(0.25 * 160, 48, 0, 48),
-                  child: Text(
+                  child: OrielText(
                     code?.code ?? '····',
                     style: inter(160, weight: w750, height: 1, letterSpacing: 0.25 * 160, color: code == null ? C.text3 : AppTheme.of(context).accent),
                   ),
                 ),
               ],
               if (session.canUsePassword && list != null) ...[
-                if (code?.code.isNotEmpty ?? false) Text(t('start.orPassword'), textAlign: TextAlign.center, style: inter(30, color: C.ink2, height: 1.35)),
+                if (code?.code.isNotEmpty ?? false) OrielText(t('start.orPassword'), textAlign: TextAlign.center, style: inter(30, color: C.ink2, height: 1.35)),
                 const SizedBox(height: 32),
                 Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                   for (final (i, user) in list.indexed) ...[
@@ -134,7 +148,7 @@ class _CodeState extends State<_Code> {
                 ]),
                 Padding(
                   padding: const EdgeInsets.only(top: 24),
-                  child: Text(busy ? t('start.signingIn') : widget.error, style: inter(T.body, color: busy ? C.ink2 : C.danger, height: 1.35)),
+                  child: OrielText(busy ? t('start.signingIn') : widget.error, style: inter(T.body, color: busy ? C.ink2 : C.danger, height: 1.35)),
                 ),
               ],
             ]),
@@ -166,12 +180,12 @@ class _Tile extends StatelessWidget {
                 ring: 6,
                 gap: 6,
                 child: icon != null
-                    ? ClipOval(child: Container(width: 120, height: 120, color: C.surface3, alignment: Alignment.center, child: Icon(icon!, size: 56, color: C.ink)))
+                    ? ClipOval(child: Container(width: 120, height: 120, color: C.surface3, alignment: Alignment.center, child: OrielIcon(icon!, size: 56, color: C.ink)))
                     : Avatar(name: name, photo: photo, size: 120, fontSize: 52, color: C.surface3),
               ),
             ),
             const SizedBox(height: 14),
-            Text(name, maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.ink : C.ink2, height: 1.35)),
+            OrielText(name, maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.ink : C.ink2, height: 1.35)),
           ]),
         ),
       );
@@ -270,7 +284,7 @@ class _CredentialsState extends State<_Credentials> with PrivateInput<_Credentia
           left: 780,
           top: 200,
           width: 900,
-          child: Text(busy ? t('start.signingIn') : error, style: inter(T.heading, weight: w650, height: 1.2)),
+          child: OrielText(busy ? t('start.signingIn') : error, style: inter(T.heading, weight: w650, height: 1.2)),
         ),
     ]);
   }

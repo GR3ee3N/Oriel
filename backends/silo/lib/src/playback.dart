@@ -10,15 +10,11 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:oriel_media/oriel_media.dart' hide Stream;
-import 'package:oriel_media/oriel_media.dart' as media show Stream;
+import 'package:oriel_media/oriel_media.dart';
 
 import 'catalog.dart' as catalog;
 import 'client.dart';
 import 'convert.dart';
-
-/// Entries each side of the centre in a window.
-const _window = 25;
 
 /// Titles a collection queue holds at most.
 const _most = 1000;
@@ -113,14 +109,11 @@ class _Playing {
   double position;
 }
 
-/// A queue's whole order.
-typedef _Order = ({List<Item> items, bool shuffled});
-
 class SiloPlayback implements PlaybackBackend {
   SiloPlayback(this.server, {TrackChoices? choices}) : choices = choices ?? TrackChoices();
   final Server server;
   final TrackChoices choices;
-  final _orders = <String, _Order>{};
+  final _queues = LocalQueue<Item>();
   final _playing = <String, _Playing>{};
   Future<({String id, List<String> features})>? _installation;
 
@@ -142,28 +135,23 @@ class SiloPlayback implements PlaybackBackend {
     return [for (final list in await [for (final s in ordered) catalog.episodes(server, show, s)].wait) ...list];
   }
 
-  /// The order a queue id names: `item:`, `show:` or `collection:`.
-  Future<_Order> _order(String id) async {
-    final known = _orders[id];
-    if (known != null) return known;
-    final at = id.indexOf(':');
-    if (at <= 0) throw StateError('unknown play queue $id');
-    final kind = id.substring(0, at), ref = id.substring(at + 1);
-    final items = switch (kind) {
-      'item' => [item(await catalog.detail(server, ref))],
-      'show' => await _episodes(ref),
-      'collection' => (await catalog.browse(server, catalog.collectionRequest(ref), 0, _most)).items,
-      _ => throw StateError('unknown play queue $id'),
-    };
-    return _orders[id] = (items: items, shuffled: false);
-  }
+  Future<List<Item>> _loadOrder(String kind, String ref) async => switch (kind) {
+        'item' => [item(await catalog.detail(server, ref))],
+        'show' => await _episodes(ref),
+        'collection' => (await catalog.browse(server, catalog.collectionRequest(ref), 0, _most)).items,
+        _ => throw StateError('unknown play queue $kind:$ref'),
+      };
 
   /// Entries are positions in the order, so a title can appear twice.
-  Queue _windowOf(String id, _Order o, int at) {
-    final start = min(max(0, at - _window), o.items.length);
-    final end = min(o.items.length, max(start, at + _window + 1));
-    final slice = o.items.sublist(start, end);
-    return Queue(id: id, total: o.items.length, shuffled: o.shuffled, start: start, entries: [for (final (i, it) in slice.indexed) QueueEntry('${start + i}', it)]);
+  Queue _windowOf(String id, QueueOrder<Item> order, int at) {
+    final (:start, :slice) = _queues.slice(order, at);
+    return Queue(
+      id: id,
+      total: order.entries.length,
+      shuffled: order.shuffled,
+      start: start,
+      entries: [for (final (i, it) in slice.indexed) QueueEntry('${start + i}', it)],
+    );
   }
 
   @override
@@ -174,26 +162,21 @@ class SiloPlayback implements PlaybackBackend {
       case ItemSource(item: final ref, :final continuous):
         final parent = continuous ? await catalog.detail(server, ref) : null;
         id = parent?['type'] == 'episode' && parent?['series_id'] != null ? 'show:${parent!['series_id']}' : 'item:$ref';
-        first = max(0, (await _order(id)).items.indexWhere((i) => i.id == ref));
+        first = max(0, (await _queues.order(id, _loadOrder)).entries.indexWhere((i) => i.id == ref));
       case CollectionSource(:final collection, shuffle: final mixed):
-        id = 'collection:$collection';
-        if (mixed) {
-          // A shuffled order exists only in this run of the app.
-          final items = shuffle((await _order(id)).items);
-          id = 'shuffle:${_uuid()}';
-          _orders[id] = (items: items, shuffled: true);
-        }
+        id = mixed ? await _queues.shuffled('collection:$collection', _loadOrder) : 'collection:$collection';
       case PlaylistSource():
         throw StateError('Silo has no playlists');
     }
-    final o = await _order(id);
-    if (o.items.isEmpty) throw StateError('the play queue is empty');
+    final o = await _queues.order(id, _loadOrder);
+    if (o.entries.isEmpty) throw StateError('the play queue is empty');
     final q = _windowOf(id, o, first);
     return (queue: q, first: q.entries.where((e) => e.entry == '$first').firstOrNull ?? q.entries.first);
   }
 
   @override
-  Future<Queue> around(String queue, [String? entry]) async => _windowOf(queue, await _order(queue), entry == null ? 0 : (int.tryParse(entry) ?? 0));
+  Future<Queue> around(String queue, [String? entry]) async =>
+      _windowOf(queue, await _queues.order(queue, _loadOrder), entry == null ? 0 : (int.tryParse(entry) ?? 0));
 
   String _fileOf(Item item, int version) {
     final versions = item.versions ?? const [];
@@ -219,7 +202,7 @@ class SiloPlayback implements PlaybackBackend {
   }
 
   @override
-  Future<media.Stream> stream({
+  Future<MediaStream> stream({
     required Item item,
     required int version,
     required String session,
@@ -263,7 +246,7 @@ class SiloPlayback implements PlaybackBackend {
     final burnt = sub?['mode'] == 'burn_in';
     final offset = ((plan['timeline'] as Map?)?['timeline_offset_seconds'] as num?) ?? 0;
     final warnings = (plan['degradation_warnings'] as List?) ?? const [];
-    return media.Stream(
+    return MediaStream(
       path: (plan['stream'] as Map)['url'] as String,
       offset: (offset * 1000).round(),
       burnt: burnt,
@@ -299,7 +282,7 @@ class SiloPlayback implements PlaybackBackend {
   Future<void> saveTrack(Item item, int version, TrackKind kind, int id) async => choices.save(item, version, kind, id);
 
   @override
-  Future<Thumbs?> thumbs(Item item, int version) => _Trickplay.load(server, item.id, _fileOf(item, version));
+  Future<Thumbs?> thumbs(Item item, int version) => _loadTrickplay(server, item.id, _fileOf(item, version));
 
   @override
   Future<bool> ensureWatched(Item item) async {
@@ -312,45 +295,27 @@ class SiloPlayback implements PlaybackBackend {
   }
 }
 
-// Silo's scrub previews (trickplay): sheets of frames taken at a fixed
-// interval, read left to right, top to bottom. The OSD shows a frame as one
-// tile of its sheet, so the box decodes a sheet only when a frame from it
-// shows. Sheet URLs are signed when the server lists them.
-class _Trickplay implements Thumbs {
-  _Trickplay(this._info, this._sheets);
-  final Json _info;
-  final Map<int, String> _sheets;
-
-  static Future<Thumbs?> load(Server server, String item, String file) async {
-    final info = (await server.get('/watch/$item/trickplay', {'file_id': file})) as Json;
-    final sheets = jsonList(info['sheets']);
-    int pos(String k) => (info[k] as num?)?.toInt() ?? 0;
-    if (pos('thumbnail_count') <= 0 ||
-        pos('interval_ms') <= 0 ||
-        pos('tile_columns') <= 0 ||
-        pos('tile_rows') <= 0 ||
-        pos('thumbnail_width') <= 0 ||
-        pos('thumbnail_height') <= 0 ||
-        sheets.isEmpty) {
-      return null;
-    }
-    return _Trickplay(info, {for (final s in sheets) (s['index'] as num).toInt(): server.url(s['url'] as String)});
+Future<Thumbs?> _loadTrickplay(Server server, String itemId, String fileId) async {
+  final info = (await server.get('/watch/$itemId/trickplay', {'file_id': fileId})) as Json;
+  final sheets = jsonList(info['sheets']);
+  int pos(String k) => (info[k] as num?)?.toInt() ?? 0;
+  final count = pos('thumbnail_count');
+  final intervalMs = pos('interval_ms');
+  final columns = pos('tile_columns');
+  final rows = pos('tile_rows');
+  final width = pos('thumbnail_width');
+  final height = pos('thumbnail_height');
+  if (count <= 0 || intervalMs <= 0 || columns <= 0 || rows <= 0 || width <= 0 || height <= 0 || sheets.isEmpty) {
+    return null;
   }
-
-  @override
-  Frame? frameAt(double seconds) {
-    if (!seconds.isFinite) return null;
-    final s = seconds < 0 ? 0.0 : seconds;
-    int n(String k) => (_info[k] as num).toInt();
-    final cols = n('tile_columns'), rows = n('tile_rows');
-    final perSheet = cols * rows;
-    final i = (s * 1000 / n('interval_ms')).floor().clamp(0, n('thumbnail_count') - 1);
-    final url = _sheets[i ~/ perSheet];
-    if (url == null) return null;
-    final place = i % perSheet;
-    return Frame(
-      url: url,
-      tile: (column: place % cols, row: place ~/ cols, columns: cols, width: n('thumbnail_width'), height: n('thumbnail_height')),
-    );
-  }
+  final urls = {for (final s in sheets) (s['index'] as num).toInt(): server.url(s['url'] as String)};
+  return TileSheetThumbs(
+    columns: columns,
+    rows: rows,
+    width: width,
+    height: height,
+    count: count,
+    intervalMs: intervalMs,
+    sheetUrl: (index) => urls[index],
+  );
 }

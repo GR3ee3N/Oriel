@@ -3,108 +3,134 @@
 // focus scope.
 
 import 'package:flutter/foundation.dart';
+import 'package:oriel_media/oriel_media.dart';
 
-sealed class Route {
-  const Route();
-  String get key;
+sealed class AppRoute {
+  const AppRoute();
 }
 
-class HomeRoute extends Route {
+class HomeRoute extends AppRoute {
   const HomeRoute();
   @override
-  String get key => 'home';
+  bool operator ==(Object other) => other is HomeRoute;
+  @override
+  int get hashCode => runtimeType.hashCode;
 }
 
-class LibraryRoute extends Route {
+class LibraryRoute extends AppRoute {
   const LibraryRoute(this.section, this.title, [this.type]);
   final String section, title;
-  final String? type;
+  final LibraryKind? type;
   @override
-  String get key => 'library/$section';
+  bool operator ==(Object other) => other is LibraryRoute && other.section == section;
+  @override
+  int get hashCode => Object.hash(runtimeType, section);
 }
 
-class SearchRoute extends Route {
+class SearchRoute extends AppRoute {
   const SearchRoute();
   @override
-  String get key => 'search';
+  bool operator ==(Object other) => other is SearchRoute;
+  @override
+  int get hashCode => runtimeType.hashCode;
 }
 
-class WatchlistRoute extends Route {
+class WatchlistRoute extends AppRoute {
   const WatchlistRoute();
   @override
-  String get key => 'watchlist';
+  bool operator ==(Object other) => other is WatchlistRoute;
+  @override
+  int get hashCode => runtimeType.hashCode;
 }
 
-class PlaylistsRoute extends Route {
+class PlaylistsRoute extends AppRoute {
   const PlaylistsRoute();
   @override
-  String get key => 'playlists';
+  bool operator ==(Object other) => other is PlaylistsRoute;
+  @override
+  int get hashCode => runtimeType.hashCode;
 }
 
-class SettingsRoute extends Route {
+class SettingsRoute extends AppRoute {
   const SettingsRoute();
   @override
-  String get key => 'settings';
+  bool operator ==(Object other) => other is SettingsRoute;
+  @override
+  int get hashCode => runtimeType.hashCode;
 }
 
-class MovieRoute extends Route {
+class MovieRoute extends AppRoute {
   const MovieRoute(this.id);
   final String id;
   @override
-  String get key => 'movie/$id';
+  bool operator ==(Object other) => other is MovieRoute && other.id == id;
+  @override
+  int get hashCode => Object.hash(runtimeType, id);
 }
 
-class ShowRoute extends Route {
+class ShowRoute extends AppRoute {
   const ShowRoute(this.id);
   final String id;
   @override
-  String get key => 'show/$id';
+  bool operator ==(Object other) => other is ShowRoute && other.id == id;
+  @override
+  int get hashCode => Object.hash(runtimeType, id);
 }
 
 /// A show's season with its episodes, open on [episode] or the season's next one.
-class SeasonRoute extends Route {
+class SeasonRoute extends AppRoute {
   const SeasonRoute(this.show, this.season, [this.episode]);
   final String show, season;
   final String? episode;
   @override
-  String get key => 'season/$show/$season/$episode';
+  bool operator ==(Object other) => other is SeasonRoute && other.show == show && other.season == season && other.episode == episode;
+  @override
+  int get hashCode => Object.hash(runtimeType, show, season, episode);
 }
 
-class CollectionRoute extends Route {
+class CollectionRoute extends AppRoute {
   const CollectionRoute(this.id, this.title);
   final String id, title;
   @override
-  String get key => 'collection/$id';
+  bool operator ==(Object other) => other is CollectionRoute && other.id == id;
+  @override
+  int get hashCode => Object.hash(runtimeType, id);
 }
 
-class PlaylistRoute extends Route {
+class PlaylistRoute extends AppRoute {
   const PlaylistRoute(this.id, this.title);
   final String id, title;
   @override
-  String get key => 'playlist/$id';
+  bool operator ==(Object other) => other is PlaylistRoute && other.id == id;
+  @override
+  int get hashCode => Object.hash(runtimeType, id);
 }
 
 /// A library's titles featuring one person or in one collection; the whole
 /// server's when [section] is empty.
-class TitlesRoute extends Route {
+class TitlesRoute extends AppRoute {
   const TitlesRoute(this.section, this.title, {this.person, this.collection});
   final String section, title;
   final String? person, collection;
   @override
-  String get key => 'titles/$section/$person/$collection';
+  bool operator ==(Object other) => other is TitlesRoute && other.section == section && other.person == person && other.collection == collection;
+  @override
+  int get hashCode => Object.hash(runtimeType, section, person, collection);
 }
 
-class RemoteRoute extends Route {
+class RemoteRoute extends AppRoute {
   const RemoteRoute(this.guid, this.title);
   final String guid, title;
   @override
-  String get key => 'remote/$guid';
+  bool operator ==(Object other) => other is RemoteRoute && other.guid == guid;
+  @override
+  int get hashCode => Object.hash(runtimeType, guid);
 }
 
 class Entry {
   Entry(this.route) : scope = 'screen-${_next++}';
   static int _next = 0;
-  final Route route;
+  final AppRoute route;
   final String scope;
 }
 
@@ -113,7 +139,7 @@ final stack = ValueNotifier<List<Entry>>([Entry(const HomeRoute())]);
 Entry top() => stack.value.last;
 Entry root() => stack.value.first;
 
-void push(Route route) => stack.value = [...stack.value, Entry(route)];
+void push(AppRoute route) => stack.value = [...stack.value, Entry(route)];
 
 /// Remove the top screen; false at the tab's root.
 bool pop() {
@@ -123,8 +149,8 @@ bool pop() {
 }
 
 /// Switch to a tab, starting a new stack unless it's already showing.
-void tab(Route route) {
-  if (stack.value.length == 1 && root().route.key == route.key) return;
+void tab(AppRoute route) {
+  if (stack.value.length == 1 && root().route == route) return;
   stack.value = [Entry(route)];
 }
 

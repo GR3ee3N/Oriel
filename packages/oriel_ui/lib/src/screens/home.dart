@@ -3,20 +3,38 @@
 import 'dart:async';
 
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
 
-import 'package:oriel_media/oriel_media.dart' as media show Row;
+import '../actions.dart';
+import '../data.dart';
+import '../format.dart';
+import '../frame.dart';
+import '../i18n.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/hero.dart';
+import '../widgets/panel.dart';
+import '../widgets/rail.dart';
+import '../widgets/row.dart';
+import '../widgets/shelf.dart';
+import '../widgets/skeleton.dart';
+import '../widgets/status.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 
-import '../ui.dart';
-
-const _playableHubs = ['movie', 'show', 'episode', 'season', 'mixed', 'collection'];
+const _playableHubs = {Kind.movie, Kind.show, Kind.episode, Kind.season, Kind.collection, null};
 
 // Continue Watching and On Deck can contain the same item; deduplicate by id.
-List<media.Row> homeRows(List<media.Row> hubs) {
+List<MediaRow> homeRows(List<MediaRow> hubs) {
   final rows = hubs.where((h) => h.items.isNotEmpty && _playableHubs.contains(h.type)).toList();
   final started = {...?rows.where((h) => h.id == 'home.continue').firstOrNull?.items.map((m) => m.id)};
   return [
     for (final h in rows)
-      if (h.id == 'home.ondeck' && started.isNotEmpty) media.Row(id: h.id, title: h.title, type: h.type, items: h.items.where((m) => !started.contains(m.id)).toList()) else h,
+      if (h.id == 'home.ondeck' && started.isNotEmpty) MediaRow(id: h.id, title: h.title, type: h.type, items: h.items.where((m) => !started.contains(m.id)).toList()) else h,
   ].where((h) => h.items.isNotEmpty).toList();
 }
 
@@ -29,7 +47,7 @@ const _slow = Duration(seconds: 8);
 ({String owner, String hub, String key})? _anchor;
 String _owner() => '${session.picks}/${session.user?.id}/${session.serverId}';
 
-TileShape shapeOf(media.Row hub) => hub.id.contains('continue') || hub.id == 'home.ondeck' || hub.type == 'episode' ? TileShape.wide : TileShape.poster;
+TileShape shapeOf(MediaRow hub) => hub.id.contains('continue') || hub.id == 'home.ondeck' || hub.type == Kind.episode ? TileShape.wide : TileShape.poster;
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -39,9 +57,9 @@ class Home extends StatefulWidget {
 }
 
 class _HomeState extends State<Home> {
-  List<media.Row>? current;
+  List<MediaRow>? current;
   Object? error;
-  bool loading = false, slow = false, picking = false;
+  bool slow = false, picking = false;
   Timer? _slowTimer;
   int _request = 0;
   late final hero = HeroModel((_) => markHomeReady());
@@ -69,7 +87,6 @@ class _HomeState extends State<Home> {
   Future<void> _load() async {
     final n = ++_request;
     setState(() {
-      loading = true;
       slow = false;
       error = null;
     });
@@ -96,10 +113,7 @@ class _HomeState extends State<Home> {
     } finally {
       if (n == _request && mounted) {
         _slowTimer?.cancel();
-        setState(() {
-          loading = false;
-          slow = false;
-        });
+        setState(() => slow = false);
       }
     }
   }
@@ -135,14 +149,14 @@ class _HomeState extends State<Home> {
   }
 
   // The anchored item, if it's still on Home.
-  ({String owner, String hub, String key})? _anchored(List<media.Row> rows) {
+  ({String owner, String hub, String key})? _anchored(List<MediaRow> rows) {
     final a = _anchor;
     if (a == null || a.owner != _owner()) return null;
     return rows.any((h) => h.id == a.hub && h.items.any((m) => m.id == a.key)) ? a : null;
   }
 
   // Decided once, when the rows first render; later focus moves update the anchor.
-  ({String owner, String hub, String key})? _start(List<media.Row> rows) {
+  ({String owner, String hub, String key})? _start(List<MediaRow> rows) {
     if (!decided && rows.isNotEmpty) {
       first = _anchored(rows);
       final anchor = first;
@@ -159,7 +173,7 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = current ?? const <media.Row>[];
+    final rows = current ?? const <MediaRow>[];
     final start = first;
     final server = session.serverName ?? '';
     return Stack(children: [
@@ -251,7 +265,7 @@ class _HomeSkeleton extends StatelessWidget {
           left: D.rootX,
           top: 474,
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(padding: const EdgeInsets.only(bottom: 20), child: Text(t('hub.home.continue'), style: inter(T.heading, weight: w650, height: 1.2))),
+            Padding(padding: const EdgeInsets.only(bottom: 20), child: OrielText(t('hub.home.continue'), style: inter(T.heading, weight: w650, height: 1.2))),
             const SkeletonCards(count: 4, width: 400, height: 225),
           ]),
         ),

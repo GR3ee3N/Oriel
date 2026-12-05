@@ -3,9 +3,29 @@
 // and Collections. View, sort and filters are saved per profile, server and
 // library.
 
-import 'package:oriel_media/oriel_media.dart' as media show Row;
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
 
-import '../ui.dart';
+import '../actions.dart';
+import '../format.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../prefs.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/grid.dart';
+import '../widgets/hero.dart';
+import '../widgets/load.dart';
+import '../widgets/page_head.dart';
+import '../widgets/panel.dart';
+import '../widgets/rail.dart';
+import '../widgets/row.dart';
+import '../widgets/shelf.dart';
+import '../widgets/status.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 
 final _sorts = [
   (label: t('sort.title'), value: Sort.title),
@@ -42,23 +62,10 @@ String _queryKey(TitleQuery q) {
   return '${q.sort.name}/${q.unwatched}/${filters.join('&')}';
 }
 
-/// The page's title at the top left, as on library and list pages.
-class PageHead extends StatelessWidget {
-  const PageHead({super.key, required this.title, this.note});
-  final String title;
-  final String? note;
-
-  @override
-  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-        Text(title, style: inter(T.title, weight: FontWeight.w700, height: 1.15)),
-        if (note != null) ...[const SizedBox(width: 24), Text(note!, style: inter(T.meta, color: C.ink3))],
-      ]);
-}
-
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key, required this.section, required this.title, this.type});
   final String section, title;
-  final String? type;
+  final LibraryKind? type;
 
   @override
   State<LibraryPage> createState() => _LibraryState();
@@ -67,17 +74,17 @@ class LibraryPage extends StatefulWidget {
 class _LibraryState extends State<LibraryPage> {
   late final String stateKey = '${session.user?.id}/${session.serverId}/${widget.section}';
   late LibraryState state = prefs.libraryState(stateKey);
-  late final collections = session.provider.collections;
+  late final bool hasCollections = session.provider.features.collections;
   late final Load<int?> collectionCount = Load(
-    () => collections == null ? Future.value(null) : collections!(widget.section, const Page(0, 0)).then((p) => p.total),
+    () => hasCollections ? session.provider.collections(widget.section, const PageRange(0, 0)).then((p) => p.total) : Future.value(null),
     reload: false,
   )..addListener(_changed);
   final hero = HeroModel();
 
-  String get type => widget.type ?? session.libraries.where((s) => s.id == widget.section).firstOrNull?.kind.name ?? 'movie';
+  LibraryKind get type => widget.type ?? session.libraries.where((s) => s.id == widget.section).firstOrNull?.kind ?? LibraryKind.movie;
 
   // A saved Collections view means nothing on a server that has none.
-  LibraryView get view => state.view == LibraryView.collections && collections == null ? LibraryView.library : state.view;
+  LibraryView get view => state.view == LibraryView.collections && !hasCollections ? LibraryView.library : state.view;
 
   void _changed() {
     if (mounted) setState(() {});
@@ -135,7 +142,7 @@ class _LibraryState extends State<LibraryPage> {
             bottom: 0,
             child: Grid(
               listKey: 'collections/${widget.section}',
-              load: (start, size) => collections!(widget.section, Page(start, size)),
+              load: (start, size) => session.provider.collections(widget.section, PageRange(start, size)),
               onSelect: open,
               empty: Message(icon: 'movie', title: t('library.noCollections', {'library': widget.title}), body: t('library.noCollectionsHint')),
             ),
@@ -157,7 +164,7 @@ class _Recommended extends StatefulWidget {
 }
 
 class _RecommendedState extends State<_Recommended> {
-  late final hubs = Load<List<media.Row>>(() => session.provider.libraryRows(widget.section))..addListener(_changed);
+  late final hubs = Load<List<MediaRow>>(() => session.provider.libraryRows(widget.section))..addListener(_changed);
   List<Item>? _shownFirst;
 
   @override
@@ -179,7 +186,7 @@ class _RecommendedState extends State<_Recommended> {
 
   @override
   Widget build(BuildContext context) {
-    final rows = hubs.value ?? const <media.Row>[];
+    final rows = hubs.value ?? const <MediaRow>[];
     return Stack(children: [
       Positioned(left: D.rootX, top: 232, width: 1300, height: 260, child: RepaintBoundary(child: HeroInfo(hero: widget.hero, compact: true))),
       if (hubs.error != null)
@@ -206,7 +213,7 @@ class _RecommendedState extends State<_Recommended> {
                 key: ValueKey(hub.id),
                 title: hubTitle(hub),
                 items: hub.items,
-                shape: hub.type == 'episode' ? TileShape.wide : TileShape.poster,
+                shape: hub.type == Kind.episode ? TileShape.wide : TileShape.poster,
                 group: 'hub-${hub.id}',
                 autofocus: i == 0,
                 onFocus: (item) => widget.hero.show(item, neighbours(hub.items, item)),
@@ -223,7 +230,8 @@ enum _Panel { sort, filter }
 
 class _Titles extends StatefulWidget {
   const _Titles({super.key, required this.section, required this.title, required this.type, required this.state, required this.update});
-  final String section, title, type;
+  final String section, title;
+  final LibraryKind type;
   final LibraryState state;
   final void Function({LibraryView? view, TitleQuery? query}) update;
 
@@ -235,7 +243,7 @@ class _TitlesState extends State<_Titles> {
   int? total;
   bool pending = false;
   _Panel? panel;
-  late final Load<int> all = Load(() => session.provider.titles(widget.section, const TitleQuery(), const Page(0, 0)).then((p) => p.total), reload: false)
+  late final Load<int> all = Load(() => session.provider.titles(widget.section, const TitleQuery(), const PageRange(0, 0)).then((p) => p.total), reload: false)
     ..addListener(_changed);
   Load<List<({String key, int start})>>? letters;
   String? _lettersKey;
@@ -287,7 +295,7 @@ class _TitlesState extends State<_Titles> {
       ..addListener(_changed);
   }
 
-  String _noun(int n) => t(widget.type == 'show' ? 'count.shows' : 'count.movies', {'n': n});
+  String _noun(int n) => t(widget.type == LibraryKind.show ? 'count.shows' : 'count.movies', {'n': n});
 
   String get _count {
     if (pending) return t('library.updating');
@@ -322,7 +330,7 @@ class _TitlesState extends State<_Titles> {
             onSelect: () => _setQuery(unwatched: !query.unwatched),
           ),
           const Spacer(),
-          Text(_count, style: inter(T.caption, color: C.ink3, features: const [FontFeature.tabularFigures()])),
+          OrielText(_count, style: inter(T.caption, color: C.ink3, features: const [FontFeature.tabularFigures()])),
         ]),
       ),
       Positioned(
@@ -332,7 +340,7 @@ class _TitlesState extends State<_Titles> {
         bottom: 0,
         child: Grid(
           listKey: '${widget.section}/${_queryKey(query)}',
-          load: (start, size) => session.provider.titles(widget.section, query, Page(start, size)),
+          load: (start, size) => session.provider.titles(widget.section, query, PageRange(start, size)),
           onSelect: open,
           onTotal: (n) => setState(() => total = n),
           onPending: (p) => setState(() => pending = p),
@@ -439,12 +447,43 @@ class _FilterChipState extends State<_FilterChip> {
   }
 }
 
+sealed class _FilterAction {
+  const _FilterAction();
+}
+
+class _ClearFilters extends _FilterAction {
+  const _ClearFilters();
+}
+
+class _OpenField extends _FilterAction {
+  const _OpenField(this.field);
+  final FilterField field;
+
+  @override
+  bool operator ==(Object other) => other is _OpenField && other.field == field;
+
+  @override
+  int get hashCode => field.hashCode;
+}
+
+class _SetFilterValue extends _FilterAction {
+  const _SetFilterValue(this.key);
+  final String? key;
+
+  @override
+  bool operator ==(Object other) => other is _SetFilterValue && other.key == key;
+
+  @override
+  int get hashCode => key.hashCode;
+}
+
 /// Filter fields with their current values; choosing a field lists its
 /// values. One panel steps between the two, so closing it returns focus to
 /// the Filter chip, and the field list focuses the field just edited.
 class _FilterPanel extends StatefulWidget {
   const _FilterPanel({required this.section, required this.type, required this.filters, this.matches, required this.onChange, required this.onClose});
-  final String section, type;
+  final String section;
+  final LibraryKind type;
   final Map<FilterField, String> filters;
   final int? matches;
   final void Function(Map<FilterField, String> filters) onChange;
@@ -456,12 +495,12 @@ class _FilterPanel extends StatefulWidget {
 
 class _FilterPanelState extends State<_FilterPanel> {
   _Field? field;
-  String? edited;
+  FilterField? edited;
   Map<FilterField, String> titles = {};
   String? _titlesFor;
   List<Choice>? values;
 
-  List<_Field> get fields => _fields.where((f) => (!f.movieOnly || widget.type == 'movie') && (!f.hdr || session.provider.features.hdrFilter)).toList();
+  List<_Field> get fields => _fields.where((f) => (!f.movieOnly || widget.type == LibraryKind.movie) && (!f.hdr || session.provider.features.hdrFilter)).toList();
 
   @override
   void initState() {
@@ -500,33 +539,38 @@ class _FilterPanelState extends State<_FilterPanel> {
     final f = field;
     final options = f == null
         ? [
-            if (widget.filters.isNotEmpty) PanelOption(label: t('action.clearFilters'), value: '', icon: 'restart'),
-            for (final x in fields) PanelOption(label: x.label, value: x.id.name, current: titles[x.id] ?? t('filter.any')),
+            if (widget.filters.isNotEmpty) PanelOption<_FilterAction>(label: t('action.clearFilters'), value: const _ClearFilters(), icon: 'restart'),
+            for (final x in fields) PanelOption<_FilterAction>(label: x.label, value: _OpenField(x.id), current: titles[x.id] ?? t('filter.any')),
           ]
         : [
-            PanelOption(label: f.id == FilterField.genre ? t('filter.anyGenre') : t('filter.any'), value: ''),
-            for (final v in values ?? const <Choice>[]) PanelOption(label: v.title, value: v.key),
+            PanelOption<_FilterAction>(label: f.id == FilterField.genre ? t('filter.anyGenre') : t('filter.any'), value: const _SetFilterValue(null)),
+            for (final v in values ?? const <Choice>[]) PanelOption<_FilterAction>(label: v.title, value: _SetFilterValue(v.key)),
           ];
-    return Panel<String>(
+    return Panel<_FilterAction>(
       title: f?.label ?? t('library.filter'),
       hint: widget.matches != null ? t('filter.match', {'n': widget.matches!}) : null,
       options: options,
-      selected: f != null ? (widget.filters[f.id] ?? '') : null,
-      focus: edited,
-      onChoose: (key) {
-        if (f == null) {
-          if (key.isEmpty) return widget.onChange(const {});
-          edited = key;
-          return _open(_fields.firstWhere((x) => x.id.name == key));
+      selected: f != null ? _SetFilterValue(widget.filters[f.id]) : null,
+      focus: f == null && edited != null ? _OpenField(edited!) : null,
+      onChoose: (action) {
+        switch (action) {
+          case _ClearFilters():
+            widget.onChange(const {});
+          case _OpenField(:final field):
+            edited = field;
+            _open(_fields.firstWhere((x) => x.id == field));
+          case _SetFilterValue(:final key):
+            final active = f;
+            if (active == null) return;
+            final next = {...widget.filters};
+            if (key != null) {
+              next[active.id] = key;
+            } else {
+              next.remove(active.id);
+            }
+            widget.onChange(next);
+            setState(() => field = null);
         }
-        final next = {...widget.filters};
-        if (key.isNotEmpty) {
-          next[f.id] = key;
-        } else {
-          next.remove(f.id);
-        }
-        widget.onChange(next);
-        setState(() => field = null);
       },
       onClose: () => f != null ? setState(() => field = null) : widget.onClose(),
     );
@@ -589,7 +633,7 @@ class _LettersState extends State<_Letters> {
                   height: 44,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : null, borderRadius: BorderRadius.circular(22)),
-                  child: Text(l.key, style: inter(22, weight: FontWeight.w700, color: focused ? C.accentText : C.ink3)),
+                  child: OrielText(l.key, style: inter(22, weight: FontWeight.w700, color: focused ? C.accentText : C.ink3)),
                 ),
               ),
           ]),

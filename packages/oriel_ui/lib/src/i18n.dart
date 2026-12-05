@@ -4,10 +4,6 @@
 import 'config.dart';
 import 'en.dart';
 
-/// Interface language, sent to Plex so server-made titles such as
-/// "Continue Watching" match the rest of the interface.
-const language = 'en';
-
 final _placeholder = RegExp(r'\{(\w+)\}');
 
 Map<String, Object> get _strings => en;

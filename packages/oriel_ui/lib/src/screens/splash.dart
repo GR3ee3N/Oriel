@@ -4,14 +4,27 @@
 
 import 'dart:async';
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../config.dart';
+import '../data.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../router.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/icon.dart';
+import '../widgets/panel.dart';
+import '../widgets/text.dart';
 
 // Reveal Home after this timeout even if artwork or server responses are delayed.
 const _waitForHome = Duration(seconds: 5);
 
 /// The splash's button style, plainer than the pill buttons elsewhere.
-class SplashButton extends StatelessWidget {
-  const SplashButton({super.key, required this.label, required this.onSelect, this.autofocus = false});
+class _SplashButton extends StatelessWidget {
+  const _SplashButton({required this.label, required this.onSelect, this.autofocus = false});
   final String label;
   final void Function() onSelect;
   final bool autofocus;
@@ -26,7 +39,7 @@ class SplashButton extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 32),
             decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : C.bgRaise2, borderRadius: BorderRadius.circular(8)),
             alignment: Alignment.center,
-            child: Text(label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
+            child: OrielText(label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
           ),
         ),
       );
@@ -146,25 +159,25 @@ class _SplashState extends State<Splash> {
                   ms: 700,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 28),
-                    child: Text(appConfig.product, style: inter(56, weight: w750, letterSpacing: -0.02 * 56, height: 1.15)),
+                    child: OrielText(appConfig.product, style: inter(56, weight: w750, letterSpacing: -0.02 * 56, height: 1.15)),
                   ),
                 ),
                 if (error) ...[
-                  Padding(padding: const EdgeInsets.only(top: 48), child: Text(t('start.failed'), style: inter(40, weight: FontWeight.w700, height: 1.15))),
+                  Padding(padding: const EdgeInsets.only(top: 48), child: OrielText(t('start.failed'), style: inter(40, weight: FontWeight.w700, height: 1.15))),
                   Padding(
                     padding: const EdgeInsets.only(top: 16),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 1100),
-                      child: Text(session.error ?? '', textAlign: TextAlign.center, style: inter(T.body, color: C.text2, height: 1.35)),
+                      child: OrielText(session.error ?? '', textAlign: TextAlign.center, style: inter(T.body, color: C.text2, height: 1.35)),
                     ),
                   ),
                   Padding(
                     padding: const EdgeInsets.only(top: 40),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      SplashButton(label: t('action.retry'), autofocus: true, onSelect: session.retry),
+                      _SplashButton(label: t('action.retry'), autofocus: true, onSelect: session.retry),
                       if (session.servers.length > 1) ...[
                         const SizedBox(width: 20),
-                        SplashButton(label: t('start.chooseServer'), onSelect: () => setState(() => choosing = true)),
+                        _SplashButton(label: t('start.chooseServer'), onSelect: () => setState(() => choosing = true)),
                       ],
                     ]),
                   ),
@@ -177,11 +190,11 @@ class _SplashState extends State<Splash> {
                         child: Row(mainAxisSize: MainAxisSize.min, children: [
                           Avatar(name: user.name, photo: user.photo, size: 56, fontSize: 26, color: C.bgRaise2),
                           const SizedBox(width: 16),
-                          Text(t('start.welcome', {'user': user.name}), style: inter(T.body, weight: FontWeight.w600)),
+                          OrielText(t('start.welcome', {'user': user.name}), style: inter(T.body, weight: FontWeight.w600)),
                         ]),
                       ),
                     ),
-                  Padding(padding: const EdgeInsets.only(top: 24), child: Text(_status(), style: inter(T.fsMeta, color: C.text2, height: 1.35))),
+                  Padding(padding: const EdgeInsets.only(top: 24), child: OrielText(_status(), style: inter(T.fsMeta, color: C.text2, height: 1.35))),
                   const Padding(padding: EdgeInsets.only(top: 22), child: _Bar()),
                 ],
               ]),

@@ -5,7 +5,20 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+
+import 'config.dart';
+import 'data.dart';
+import 'fonts.dart';
+import 'frame.dart';
+import 'i18n.dart';
+import 'keys.dart';
+import 'nav.dart';
+import 'player/playback.dart';
 import 'player/view.dart';
+import 'prefs.dart';
+import 'router.dart';
 import 'screens/address.dart';
 import 'screens/osd.dart';
 import 'screens/screens.dart';
@@ -13,7 +26,11 @@ import 'screens/screensaver.dart';
 import 'screens/signin.dart';
 import 'screens/splash.dart';
 import 'screens/users.dart';
-import 'ui.dart';
+import 'session.dart';
+import 'theme.dart';
+import 'widgets/dialog.dart';
+import 'widgets/rail.dart';
+import 'widgets/text.dart';
 
 /// Image loads use the same certificates as the server's API.
 class _OrielHttpOverrides extends HttpOverrides {
@@ -216,7 +233,7 @@ class _OrielAppState extends State<OrielApp> {
                           constraints: const BoxConstraints(maxWidth: 1400),
                           padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 32),
                           decoration: BoxDecoration(color: C.bgRaise2, borderRadius: BorderRadius.circular(D.radius)),
-                          child: Text(m, style: inter(T.fsMeta, color: C.text, height: 1.35)),
+                          child: OrielText(m, style: inter(T.fsMeta, color: C.text, height: 1.35)),
                         ),
                       ),
               ),
@@ -224,7 +241,7 @@ class _OrielAppState extends State<OrielApp> {
             ValueListenableBuilder(
               valueListenable: exitAsked,
               builder: (_, asked, _) => asked && browse
-                  ? Dialog(
+                  ? OrielDialog(
                       title: t('exit.title'),
                       body: t('exit.body'),
                       choices: [DialogChoice(t('action.stay'), () => answerExit(false)), DialogChoice(t('action.exit'), () => answerExit(true))],
@@ -237,7 +254,7 @@ class _OrielAppState extends State<OrielApp> {
             ListenableBuilder(
               listenable: _fontsOffer,
               builder: (_, _) => fontsOffered && session.phase == Phase.ready && homeReady.value && browse && !exitAsked.value
-                  ? Dialog(
+                  ? OrielDialog(
                       title: t('fonts.offerTitle'),
                       body: t('fonts.offerBody', {'size': fontsSize()}),
                       choices: [DialogChoice(t('action.notNow'), () => answerFonts(false)), DialogChoice(t('action.download'), () => answerFonts(true))],

@@ -13,7 +13,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
-import 'package:oriel_media/oriel_media.dart' hide Stream;
+import 'package:oriel_media/oriel_media.dart';
 
 import 'actions.dart';
 import 'config.dart';
@@ -131,9 +131,10 @@ class Session with ChangeNotifier {
     log('session: $e');
     phase = Phase.error;
     error = switch (e) {
+      SessionMessage(:final message) => message,
       ServerError(:final status) => t('start.httpError', {'status': status}),
       Offline() => t('start.offline'),
-      _ => e.toString().replaceFirst('Exception: ', ''),
+      _ => '$e',
     };
     changed();
   }
@@ -356,7 +357,7 @@ class Session with ChangeNotifier {
         if (attempt != _attempt) return;
         servers = list;
       }
-      if (servers.isEmpty) throw Exception(t('start.noServer', {'user': profile.name}));
+      if (servers.isEmpty) throw SessionMessage(t('start.noServer', {'user': profile.name}));
       final server = want != null ? await _connectTo(a, want, attempt) : await _connectFirst(a, a.savedServer(), attempt);
       if (attempt != _attempt) return;
       if (want != null) {
@@ -372,7 +373,7 @@ class Session with ChangeNotifier {
       if (attempt != _attempt) return;
       final (loadedLibraries, loadedPlaylists) = await (
         server.libraries(),
-        server.playlists(const Page(0, 0)).then((p) => p.total, onError: (_) => 0),
+        server.playlists(const PageRange(0, 0)).then((p) => p.total, onError: (_) => 0),
       ).wait;
       if (attempt != _attempt) return;
       _provider = server;
@@ -396,7 +397,7 @@ class Session with ChangeNotifier {
 
   Future<Provider> _connectTo(Account a, String id, int attempt) async {
     final choice = servers.where((s) => s.id == id).firstOrNull;
-    if (choice == null) throw Exception(t('start.serverGone'));
+    if (choice == null) throw SessionMessage(t('start.serverGone'));
     if (attempt == _attempt) {
       serverId = id;
       connectingTo = choice.name;
@@ -405,7 +406,7 @@ class Session with ChangeNotifier {
     try {
       return await a.connect(id);
     } on Unreachable {
-      throw Exception(t('start.notAnswering', {'server': choice.name}));
+      throw SessionMessage(t('start.notAnswering', {'server': choice.name}));
     }
   }
 
@@ -435,7 +436,7 @@ class Session with ChangeNotifier {
         return found;
       }
     }
-    throw Exception(t('start.noneAnswering', {'servers': order.map((s) => s.name).join(', ')}));
+    throw SessionMessage(t('start.noneAnswering', {'servers': order.map((s) => s.name).join(', ')}));
   }
 
   @override

@@ -4,6 +4,7 @@
 
 import 'dart:convert';
 
+import 'package:oriel_kodi/oriel_kodi.dart' show withQueryParams;
 import 'package:oriel_media/oriel_media.dart';
 
 import 'client.dart';
@@ -29,7 +30,7 @@ Future<dynamic> get(Server server, String path, [Params params = const {}]) {
 ImageSource imageSource(Server server, ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) {
   final parts = ref.path.split('/');
   final index = parts.length == 4 ? '/${parts[2]}' : '';
-  return UrlImage(withParams('${server.address}/Items/${parts[0]}/Images/${parts[1]}$index', {
+  return UrlImage(withQueryParams('${server.address}/Items/${parts[0]}/Images/${parts[1]}$index', {
     'tag': parts.last,
     if (logo) ...{'maxWidth': w, 'maxHeight': h} else ...{'fillWidth': w, 'fillHeight': h},
     'quality': 90,

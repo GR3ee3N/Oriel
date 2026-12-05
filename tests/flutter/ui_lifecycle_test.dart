@@ -63,10 +63,10 @@ class _ShowProvider extends Fake implements media.Provider {
   }
 
   @override
-  Future<List<media.Row>> related(String id) async => const [];
+  Future<List<media.MediaRow>> related(String id) async => const [];
 
   @override
-  Future<List<media.Row>> home() async => const [];
+  Future<List<media.MediaRow>> home() async => const [];
 }
 
 class _OsdProvider extends Fake implements media.Provider {
@@ -79,7 +79,7 @@ class _OsdProvider extends Fake implements media.Provider {
   media.ImageSource? image(media.ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => null;
 
   @override
-  Future<List<media.Row>> home() async => const [];
+  Future<List<media.MediaRow>> home() async => const [];
 }
 
 class _OsdPlayback extends Fake implements media.PlaybackBackend {
@@ -120,13 +120,13 @@ class _SessionProvider extends Fake implements media.Provider {
   Future<List<media.Library>> libraries() => onLibraries();
 
   @override
-  Future<media.Paged<media.Item>> playlists([media.Page? page]) async => const media.Paged(0, []);
+  Future<media.Paged<media.Item>> playlists([media.PageRange? page]) async => const media.Paged(0, []);
 
   @override
   Future<media.Item?> item(String id) => onItem?.call(id) ?? Future.value(null);
 
   @override
-  Future<List<media.Row>> home() async => const [];
+  Future<List<media.MediaRow>> home() async => const [];
 
   @override
   media.ImageSource? image(media.ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => null;
@@ -439,7 +439,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1920, 1080));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      media.Frame? nextFrame = media.Frame(bytes: _FakeBundle._png);
+      media.Frame? nextFrame = media.BytesFrame(_FakeBundle._png);
       final fakeProvider = _OsdProvider(_OsdPlayback((_, _) async => _StaticThumbs(() => nextFrame)));
       session.setProvider(fakeProvider);
       addTearDown(() {
@@ -654,7 +654,7 @@ void main() {
       // not underneath Exit's OverlayPortal.
       exitAsked.value = true;
       await tester.pump();
-      expect(find.byType(Dialog), findsOneWidget);
+      expect(find.byType(OrielDialog), findsOneWidget);
       await tester.pump(const Duration(milliseconds: 700));
       expect(find.byType(Screensaver), findsOneWidget);
 

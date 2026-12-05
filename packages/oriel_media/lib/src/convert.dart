@@ -4,6 +4,24 @@ import 'dart:math';
 
 import 'model.dart';
 
+typedef Json = Map<String, dynamic>;
+
+List<Json> jsonList(Object? v) => [for (final e in (v as List? ?? const [])) e as Json];
+
+int? jsonInt(Object? v) => v is num ? v.toInt() : (v is String ? int.tryParse(v) : null);
+
+const _codecs = {
+  'subrip': 'srt',
+  'hdmv_pgs_subtitle': 'pgs',
+  'pgssub': 'pgs',
+  'dvdsub': 'vobsub',
+  'dvbsub': 'dvb',
+  'dts': 'dca',
+};
+
+/// Map backend codec aliases to FFmpeg names as the interface uses them.
+String? normalizeCodec(Object? c) => c is String && c.isNotEmpty ? _codecs[c.toLowerCase()] ?? c.toLowerCase() : null;
+
 const _layouts = {1: '1.0', 2: '2.0', 6: '5.1', 7: '6.1', 8: '7.1'};
 
 /// The layout for a channel count, such as '5.1' for 6; other counts read
@@ -34,9 +52,35 @@ final _trailingSlashes = RegExp(r'/+$');
 final _httpScheme = RegExp(r'^https?://', caseSensitive: false);
 final _portSuffix = RegExp(r':\d+$');
 
+final _atmos = RegExp(r'\batmos\b', caseSensitive: false);
+final _dtsx = RegExp('dts:x', caseSensitive: false);
+final _dtsMa = RegExp(r'\bma\b', caseSensitive: false);
+final _dtsHra = RegExp(r'\bhra\b', caseSensitive: false);
+
+bool isAtmos(String text) => _atmos.hasMatch(text);
+bool isDtsX(String text) => _dtsx.hasMatch(text);
+
+DtsHd? dtsHdOf(String? codec, String profile) {
+  final dts = codec == 'dca' || codec == 'dca-ma' || codec == 'dts';
+  if (!dts) return null;
+  if (codec == 'dca-ma' || _dtsMa.hasMatch(profile)) return DtsHd.ma;
+  if (_dtsHra.hasMatch(profile)) return DtsHd.hra;
+  return null;
+}
+
 /// A track language as the interface uses it: ISO 639-2 codes become their
 /// two-letter tags; other codes stay as they are.
 String languageTag(String code) => _languages[code.toLowerCase()] ?? code;
+
+/// Normalize a language code, returning null for missing or undetermined values.
+String? cleanLanguageTag(Object? code) {
+  if (code is! String) return null;
+  final trimmed = code.trim();
+  if (trimmed.isEmpty) return null;
+  final lower = trimmed.toLowerCase();
+  if (lower == 'und' || lower == 'unknown') return null;
+  return languageTag(trimmed);
+}
 
 /// "FSK-16" and "DE-16" are German ratings; others, such as "PG-13" or
 /// "TV-14", stay as they are.
@@ -61,11 +105,11 @@ int compareNatural(String a, String b) {
   return x.length.compareTo(y.length);
 }
 
-/// One kind, or 'mixed', as rows name what they hold.
-String rowType(List<Item> items) => items.isNotEmpty && items.every((i) => i.kind == items.first.kind) ? items.first.kind.name : 'mixed';
+/// One kind, or null when empty or mixed.
+Kind? rowType(List<Item> items) => items.isNotEmpty && items.every((i) => i.kind == items.first.kind) ? items.first.kind : null;
 
 /// A row of items, typed by what it holds.
-Row rowOf(String id, String title, List<Item> items) => Row(id: id, title: title, type: rowType(items), items: items);
+MediaRow rowOf(String id, String title, List<Item> items) => MediaRow(id: id, title: title, type: rowType(items), items: items);
 
 /// Whether a server's host is on the box's own network, which selects the
 /// local playback quality.

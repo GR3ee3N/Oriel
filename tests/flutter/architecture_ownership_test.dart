@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/widgets.dart' hide Text;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oriel_jellyfin/src/api.dart' as jf_api;
 import 'package:oriel_jellyfin/src/client.dart' as jf_client;

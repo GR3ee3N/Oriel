@@ -3,8 +3,21 @@
 
 import 'dart:async';
 
-import '../ui.dart';
-import 'library.dart' show PageHead;
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../data.dart';
+import '../frame.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/keyboard.dart';
+import '../widgets/page_head.dart';
+import '../widgets/text.dart';
 
 const _keys = 'abcdefghijklmnopqrstuvwxyz1234567890.:/-';
 
@@ -78,21 +91,31 @@ class _AddressState extends State<Address> {
       await step();
     } catch (e) {
       log('address: $e');
-      if (mounted) setState(() => error = e.toString().replaceFirst('Exception: ', ''));
+      if (mounted) {
+        setState(() => error = e is SessionMessage ? e.message : '$e');
+      }
     } finally {
       if (mounted) setState(() => busy = false);
     }
   }
 
-  void _type(String k) {
-    if (k == 'go') {
-      if (text.trim().isNotEmpty) _attempt(() => session.setAddress(text));
-      return;
-    }
-    setState(() {
-      error = '';
-      text = switch (k) { 'del' => text.isEmpty ? '' : text.substring(0, text.length - 1), 'clear' => '', _ => text + k };
-    });
+  void _insert(String char) => setState(() {
+        error = '';
+        text += char;
+      });
+
+  void _delete() => setState(() {
+        error = '';
+        text = text.isEmpty ? '' : text.substring(0, text.length - 1);
+      });
+
+  void _clear() => setState(() {
+        error = '';
+        text = '';
+      });
+
+  void _submit() {
+    if (text.trim().isNotEmpty) _attempt(() => session.setAddress(text));
   }
 
   @override
@@ -111,10 +134,10 @@ class _AddressState extends State<Address> {
           const SizedBox(height: 20),
           KeyGrid(keys: [
             for (final k in _keys.split(''))
-              KeyCap(k, () => _type(k), autofocus: k == 'a', onEntry: k == 'a' ? (e) => _firstKey = e : null),
-            KeyCap(t('search.delete'), () => _type('del'), wide: true),
-            KeyCap(t('search.clear'), () => _type('clear'), wide: true),
-            KeyCap(t('address.connect'), () => _type('go'), wide: true),
+              KeyCap(k, () => _insert(k), autofocus: k == 'a', onEntry: k == 'a' ? (e) => _firstKey = e : null),
+            KeyCap(t('search.delete'), _delete, wide: true),
+            KeyCap(t('search.clear'), _clear, wide: true),
+            KeyCap(t('address.connect'), _submit, wide: true),
           ]),
         ]),
       ),
@@ -124,7 +147,7 @@ class _AddressState extends State<Address> {
         width: 900,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (servers.isNotEmpty) ...[
-            Text(t('address.found'), style: inter(T.meta, weight: FontWeight.w600, color: C.ink2)),
+            OrielText(t('address.found'), style: inter(T.meta, weight: FontWeight.w600, color: C.ink2)),
             for (final (i, server) in servers.indexed)
               Padding(
                 padding: const EdgeInsets.only(top: 14),
@@ -139,7 +162,7 @@ class _AddressState extends State<Address> {
               ),
             const SizedBox(height: 44),
           ],
-          Text(
+          OrielText(
             busy ? t('address.checking') : (error.isNotEmpty ? error : t(servers.isNotEmpty ? 'address.typeHint' : 'address.hint')),
             style: inter(T.heading, weight: w650, height: 1.2),
           ),

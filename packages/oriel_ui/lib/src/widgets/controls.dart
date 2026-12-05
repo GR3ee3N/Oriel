@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:flutter/widgets.dart' hide Icon, Route, Page, Hero, Text;
+import 'package:flutter/widgets.dart';
 import 'package:oriel_media/oriel_media.dart' show UrlImage;
 
 import '../nav.dart';
@@ -102,12 +102,12 @@ class Button extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                if (icon != null) Icon(icon!, size: small ? 24 : 28, color: fg),
+                if (icon != null) OrielIcon(icon!, size: small ? 24 : 28, color: fg),
                 if (icon != null && showLabel) const SizedBox(width: 14),
-                if (showLabel) Text(label!, style: inter(small ? T.caption : T.meta, weight: w650, color: fg)),
+                if (showLabel) OrielText(label!, style: inter(small ? T.caption : T.meta, weight: w650, color: fg)),
                 if (sub != null && showLabel) ...[
                   const SizedBox(width: 14),
-                  Text(sub!, style: inter(small ? T.caption : T.meta, weight: FontWeight.w500, color: fade(focused ? C.accentText.withValues(alpha: 0.75) : C.ink2))),
+                  OrielText(sub!, style: inter(small ? T.caption : T.meta, weight: FontWeight.w500, color: fade(focused ? C.accentText.withValues(alpha: 0.75) : C.ink2))),
                 ],
               ],
             ),
@@ -143,13 +143,13 @@ class Chip extends StatelessWidget {
               border: Border.all(width: 2, color: focused || on ? a : const Color(0x2effffff)),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              if (icon != null) ...[Icon(icon!, size: 24, color: focused ? C.accentText : C.ink2), const SizedBox(width: 12)],
-              if (label != null) Text(label!, style: inter(T.caption, color: focused ? C.accentText : C.ink2)),
+              if (icon != null) ...[OrielIcon(icon!, size: 24, color: focused ? C.accentText : C.ink2), const SizedBox(width: 12)],
+              if (label != null) OrielText(label!, style: inter(T.caption, color: focused ? C.accentText : C.ink2)),
               if (label != null && value != null) const SizedBox(width: 12),
               if (value != null)
                 ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 520),
-                  child: Text(value!, maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.caption, weight: FontWeight.w600, color: focused ? C.accentText : C.ink)),
+                  child: OrielText(value!, maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.caption, weight: FontWeight.w600, color: focused ? C.accentText : C.ink)),
                 ),
             ]),
           );
@@ -181,10 +181,10 @@ class TabButton extends StatelessWidget {
             decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(26)),
             child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
               Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(label, style: inter(T.meta, weight: FontWeight.w600, color: focused ? C.accentText : (active ? C.ink : C.ink2))),
+                OrielText(label, style: inter(T.meta, weight: FontWeight.w600, color: focused ? C.accentText : (active ? C.ink : C.ink2))),
                 if (count != null) ...[
                   const SizedBox(width: 10),
-                  Text(count!, style: inter(20, weight: FontWeight.w600, color: focused ? C.accentText.withValues(alpha: 0.7) : C.ink3)),
+                  OrielText(count!, style: inter(20, weight: FontWeight.w600, color: focused ? C.accentText.withValues(alpha: 0.7) : C.ink3)),
                 ],
               ]),
               if (active && !focused) Positioned(left: 0, right: 0, bottom: 2, child: Container(height: 4, decoration: BoxDecoration(color: a, borderRadius: BorderRadius.circular(2)))),
@@ -207,9 +207,9 @@ class Message extends StatelessWidget {
         width: 900,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
           // The page sets the icon on a line of body text, whose descent adds 8px under it.
-          if (showIcon) ...[Icon(icon, size: 64, color: C.ink3), const SizedBox(height: 32)],
-          Text(title, style: inter(T.heading, weight: w650, height: 1.15)),
-          if (body != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(body!, style: inter(T.meta, color: C.ink2, height: 1.5))),
+          if (showIcon) ...[OrielIcon(icon, size: 64, color: C.ink3), const SizedBox(height: 32)],
+          OrielText(title, style: inter(T.heading, weight: w650, height: 1.15)),
+          if (body != null) Padding(padding: const EdgeInsets.only(top: 10), child: OrielText(body!, style: inter(T.meta, color: C.ink2, height: 1.5))),
           if (children.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 32), child: Row(spacing: 18, children: children)),
         ]),
       );
@@ -229,7 +229,7 @@ class Avatar extends StatelessWidget {
         child: DecoratedBox(
           decoration: BoxDecoration(color: color, shape: BoxShape.circle),
           child: Stack(fit: StackFit.expand, children: [
-            Center(child: Text((name ?? '').characters.firstOrNull?.toUpperCase() ?? '', style: inter(fontSize, weight: w750, color: C.ink))),
+            Center(child: OrielText((name ?? '').characters.firstOrNull?.toUpperCase() ?? '', style: inter(fontSize, weight: w750, color: C.ink))),
             if (photo != null) RoundedNetImage(UrlImage(photo!), radius: size / 2),
           ]),
         ),

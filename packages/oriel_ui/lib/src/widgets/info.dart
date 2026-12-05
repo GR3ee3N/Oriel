@@ -3,9 +3,16 @@
 // bottom of a fixed-height header, so metadata stays in place when the item
 // changes.
 
-import 'package:flutter/widgets.dart' as w show Text;
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
 
-import '../ui.dart';
+import '../format.dart';
+import '../i18n.dart';
+import '../session.dart';
+import '../spoilers.dart';
+import '../theme.dart';
+import 'image.dart';
+import 'text.dart';
 
 const _logoW = 720, _logoH = 240;
 
@@ -23,17 +30,19 @@ Future<ImageSource?> logoReady(Item? item, [int wait = 500]) async {
   return within(preload(source).then((_) => source), wait);
 }
 
-/// Nonempty metadata values separated by dots, with an accent value at the end.
+/// Nonempty metadata values separated by dots, with an optional trailing widget
+/// and accent value at the end.
 class Meta {
-  const Meta(this.parts, [this.accent]);
+  const Meta(this.parts, [this.accent, this.trailing]);
 
-  /// Strings or widgets; null, empty and zero values are left out.
-  final List<Object?> parts;
+  /// Text segments; empty strings are left out.
+  final List<String> parts;
   final String? accent;
+  final Widget? trailing;
 
-  List<Object> get shown => [
+  List<String> get shown => [
         for (final p in parts)
-          if (p != null && p != '' && p != 0 && p != false) p,
+          if (p.isNotEmpty) p,
       ];
 }
 
@@ -44,11 +53,16 @@ Meta metaFor(Item item, [bool showRemaining = true]) {
   if (item.kind == Kind.episode) return Meta([episodeCode(item), clean(episodeTitle(item)), duration(item.duration)], left);
   if (item.kind == Kind.season) {
     final total = item.episodes?.total ?? 0;
-    return Meta([clean(item.title), total > 0 ? t('count.episodes', {'n': total}) : null, item.showYear], left);
+    return Meta([clean(item.title), if (total > 0) t('count.episodes', {'n': total}), if (item.showYear case final y? when y != 0) '$y'], left);
   }
   final length = item.kind == Kind.show ? seasonCount(item) : duration(item.duration);
   final rating = item.audienceRating;
-  return Meta([item.year, length, ageRating(item.ageRating), rating != null && rating > 0 ? '★ ${rating.toStringAsFixed(1)}' : null], left);
+  return Meta([
+    if (item.year case final y? when y != 0) '$y',
+    length,
+    ageRating(item.ageRating),
+    if (rating != null && rating > 0) '★ ${rating.toStringAsFixed(1)}',
+  ], left);
 }
 
 class MetaLine extends StatelessWidget {
@@ -61,24 +75,30 @@ class MetaLine extends StatelessWidget {
     final style = inter(T.meta, color: C.ink2);
     final dot = inter(T.meta, color: C.ink3);
     final accent = meta.accent;
+    final trailing = meta.trailing;
     final spans = <InlineSpan>[
       for (final (i, p) in parts.indexed) ...[
         if (i > 0)
           WidgetSpan(
             alignment: PlaceholderAlignment.middle,
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: Text('·', style: dot)),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: OrielText('·', style: dot)),
           ),
-        if (p is Widget)
-          WidgetSpan(alignment: PlaceholderAlignment.middle, child: p)
-        else
-          TextSpan(text: '$p', style: TextFonts.resolve(context, '$p', style)),
+        TextSpan(text: p, style: TextFonts.resolve(context, p, style)),
+      ],
+      if (trailing != null) ...[
+        if (parts.isNotEmpty)
+          WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: OrielText('·', style: dot)),
+          ),
+        WidgetSpan(alignment: PlaceholderAlignment.middle, child: trailing),
       ],
       if (accent != null && accent.isNotEmpty) ...[
-        if (parts.isNotEmpty) const WidgetSpan(child: SizedBox(width: 28)),
+        if (parts.isNotEmpty || trailing != null) const WidgetSpan(child: SizedBox(width: 28)),
         TextSpan(text: accent, style: TextFonts.resolve(context, accent, inter(T.meta, weight: FontWeight.w600, color: AppTheme.of(context).accent))),
       ],
     ];
-    return w.Text.rich(
+    return Text.rich(
       TextSpan(style: style, children: spans),
       maxLines: 1,
       softWrap: false,
@@ -102,7 +122,7 @@ class Badges extends StatelessWidget {
               border: Border.all(color: const Color(0xffffffff).withValues(alpha: 0x6b / 255 * opacity), width: 2),
             ),
             alignment: Alignment.center,
-            child: Text(b, style: inter(T.label, weight: FontWeight.w700, color: C.ink.withValues(alpha: opacity), letterSpacing: T.label * 0.02)),
+            child: OrielText(b, style: inter(T.label, weight: FontWeight.w700, color: C.ink.withValues(alpha: opacity), letterSpacing: T.label * 0.02)),
           ),
       ]);
 
@@ -131,7 +151,7 @@ class InfoTitle extends StatelessWidget {
     final s = size * (n > 40 ? 0.62 : (n > 24 ? 0.78 : 1));
     return Transform.translate(
       offset: Offset(0, s * 0.075),
-      child: Text(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: inter(s, weight: w750, height: 1.2, letterSpacing: -0.015 * s)),
+      child: OrielText(text, maxLines: 2, overflow: TextOverflow.ellipsis, style: inter(s, weight: w750, height: 1.2, letterSpacing: -0.015 * s)),
     );
   }
 }
@@ -149,7 +169,8 @@ class Logo extends StatelessWidget {
     if (url == null) return text;
     return ConstrainedBox(
       constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
-      child: Image(image: imageProvider(url!),
+      child: Image(
+        image: imageProvider(url!),
         key: ValueKey(url!.cacheKey),
         fit: BoxFit.contain,
         alignment: Alignment.bottomLeft,
@@ -213,7 +234,7 @@ class Info extends StatelessWidget {
           padding: const EdgeInsets.only(top: 14),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 840),
-            child: Text(clean(summary), maxLines: summaryLines ?? (hero ? 2 : 3), overflow: TextOverflow.ellipsis, style: inter(T.meta, height: 1.5, color: C.ink2)),
+            child: OrielText(clean(summary), maxLines: summaryLines ?? (hero ? 2 : 3), overflow: TextOverflow.ellipsis, style: inter(T.meta, height: 1.5, color: C.ink2)),
           ),
         ),
       ...children,

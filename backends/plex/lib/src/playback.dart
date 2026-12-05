@@ -81,11 +81,11 @@ class PlexPlayback implements PlaybackBackend {
   }
 
   @override
-  Future<Stream> stream({required Item item, required int version, required String session, required int at, required bool direct, required Quality quality, List<String>? decoders, required int audio, required int subtitle}) async {
+  Future<MediaStream> stream({required Item item, required int version, required String session, required int at, required bool direct, required Quality quality, List<String>? decoders, required int audio, required int subtitle}) async {
     final (v, part) = _file(item, version);
     if (!direct) {
       final t = await _transcode(item.id, session, at / 1000, quality, decoders, version);
-      return Stream(path: t.path, burnt: t.burnt, note: t.decision);
+      return MediaStream(path: t.path, burnt: t.burnt, note: t.decision);
     }
     // A session keeps Plex from ending this stream when the user opens another
     // file. A declined decision does not prevent Kodi from requesting the file.
@@ -95,7 +95,7 @@ class PlexPlayback implements PlaybackBackend {
     } catch (e) {
       declined = '$e';
     }
-    return Stream(path: sessionPath(part.path, session), burnt: false, note: declined != null ? 'Plex declined the direct play: $declined' : '');
+    return MediaStream(path: sessionPath(part.path, session), burnt: false, note: declined != null ? 'Plex declined the direct play: $declined' : '');
   }
 
   Future<({String path, bool burnt, String decision})> _transcode(String ratingKey, String session, double offset, Quality q, List<String>? decoders, int mediaIndex) async {
@@ -260,6 +260,6 @@ class Bif implements Thumbs {
     final end = _index.getUint32((lo + 1) * 8 + 4, Endian.little);
     if (start < 64 + _index.lengthInBytes || end <= start || end > _data.length) return null;
     // The image cache can keep this JPEG after playback releases the BIF file.
-    return Frame(bytes: _data.sublist(start, end));
+    return BytesFrame(_data.sublist(start, end));
   }
 }

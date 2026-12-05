@@ -3,43 +3,88 @@
 // its settings; Right enters them and Left returns. A setting opens a panel
 // of choices.
 
-import '../ui.dart';
-import 'library.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
 
-class _Setting {
-  _Setting.choice({required this.label, this.hint, required this.value, this.swatch, required List<PanelOption<Object>> Function() options, required Object Function() selected, required void Function(Object) onChoose})
-      : options = options,
-        selected = selected,
-        onChoose = onChoose,
-        onSelect = null;
-  _Setting.action({required this.label, this.hint, String Function()? value, this.onSelect})
-      : value = value ?? (() => ''),
-        swatch = null,
-        options = null,
-        selected = null,
-        onChoose = null;
+import '../config.dart';
+import '../data.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../prefs.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/dialog.dart';
+import '../widgets/page_head.dart';
+import '../widgets/panel.dart';
+import '../widgets/rail.dart';
+import '../widgets/status.dart';
+import '../widgets/text.dart';
 
+sealed class _Setting {
+  const _Setting({required this.label, this.hint});
   final String label;
   final String? hint;
-  final String Function() value;
-  final Color Function()? swatch;
-  final List<PanelOption<Object>> Function()? options;
-  final Object Function()? selected;
-  final void Function(Object)? onChoose;
-  final void Function()? onSelect;
-
-  bool get isChoice => options != null;
+  String get displayValue;
+  Color? get displaySwatch => null;
 }
 
-_Setting _onOff(String label, String hint, bool Function() get, void Function(bool) set, [List<String>? names]) {
+class _ChoiceSetting<V extends Object> extends _Setting {
+  const _ChoiceSetting({
+    required super.label,
+    super.hint,
+    required this.value,
+    this.swatch,
+    required this.options,
+    required this.selected,
+    required this.onChoose,
+  });
+
+  final String Function() value;
+  final Color Function()? swatch;
+  final List<PanelOption<V>> Function() options;
+  final V Function() selected;
+  final void Function(V) onChoose;
+
+  @override
+  String get displayValue => value();
+
+  @override
+  Color? get displaySwatch => swatch?.call();
+
+  Widget buildPanel(VoidCallback onClose) => Panel<V>(
+        title: label,
+        hint: hint,
+        options: options(),
+        selected: selected(),
+        onChoose: (v) {
+          onClose();
+          onChoose(v);
+        },
+        onClose: onClose,
+      );
+}
+
+class _ActionSetting extends _Setting {
+  const _ActionSetting({required super.label, super.hint, this.value, this.onSelect});
+
+  final String Function()? value;
+  final VoidCallback? onSelect;
+
+  @override
+  String get displayValue => value?.call() ?? '';
+}
+
+_ChoiceSetting<bool> _onOff(String label, String hint, bool Function() get, void Function(bool) set, [List<String>? names]) {
   final n = names ?? [t('settings.off'), t('settings.on')];
-  return _Setting.choice(
+  return _ChoiceSetting<bool>(
     label: label,
     hint: hint.isEmpty ? null : hint,
     value: () => get() ? n[1] : n[0],
     options: () => [PanelOption(label: n[0], value: false), PanelOption(label: n[1], value: true)],
     selected: get,
-    onChoose: (v) => set(v as bool),
+    onChoose: set,
   );
 }
 
@@ -49,13 +94,13 @@ String _creditsLabel(CreditsMode m) => switch (m) {
       CreditsMode.auto => t('settings.automatically'),
     };
 
-_Setting _quality(String label, int Function() get, void Function(int) set) => _Setting.choice(
+_ChoiceSetting<int> _quality(String label, int Function() get, void Function(int) set) => _ChoiceSetting<int>(
       label: label,
       hint: t('settings.qualityHint'),
       value: () => qualityOf(get()).label,
       options: () => [for (final q in qualities) PanelOption(label: q.label, value: q.kbps)],
       selected: get,
-      onChoose: (kbps) => set(kbps as int),
+      onChoose: set,
     );
 
 String _fontsStatus() {
@@ -79,7 +124,7 @@ class Settings extends StatefulWidget {
 
 class _SettingsState extends State<Settings> {
   int category = 0;
-  _Setting? open;
+  _ChoiceSetting<Object>? open;
   bool leaving = false, removingFonts = false;
   final _categories = <int, FocusEntry>{};
 
@@ -113,32 +158,32 @@ class _SettingsState extends State<Settings> {
           _quality(t('settings.qualityLocal'), () => prefs.qualityLocal, prefs.setQualityLocal),
           _quality(t('settings.qualityRemote'), () => prefs.qualityRemote, prefs.setQualityRemote),
           _onOff(t('settings.skipIntros'), '', () => prefs.autoSkipIntro, prefs.setAutoSkipIntro, [t('settings.manually'), t('settings.automatically')]),
-          _Setting.choice(
+          _ChoiceSetting<CreditsMode>(
             label: t('settings.skipCredits'),
             value: () => _creditsLabel(prefs.skipCredits),
             options: () => [for (final m in CreditsMode.values) PanelOption(label: _creditsLabel(m), value: m)],
             selected: () => prefs.skipCredits,
-            onChoose: (mode) => prefs.setSkipCredits(mode as CreditsMode),
+            onChoose: prefs.setSkipCredits,
           ),
         ],
       ),
       (
         label: t('settings.appearance'),
         settings: [
-          _Setting.choice(
+          _ChoiceSetting<String>(
             label: t('settings.accent'),
             value: () => accentOf(prefs.accent).label,
             swatch: () => accentOf(prefs.accent).color,
             options: () => [for (final a in accents) PanelOption(label: a.label, value: a.id, swatch: a.color)],
             selected: () => prefs.accent,
-            onChoose: (id) => prefs.setAccent(id as String),
+            onChoose: prefs.setAccent,
           ),
           _onOff(t('settings.spoilers'), t('settings.spoilersHint'), () => prefs.hidesUnwatched(user?.id), (on) {
             if (user != null) prefs.setHidesUnwatched(user.id, on);
           }),
           _onOff(t('settings.motion'), t('settings.motionHint'), () => prefs.reduceMotion, prefs.setReduceMotion),
           if (fonts != null)
-            _Setting.action(
+            _ActionSetting(
               label: t('settings.fonts'),
               hint: t('settings.fontsHint', {'size': (fonts.size / 1e6).round()}),
               value: _fontsStatus,
@@ -156,24 +201,24 @@ class _SettingsState extends State<Settings> {
       (
         label: t('settings.account'),
         settings: [
-          _Setting.action(label: t('settings.profile'), value: () => session.user?.name ?? '', onSelect: session.multiUser ? session.changeUser : null),
+          _ActionSetting(label: t('settings.profile'), value: () => session.user?.name ?? '', onSelect: session.multiUser ? session.changeUser : null),
           if (session.servers.length > 1)
-            _Setting.choice(
+            _ChoiceSetting<String>(
               label: t('settings.server'),
               value: () => session.serverName ?? '',
-              options: () => [for (final o in session.serverOptions()) PanelOption<Object>(label: o.label, value: o.value)],
+              options: () => [for (final o in session.serverOptions()) PanelOption<String>(label: o.label, value: o.value)],
               selected: () => session.serverId ?? '',
-              onChoose: (id) => session.chooseServer(id as String),
+              onChoose: session.chooseServer,
             ),
           if (session.multiUser) _onOff(t('settings.autoSignIn'), t('settings.autoSignInHint'), () => prefs.autoSignIn, prefs.setAutoSignIn),
-          _Setting.action(label: t('action.signOut'), onSelect: () => setState(() => leaving = true)),
+          _ActionSetting(label: t('action.signOut'), onSelect: () => setState(() => leaving = true)),
         ],
       ),
       (
         label: t('settings.about'),
         settings: [
-          _Setting.action(label: t('settings.version'), value: () => '${appConfig.product} ${appConfig.version}'.trim()),
-          _Setting.action(label: t('settings.server'), hint: session.serverAddress, value: () => session.serverName ?? ''),
+          _ActionSetting(label: t('settings.version'), value: () => '${appConfig.product} ${appConfig.version}'.trim()),
+          _ActionSetting(label: t('settings.server'), hint: session.serverAddress, value: () => session.serverName ?? ''),
           _onOff(t('settings.debugLog'), t('settings.debugLogHint'), () => prefs.debugLog, prefs.setDebugLog),
         ],
       ),
@@ -181,10 +226,11 @@ class _SettingsState extends State<Settings> {
   }
 
   void _select(_Setting s) {
-    if (s.isChoice) {
-      setState(() => open = s);
-    } else {
-      s.onSelect?.call();
+    switch (s) {
+      case _ChoiceSetting<Object>():
+        setState(() => open = s);
+      case _ActionSetting(:final onSelect):
+        onSelect?.call();
     }
   }
 
@@ -216,7 +262,7 @@ class _SettingsState extends State<Settings> {
                     color: focused ? a : (i == category ? C.surface2 : null),
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  child: Text(c.label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : (i == category ? C.ink : C.ink2))),
+                  child: OrielText(c.label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : (i == category ? C.ink : C.ink2))),
                 );
               },
             ),
@@ -232,20 +278,9 @@ class _SettingsState extends State<Settings> {
       ),
       const Positioned(right: D.safeX, top: 64, child: Clock()),
       const Positioned.fill(child: Rail()),
-      if (o != null)
-        Panel<Object>(
-          title: o.label,
-          hint: o.hint,
-          options: o.options!(),
-          selected: o.selected!(),
-          onChoose: (v) {
-            setState(() => open = null);
-            o.onChoose!(v);
-          },
-          onClose: () => setState(() => open = null),
-        ),
+      if (o != null) o.buildPanel(() => setState(() => open = null)),
       if (leaving)
-        Dialog(
+        OrielDialog(
           title: t('action.signOut'),
           choices: [
             DialogChoice(t('action.cancel'), () => setState(() => leaving = false)),
@@ -254,7 +289,7 @@ class _SettingsState extends State<Settings> {
           onCancel: () => setState(() => leaving = false),
         ),
       if (removingFonts)
-        Dialog(
+        OrielDialog(
           title: t('fonts.removeTitle'),
           body: t('fonts.removeBody'),
           choices: [
@@ -288,7 +323,7 @@ class _SettingsState extends State<Settings> {
           final a = AppTheme.of(context).accent;
           final fg = focused ? C.accentText : C.ink;
           final dim = focused ? C.accentText : C.ink3;
-          final swatch = s.swatch?.call();
+          final swatch = s.displaySwatch;
           return Container(
             constraints: const BoxConstraints(minHeight: 84),
             padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
@@ -296,8 +331,8 @@ class _SettingsState extends State<Settings> {
             child: Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Text(s.label, style: inter(T.body, color: fg)),
-                  if (s.hint != null && s.hint!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: Text(s.hint!, style: inter(T.caption, color: dim))),
+                  OrielText(s.label, style: inter(T.body, color: fg)),
+                  if (s.hint != null && s.hint!.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 2), child: OrielText(s.hint!, style: inter(T.caption, color: dim))),
                 ]),
               ),
               const SizedBox(width: 40),
@@ -313,7 +348,7 @@ class _SettingsState extends State<Settings> {
                 ),
                 const SizedBox(width: 14),
               ],
-              Text(s.value(), maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w500, color: focused ? C.accentText : C.ink2)),
+              OrielText(s.displayValue, maxLines: 1, softWrap: false, style: inter(T.body, weight: FontWeight.w500, color: focused ? C.accentText : C.ink2)),
             ]),
           );
         },

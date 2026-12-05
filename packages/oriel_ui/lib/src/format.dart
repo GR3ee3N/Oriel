@@ -20,7 +20,7 @@ String clean(String? text) => (text ?? '').replaceAll(_invisible, '').replaceAll
 
 /// Oriel's title for a row it knows, such as "Up Next" for On Deck; other
 /// rows, including Kometa collections, keep the server's title.
-String hubTitle(Row row) => hasText('hub.${row.id}') ? t('hub.${row.id}') : clean(row.title);
+String hubTitle(MediaRow row) => hasText('hub.${row.id}') ? t('hub.${row.id}') : clean(row.title);
 
 /// Milliseconds as hours and minutes, e.g. "1 h 52 min" or "48 min".
 String duration(int? ms) {
@@ -84,7 +84,7 @@ String tileTitle(Item item) => clean(item.kind == Kind.episode || item.kind == K
 /// season or item count, or year with remaining time or duration.
 String tileSubtitle(Item item, {bool wide = false, String? title}) {
   final left = remaining(item);
-  String join(List<Object?> parts) => parts.where((p) => p != null && p != '' && p != 0).join(' · ');
+  String join(List<String> parts) => parts.where((p) => p.isNotEmpty).join(' · ');
   switch (item.kind) {
     case Kind.episode:
       return join([episodeCode(item), left.isNotEmpty ? left : clean(title ?? item.title)]);
@@ -95,7 +95,7 @@ String tileSubtitle(Item item, {bool wide = false, String? title}) {
     case Kind.collection || Kind.playlist:
       return (item.count ?? 0) > 0 ? t('count.items', {'n': item.count!}) : '';
     default:
-      return join([item.year, left.isNotEmpty ? left : duration(item.duration)]);
+      return join([if (item.year case final y? when y != 0) '$y', left.isNotEmpty ? left : duration(item.duration)]);
   }
 }
 

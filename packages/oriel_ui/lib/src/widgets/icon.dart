@@ -1,9 +1,10 @@
 // 24-unit vector icons for the browse and playback interfaces.
 
 import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
 
 /// Library icon: film strip for movies, screen for shows.
-String libraryIcon(String type) => type == 'movie' ? 'movie' : 'show';
+String libraryIcon(LibraryKind kind) => kind == LibraryKind.movie ? 'movie' : 'show';
 
 class _Shape {
   _Shape(this.path, {this.stroke = true, this.fill = false});
@@ -260,8 +261,8 @@ final _built = <String, List<_Shape>>{};
 
 List<_Shape> _shapes(String name) => _built.putIfAbsent(name, () => _builders[name]?.call() ?? const []);
 
-class Icon extends StatelessWidget {
-  const Icon(this.name, {super.key, this.size = 28, this.color, this.strokeWidth = 2});
+class OrielIcon extends StatelessWidget {
+  const OrielIcon(this.name, {super.key, this.size = 28, this.color, this.strokeWidth = 2});
   final String name;
   final double size;
   final Color? color;

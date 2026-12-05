@@ -1,4 +1,8 @@
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+
+import '../frame.dart';
+import '../nav.dart';
 
 /// Keep the page, its dialogs and the player controls in separate overlays.
 /// Kodi draws the video underneath both.

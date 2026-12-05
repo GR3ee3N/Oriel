@@ -476,7 +476,7 @@ class PlayerController extends ChangeNotifier {
       _lastReport = (state: null, at: 0);
       if (overtaken()) return;
     }
-    Future<Stream> stream(bool direct) => server.playback.stream(
+    Future<MediaStream> stream(bool direct) => server.playback.stream(
           item: p.item,
           version: p.version,
           session: p.id,
@@ -506,7 +506,7 @@ class PlayerController extends ChangeNotifier {
       });
       return;
     }
-    late Stream got;
+    late MediaStream got;
     try {
       got = await stream(false);
     } catch (e) {

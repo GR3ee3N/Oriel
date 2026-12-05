@@ -1,7 +1,9 @@
 // Blocks in the loaded page's geometry while it loads. They don't shimmer:
 // an animation costs a raster every frame on the boxes.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../theme.dart';
 
 class Block extends StatelessWidget {
   const Block({super.key, this.width, required this.height, this.top = 0});

@@ -2,14 +2,19 @@
 // in focus scopes of their own so Back restores their state; only the top
 // one shows.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../nav.dart';
+import '../router.dart';
+import '../session.dart';
 import 'home.dart';
 import 'library.dart';
 import 'lists.dart';
-import 'search.dart';
-import 'settings.dart';
 import 'movie.dart';
+import 'search.dart';
 import 'season.dart';
+import 'settings.dart';
 import 'show.dart';
 
 class Screens extends StatefulWidget {
@@ -44,7 +49,7 @@ class _ScreensState extends State<Screens> {
       );
 }
 
-Widget screenFor(Route r) => switch (r) {
+Widget screenFor(AppRoute r) => switch (r) {
       HomeRoute() => const Home(),
       MovieRoute(:final id) => Movie(id: id),
       LibraryRoute(:final section, :final title, :final type) => LibraryPage(section: section, title: title, type: type),
@@ -54,15 +59,14 @@ Widget screenFor(Route r) => switch (r) {
       PlaylistsRoute() => const Playlists(),
       RemoteRoute(:final guid, :final title) => Remote(guid: guid, title: title),
       PlaylistRoute(:final id, :final title) =>
-        Titles(title: title, listKey: id, load: (start, size) => session.provider.playlist(id, Page(start, size)), queue: (shuffle) => PlaylistSource(id, shuffle: shuffle)),
+        Titles(title: title, listKey: id, load: (start, size) => session.provider.playlist(id, PageRange(start, size)), queue: (shuffle) => PlaylistSource(id, shuffle: shuffle)),
       CollectionRoute(:final id, :final title) =>
-        Titles(title: title, listKey: id, load: (start, size) => session.provider.collection(id, Page(start, size)), queue: (shuffle) => CollectionSource(id, shuffle: shuffle)),
+        Titles(title: title, listKey: id, load: (start, size) => session.provider.collection(id, PageRange(start, size)), queue: (shuffle) => CollectionSource(id, shuffle: shuffle)),
       TitlesRoute(:final section, :final title, :final person, :final collection) => Titles(
           title: title,
           listKey: '$section/$person/$collection',
-          load: (start, size) => session.provider.titles(section, TitleQuery(sort: Sort.released, person: person, collection: collection), Page(start, size)),
+          load: (start, size) => session.provider.titles(section, TitleQuery(sort: Sort.released, person: person, collection: collection), PageRange(start, size)),
         ),
       ShowRoute(:final id) => ShowPage(id: id),
       SeasonRoute(:final show, :final season, :final episode) => Season(show: show, season: season, episode: episode),
     };
-

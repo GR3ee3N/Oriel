@@ -27,3 +27,12 @@ class Offline implements Exception {
   @override
   String toString() => message;
 }
+
+/// A failure whose [message] is already formatted for the user.
+class SessionMessage implements Exception {
+  const SessionMessage(this.message);
+  final String message;
+
+  @override
+  String toString() => message;
+}

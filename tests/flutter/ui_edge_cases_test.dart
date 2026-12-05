@@ -48,9 +48,9 @@ class _MemStore extends Fake implements Store {
 
 class _StubProvider extends Fake implements media.Provider {
   _StubProvider({this.onSearch, this.watchlist, this.onHome, this.onLibraryRows});
-  final Future<List<media.Row>> Function(String q)? onSearch;
-  final Future<List<media.Row>> Function()? onHome;
-  final Future<List<media.Row>> Function(String section)? onLibraryRows;
+  final Future<List<media.MediaRow>> Function(String q)? onSearch;
+  final Future<List<media.MediaRow>> Function()? onHome;
+  final Future<List<media.MediaRow>> Function(String section)? onLibraryRows;
 
   @override
   final media.Watchlist? watchlist;
@@ -59,22 +59,25 @@ class _StubProvider extends Fake implements media.Provider {
   media.ServerInfo get server => const media.ServerInfo(id: 'srv1', name: 'Home', address: 'http://127.0.0.1:8096', local: true);
 
   @override
+  media.Features get features => const media.Features(savedTracks: false, hdrFilter: false, collections: false);
+
+  @override
   media.ImageSource? image(media.ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => null;
 
   @override
-  Future<List<media.Row>> search(String query) => onSearch?.call(query) ?? Future.value(const []);
+  Future<List<media.MediaRow>> search(String query) => onSearch?.call(query) ?? Future.value(const []);
 
   @override
-  Future<List<media.Row>> home() => onHome?.call() ?? Future.value(const []);
+  Future<List<media.MediaRow>> home() => onHome?.call() ?? Future.value(const []);
 
   @override
-  Future<List<media.Row>> libraryRows(String section) => onLibraryRows?.call(section) ?? Future.value(const []);
+  Future<List<media.MediaRow>> libraryRows(String section) => onLibraryRows?.call(section) ?? Future.value(const []);
 
   @override
-  Future<media.Paged<media.Item>> titles(String section, media.TitleQuery query, [media.Page? page]) async => const media.Paged(0, []);
+  Future<media.Paged<media.Item>> titles(String section, media.TitleQuery query, [media.PageRange? page]) async => const media.Paged(0, []);
 
   @override
-  Future<media.Paged<media.Item>> Function(String section, [media.Page? page])? get collections => null;
+  Future<media.Paged<media.Item>> collections(String section, [media.PageRange? page]) async => const media.Paged(0, []);
 
   @override
   Future<media.Item?> item(String id) async => null;
@@ -282,8 +285,8 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
       final fake = _StubProvider(onSearch: (q) async => [
-            media.Row(id: 'r1', title: 'Other', type: 'playlist', items: [media.Item(id: 'p1', kind: media.Kind.playlist, title: 'P')]),
-            media.Row(id: 'r2', title: 'Movies', type: 'movie', items: [media.Item(id: 'm1', kind: media.Kind.movie, title: 'M')]),
+            media.MediaRow(id: 'r1', title: 'Other', type: media.Kind.playlist, items: [media.Item(id: 'p1', kind: media.Kind.playlist, title: 'P')]),
+            media.MediaRow(id: 'r2', title: 'Movies', type: media.Kind.movie, items: [media.Item(id: 'm1', kind: media.Kind.movie, title: 'M')]),
           ]);
       session.setProvider(fake);
       addTearDown(() => session.setProvider(null));
@@ -449,7 +452,7 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1920, 1080));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
-      final picsCompleter = Completer<List<media.Row>>();
+      final picsCompleter = Completer<List<media.MediaRow>>();
       session.setProvider(_StubProvider(
         onHome: () => picsCompleter.future,
         onLibraryRows: (_) => Future.error(StateError('down')),
@@ -459,7 +462,7 @@ void main() {
       // Library Recommended error shows Retry button.
       final key = '${session.user?.id}/${session.serverId}/sec1';
       prefs.saveLibraryState(key, const LibraryState(view: LibraryView.recommended));
-      await tester.pumpWidget(_wrap(const LibraryPage(section: 'sec1', title: 'Movies', type: 'movie')));
+      await tester.pumpWidget(_wrap(const LibraryPage(section: 'sec1', title: 'Movies', type: media.LibraryKind.movie)));
       await tester.pump();
       await tester.pump();
       expect(find.text(t('action.retry')), findsOneWidget);

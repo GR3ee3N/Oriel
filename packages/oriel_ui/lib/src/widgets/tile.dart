@@ -1,7 +1,7 @@
 // Artwork tiles with captions, progress, watched and unwatched-count marks.
 
-import 'package:flutter/widgets.dart' hide Icon, Route, Page, Hero, Text;
-import 'package:oriel_media/oriel_media.dart' hide Row;
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
 
 import '../actions.dart';
 import '../format.dart';
@@ -178,7 +178,7 @@ class Tile extends StatelessWidget {
         opacity: dim ? 0.42 : 1,
         fallback: Padding(
           padding: const EdgeInsets.all(20),
-          child: Center(child: Text(tileTitle(item), textAlign: TextAlign.center, style: inter(T.meta, weight: FontWeight.w600, color: C.ink2))),
+          child: Center(child: OrielText(tileTitle(item), textAlign: TextAlign.center, style: inter(T.meta, weight: FontWeight.w600, color: C.ink2))),
         ),
       ),
       if (p > 0)
@@ -212,7 +212,7 @@ class Tile extends StatelessWidget {
             height: 36,
             decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
             alignment: Alignment.center,
-            child: Icon('check', size: 22, color: accentColor, strokeWidth: 3),
+            child: OrielIcon('check', size: 22, color: accentColor, strokeWidth: 3),
           ),
         ),
       if (n > 0)
@@ -228,20 +228,20 @@ class Tile extends StatelessWidget {
               borderRadius: const BorderRadius.only(topRight: Radius.circular(D.rCard), bottomLeft: Radius.circular(D.rCard)),
             ),
             alignment: Alignment.center,
-            child: Text('$n', style: inter(T.label, weight: w750, color: C.accentText)),
+            child: OrielText('$n', style: inter(T.label, weight: w750, color: C.accentText)),
           ),
         ),
     ]);
   }
 
   Widget _caption((String, String) lines, bool focused) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(lines.$1,
+        OrielText(lines.$1,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             softWrap: false,
             style: inter(shape == TileShape.poster ? T.caption : T.meta, weight: FontWeight.w600, height: 1.3, color: focused ? C.ink : C.ink2)),
         const SizedBox(height: 2),
-        Text(lines.$2, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.caption, height: 1.35, color: focused ? C.ink2 : C.ink3)),
+        OrielText(lines.$2, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.caption, height: 1.35, color: focused ? C.ink2 : C.ink3)),
       ]);
 
   Widget _placeholder() {

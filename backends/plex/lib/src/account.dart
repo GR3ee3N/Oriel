@@ -100,7 +100,7 @@ class _PlexAccount implements Account {
           return;
         }
         if (cancel.cancelled) return;
-        if (account == null) throw Exception('plex.tv rejected the new sign-in');
+        if (account == null) throw const SessionMessage('plex.tv rejected the new sign-in');
         await _keep({'accountToken': token});
         if (cancel.cancelled) return;
         _account = account;
@@ -178,7 +178,7 @@ class _PlexAccount implements Account {
   Future<Provider> connect(String id) async {
     final resource = _resources.where((r) => r.clientIdentifier == id).firstOrNull;
     final who = _who;
-    if (resource == null || who == null) throw Exception(_t('start.serverGone'));
+    if (resource == null || who == null) throw SessionMessage(_t('start.serverGone'));
     final server = await connectTo(_client, resource, who.authToken);
     return _provider = PlexProvider(server, () => who.authToken);
   }

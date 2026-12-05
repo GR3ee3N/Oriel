@@ -505,7 +505,7 @@ void main() {
       expect(page.items.length, 1);
 
       final prov = silo_provider.SiloProvider(srv, (k, [v = const {}]) => k);
-      await prov.collections!('lib1');
+      await prov.collections('lib1');
       await prov.related('i1');
       expect(widthsSeen['collections'], isTrue);
       expect(widthsSeen['related'], isTrue);

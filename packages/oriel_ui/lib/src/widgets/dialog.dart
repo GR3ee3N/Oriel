@@ -4,7 +4,14 @@
 
 import 'dart:async';
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../frame.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../theme.dart';
+import 'controls.dart';
+import 'text.dart';
 
 /// Runs [onBack] for Back and holds focus in a scope of its own while
 /// mounted, returning it to the scope that was active before. With [portal]
@@ -76,8 +83,8 @@ class DialogChoice {
 
 /// Centred question with its choices in a row. The first choice has focus
 /// and should be the safe one; Back calls [onCancel].
-class Dialog extends StatelessWidget {
-  const Dialog({super.key, required this.title, this.body, required this.choices, required this.onCancel, this.wide = false});
+class OrielDialog extends StatelessWidget {
+  const OrielDialog({super.key, required this.title, this.body, required this.choices, required this.onCancel, this.wide = false});
   final String title;
   final String? body;
   final List<DialogChoice> choices;
@@ -98,13 +105,13 @@ class Dialog extends StatelessWidget {
               padding: const EdgeInsets.all(44),
               decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rPanel)),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                Text(title, style: inter(34, weight: FontWeight.w700, height: 1.15)),
+                OrielText(title, style: inter(34, weight: FontWeight.w700, height: 1.15)),
                 if (body != null && body!.isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(maxHeight: wide ? 600 : double.infinity),
-                      child: Text(body!, overflow: TextOverflow.fade, style: inter(T.meta, height: 1.5, color: C.ink2)),
+                      child: OrielText(body!, overflow: TextOverflow.fade, style: inter(T.meta, height: 1.5, color: C.ink2)),
                     ),
                   ),
                 const SizedBox(height: 36),
@@ -125,5 +132,5 @@ class Reader extends StatelessWidget {
   final void Function() onClose;
 
   @override
-  Widget build(BuildContext context) => Dialog(title: title, body: text, choices: [DialogChoice(t('action.close'), onClose)], onCancel: onClose, wide: true);
+  Widget build(BuildContext context) => OrielDialog(title: title, body: text, choices: [DialogChoice(t('action.close'), onClose)], onCancel: onClose, wide: true);
 }

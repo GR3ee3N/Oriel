@@ -5,7 +5,7 @@
 // people to pick from. The box saves the last profile and its unlock token.
 
 import 'package:oriel_kodi/oriel_kodi.dart';
-import 'package:oriel_media/oriel_media.dart' hide Stream;
+import 'package:oriel_media/oriel_media.dart';
 
 import 'client.dart';
 import 'discovery.dart' as discovery;
@@ -75,7 +75,7 @@ class _SiloAccount implements Account {
   /// The signed-in server, acting as [profile] when given.
   Server _signedIn([String? profile]) {
     final server = _server, login = _login;
-    if (server == null || login == null) throw Exception(_t('start.serverGone'));
+    if (server == null || login == null) throw SessionMessage(_t('start.serverGone'));
     return Server(server.address, server.id, server.name, login, profile: profile, profileToken: profile != null && profile == _savedUser ? _profileToken : null, client: _client);
   }
 
@@ -257,7 +257,7 @@ class _SiloAccount implements Account {
   Future<Profile> useAccount() async {
     final list = await _people();
     final only = list.where((p) => p['is_primary'] == true).firstOrNull ?? list.firstOrNull;
-    if (only == null) throw Exception(_t('start.noUser'));
+    if (only == null) throw SessionMessage(_t('start.noUser'));
     return _use(_profileOf(only, _signedIn()));
   }
 
@@ -291,12 +291,12 @@ class _SiloAccount implements Account {
         check = await _signedIn().send('POST', '/profiles/${profile.id}/verify-pin', body: {'pin': pin}) as Map;
       } on SiloError catch (e) {
         // A locked profile answers 429 until the lock ends.
-        if (e.status == 429) throw Exception(_t('start.pinLocked', {'user': profile.name}));
+        if (e.status == 429) throw SessionMessage(_t('start.pinLocked', {'user': profile.name}));
         rethrow;
       }
       if (check['valid'] != true) throw const ServerError(401, 'wrong PIN');
       token = check['profile_token'] as String?;
-      if (token == null || token.isEmpty) throw Exception(_t('start.pinFailed'));
+      if (token == null || token.isEmpty) throw SessionMessage(_t('start.pinFailed'));
     }
     return _use(profile, token);
   }
@@ -313,7 +313,7 @@ class _SiloAccount implements Account {
   @override
   Future<Provider> connect(String id) async {
     final current = _current;
-    if (_server == null || _login == null || current == null) throw Exception(_t('start.serverGone'));
+    if (_server == null || _login == null || current == null) throw SessionMessage(_t('start.serverGone'));
     return _provider = SiloProvider(_signedIn(current.id), _t, choices: _choices);
   }
 
@@ -330,12 +330,12 @@ class _Address implements AddressStep {
 
   @override
   Future<void> set(String text) async {
-    if (!await _a._reach(addressCandidates(text, 8090))) throw Exception(_a._t('address.notFound', {'address': text.trim()}));
+    if (!await _a._reach(addressCandidates(text, 8090))) throw SessionMessage(_a._t('address.notFound', {'address': text.trim()}));
   }
 
   @override
   Future<void> choose(FoundServer found) async {
-    if (!await _a._reach(found.addresses, found.id)) throw Exception(_a._t('start.notAnswering', {'server': found.name}));
+    if (!await _a._reach(found.addresses, found.id)) throw SessionMessage(_a._t('start.notAnswering', {'server': found.name}));
   }
 
   @override

@@ -1,6 +1,12 @@
 // Server data a screen shows, loaded again whenever browse data changes.
 
-import '../ui.dart';
+import 'package:flutter/foundation.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../data.dart';
+import '../session.dart';
+import 'info.dart';
 
 /// [fetch]'s result, fetched now and after each change to browse data. The
 /// last value stays while a reload runs, so the screen doesn't flash.

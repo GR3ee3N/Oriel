@@ -6,7 +6,19 @@
 // opens a destination. Back in the rail goes Home, or asks to exit on Home.
 // Select on the profile opens its account choices in a popup under it.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../data.dart';
+import '../format.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../router.dart';
+import '../session.dart';
+import '../theme.dart';
+import 'controls.dart';
+import 'dialog.dart';
+import 'icon.dart';
+import 'text.dart';
 
 final _rails = <String, bool Function()>{};
 
@@ -17,12 +29,7 @@ bool openRail() => _rails[top().scope]?.call() ?? false;
 class _Destination {
   const _Destination(this.label, this.icon, this.route);
   final String label, icon;
-  final Route route;
-}
-
-bool _sameRoot(Route a, Route b) {
-  if (a.runtimeType != b.runtimeType) return false;
-  return a is! LibraryRoute || (b is LibraryRoute && a.section == b.section);
+  final AppRoute route;
 }
 
 class Rail extends StatefulWidget {
@@ -133,11 +140,11 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
         _Destination(t('nav.search'), 'search', const SearchRoute()),
         _Destination(t('nav.home'), 'home', const HomeRoute()),
         if (session.hasProvider && session.provider.watchlist != null) _Destination(t('nav.watchlist'), 'watchlist', const WatchlistRoute()),
-        for (final s in session.libraries) _Destination(clean(s.title), libraryIcon(s.kind.name), LibraryRoute(s.id, clean(s.title), s.kind.name)),
+        for (final s in session.libraries) _Destination(clean(s.title), libraryIcon(s.kind), LibraryRoute(s.id, clean(s.title), s.kind)),
         if (session.playlists > 0) _Destination(t('nav.playlists'), 'playlist', const PlaylistsRoute()),
       ];
 
-  bool _active(_Destination d) => _sameRoot(root().route, d.route);
+  bool _active(_Destination d) => root().route == d.route;
 
   void _go(_Destination d) {
     if (_active(d)) return _leave();
@@ -170,8 +177,8 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
         onEntry: (e) => _entries[i] = e,
         onSelect: () => _go(d),
         onArrow: (dir) => _step(i, dir),
-        leading: (fg) => Icon(d.icon, size: 32, color: fg),
-        text: (fg) => Text(d.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg)),
+        leading: (fg) => OrielIcon(d.icon, size: 32, color: fg),
+        text: (fg) => OrielText(d.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg)),
       );
     }
 
@@ -207,8 +214,8 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
                   onArrow: (dir) => _step(0, dir),
                   leading: (_) => Avatar(name: user?.name, photo: user?.photo, size: 52, fontSize: 24),
                   text: (fg) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(user?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.body, weight: w650, color: fg, height: 1.25)),
-                    Text(
+                    OrielText(user?.name ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.body, weight: w650, color: fg, height: 1.25)),
+                    OrielText(
                       session.serverName ?? '',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -334,10 +341,10 @@ class _AccountMenu extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 16),
                     decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(32)),
                     child: Row(children: [
-                      Icon(o.icon, size: 32, color: fg),
+                      OrielIcon(o.icon, size: 32, color: fg),
                       const SizedBox(width: 22),
-                      Expanded(child: Text(o.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg))),
-                      if (o.selected) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
+                      Expanded(child: OrielText(o.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg))),
+                      if (o.selected) Padding(padding: const EdgeInsets.only(left: 16), child: OrielIcon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
                     ]),
                   );
                 },

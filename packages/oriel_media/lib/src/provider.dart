@@ -56,13 +56,16 @@ class MediaSource {
 /// What a server supports beyond the Provider's calls. Screens leave out
 /// what it lacks.
 class Features {
-  const Features({required this.hdrFilter, required this.savedTracks});
+  const Features({required this.hdrFilter, required this.savedTracks, this.collections = false});
 
   /// Titles can be filtered by HDR.
   final bool hdrFilter;
 
   /// Track choices are saved on the server, for every client that plays the title.
   final bool savedTracks;
+
+  /// Libraries list their own collections (false when collections span libraries).
+  final bool collections;
 }
 
 abstract interface class Provider {
@@ -77,14 +80,14 @@ abstract interface class Provider {
   void invalidate();
 
   /// The profile's home rows, such as Continue Watching and Recently Added.
-  Future<List<Row>> home();
+  Future<List<MediaRow>> home();
 
   /// Recommendation rows for one library, such as Top Unwatched.
-  Future<List<Row>> libraryRows(String library);
+  Future<List<MediaRow>> libraryRows(String library);
 
   /// An empty [library] means the whole server, for a person's titles when
   /// items don't name their library.
-  Future<Paged<Item>> titles(String library, TitleQuery q, [Page? page]);
+  Future<Paged<Item>> titles(String library, TitleQuery q, [PageRange? page]);
 
   /// Values a field can be filtered by, in the server's order.
   Future<List<Choice>> filterValues(String library, FilterField field);
@@ -92,12 +95,12 @@ abstract interface class Provider {
   /// Title counts by first character, for titles sorted by title.
   Future<List<({String key, int size})>> letters(String library, TitleQuery q);
 
-  /// A library's own collections, in the server's order; null when the
-  /// server's collections span its libraries.
-  Future<Paged<Item>> Function(String library, [Page? page])? get collections;
-  Future<Paged<Item>> collection(String id, [Page? page]);
-  Future<Paged<Item>> playlists([Page? page]);
-  Future<Paged<Item>> playlist(String id, [Page? page]);
+  /// A library's own collections, in the server's order; empty when
+  /// [Features.collections] is false.
+  Future<Paged<Item>> collections(String library, [PageRange? page]);
+  Future<Paged<Item>> collection(String id, [PageRange? page]);
+  Future<Paged<Item>> playlists([PageRange? page]);
+  Future<Paged<Item>> playlist(String id, [PageRange? page]);
 
   /// Full details: versions with their tracks, markers, chapters, extras,
   /// and a show's next episode.
@@ -107,8 +110,8 @@ abstract interface class Provider {
   Future<List<Item>> children(String id);
 
   /// Rows of titles like this one.
-  Future<List<Row>> related(String id);
-  Future<List<Row>> search(String text);
+  Future<List<MediaRow>> related(String id);
+  Future<List<MediaRow>> search(String text);
   Future<void> setWatched(String id, bool watched);
 
   /// A server image at w×h pixels, or null when none can be produced. [blur]
@@ -162,8 +165,8 @@ class QueueEntry {
 }
 
 /// A stream for Kodi to play: a server path, which the proxy authorises.
-class Stream {
-  const Stream({required this.path, required this.burnt, required this.note, this.offset, this.subtitleFile});
+class MediaStream {
+  const MediaStream({required this.path, required this.burnt, required this.note, this.offset, this.subtitleFile});
   final String path;
 
   /// Where the stream starts on the title's timeline, when the server says.
@@ -179,15 +182,25 @@ class Stream {
   final String note;
 }
 
-/// A scrub preview: an image, or one tile of a sheet of them.
-class Frame {
-  const Frame({this.url, this.headers, this.bytes, this.tile});
+typedef TileRect = ({int column, int row, int columns, int width, int height});
 
-  /// An image URL, or the JPEG itself for previews read from one file.
-  final String? url;
+/// A scrub preview: an encoded JPEG from a BIF file, or one tile of a trickplay sheet.
+sealed class Frame {
+  const Frame();
+}
+
+/// An encoded preview image already in memory (such as a Plex BIF frame).
+class BytesFrame extends Frame {
+  const BytesFrame(this.bytes);
+  final Uint8List bytes;
+}
+
+/// One tile from a server-hosted trickplay sprite sheet.
+class TileFrame extends Frame {
+  const TileFrame({required this.url, this.headers, required this.tile});
+  final String url;
   final Map<String, String>? headers;
-  final Uint8List? bytes;
-  final ({int column, int row, int columns, int width, int height})? tile;
+  final TileRect tile;
 }
 
 /// Scrub previews of one version.
@@ -203,7 +216,7 @@ enum PlayState { playing, paused, stopped }
 abstract interface class PlaybackBackend {
   Future<({Queue queue, QueueEntry first})> queue(QueueSource source);
   Future<Queue> around(String queue, [String? entry]);
-  Future<Stream> stream({
+  Future<MediaStream> stream({
     required Item item,
     required int version,
     required String session,

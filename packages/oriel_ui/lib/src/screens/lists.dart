@@ -2,9 +2,27 @@
 // a person's titles; the profile's playlists; its Watchlist; and a
 // Watchlist title the server doesn't have.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../actions.dart';
+import '../data.dart';
+import '../format.dart';
+import '../i18n.dart';
+import '../router.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/grid.dart';
+import '../widgets/info.dart';
+import '../widgets/page_head.dart';
+import '../widgets/panel.dart';
+import '../widgets/rail.dart';
+import '../widgets/status.dart';
+import '../widgets/text.dart';
 import 'details.dart';
-import 'library.dart';
 
 /// Full-width grid of a collection's members, a playlist or a person's
 /// titles in one library, with Home at the top right. With [queue], Play all
@@ -70,7 +88,7 @@ class Playlists extends StatelessWidget {
           bottom: 0,
           child: Grid(
             listKey: 'playlists',
-            load: (start, size) => session.provider.playlists(Page(start, size)),
+            load: (start, size) => session.provider.playlists(PageRange(start, size)),
             onSelect: open,
             empty: Message(icon: 'playlist', title: t('playlists.empty'), body: t('playlists.emptyHint')),
           ),
@@ -210,7 +228,7 @@ class _WatchlistState extends State<WatchlistPage> {
                   icon: 'movie',
                   label: t('action.browse', {'library': library.title}),
                   autofocus: true,
-                  onSelect: () => tab(LibraryRoute(library.id, library.title, library.kind.name)),
+                  onSelect: () => tab(LibraryRoute(library.id, library.title, library.kind)),
                 ),
             ],
           ),
@@ -321,13 +339,13 @@ class _RemoteState extends State<Remote> {
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 14),
-                child: Text((v?.genres ?? const []).take(3).join(' · '), maxLines: 1, softWrap: false, style: inter(T.caption, color: C.ink3, height: 1.35)),
+                child: OrielText((v?.genres ?? const []).take(3).join(' · '), maxLines: 1, softWrap: false, style: inter(T.caption, color: C.ink3, height: 1.35)),
               ),
               Padding(
                 padding: const EdgeInsets.only(top: 18),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 840),
-                  child: Text(t('details.notOnServerHint', {'server': session.serverName ?? ''}), style: inter(T.meta, color: C.ink2, height: 1.5)),
+                  child: OrielText(t('details.notOnServerHint', {'server': session.serverName ?? ''}), style: inter(T.meta, color: C.ink2, height: 1.5)),
                 ),
               ),
               Padding(

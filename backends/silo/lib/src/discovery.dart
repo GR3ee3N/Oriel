@@ -10,7 +10,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:oriel_kodi/oriel_kodi.dart';
-import 'package:oriel_media/oriel_media.dart' hide Stream;
+import 'package:oriel_media/oriel_media.dart';
 
 final _group = InternetAddress('224.0.0.251');
 const _port = 5353;

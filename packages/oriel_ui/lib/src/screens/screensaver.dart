@@ -7,7 +7,17 @@
 import 'dart:async';
 import 'dart:math';
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../format.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/hero.dart';
+import '../widgets/image.dart';
+import '../widgets/info.dart';
+import '../widgets/text.dart';
 
 const _every = Duration(seconds: 15);
 
@@ -148,10 +158,10 @@ class _ScreensaverState extends State<Screensaver> with SingleTickerProviderStat
                 if (s.logo != null)
                   ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560, maxHeight: 180), child: Image(image: imageProvider(s.logo!), fit: BoxFit.contain))
                 else
-                  Text(s.title, textAlign: right ? TextAlign.right : TextAlign.left, style: inter(64, weight: w750, height: 1.2).copyWith(shadows: _shadow)),
+                  OrielText(s.title, textAlign: right ? TextAlign.right : TextAlign.left, style: inter(64, weight: w750, height: 1.2).copyWith(shadows: _shadow)),
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(s.line, textAlign: right ? TextAlign.right : TextAlign.left, style: inter(T.fsMeta, color: const Color(0xbfffffff), height: 1.35).copyWith(shadows: _shadow)),
+                  child: OrielText(s.line, textAlign: right ? TextAlign.right : TextAlign.left, style: inter(T.fsMeta, color: const Color(0xbfffffff), height: 1.35).copyWith(shadows: _shadow)),
                 ),
               ]),
             ),
@@ -160,7 +170,7 @@ class _ScreensaverState extends State<Screensaver> with SingleTickerProviderStat
           top: 60,
           left: right ? D.edge : null,
           right: right ? null : D.edge,
-          child: Text(_time, style: inter(64, weight: w650, color: const Color(0xd9ffffff), features: tabular).copyWith(shadows: _shadow)),
+          child: OrielText(_time, style: inter(64, weight: w650, color: const Color(0xd9ffffff), features: tabular).copyWith(shadows: _shadow)),
         ),
       ]),
     );

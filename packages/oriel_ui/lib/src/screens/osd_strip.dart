@@ -1,7 +1,23 @@
 // The strip under the player controls: the
 // playing item's chapters and its play queue, a page each.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../data.dart';
+import '../format.dart';
+import '../frame.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../player/chapters.dart';
+import '../player/playback.dart';
+import '../player/queue.dart';
+import '../session.dart';
+import '../spoilers.dart';
+import '../theme.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 
 enum StripPage { chapters, queue }
 
@@ -73,18 +89,6 @@ class _StripState extends State<Strip> {
     appState.addListener(_onAppState);
     player.addListener(_onPlayer);
     _sync();
-  }
-
-  @override
-  void didUpdateWidget(Strip old) {
-    super.didUpdateWidget(old);
-    if (old.page != widget.page) {
-      _opened = false;
-      _focusedKey = null;
-      _focusedAt = 0;
-      _cards.clear();
-      _sync();
-    }
   }
 
   @override
@@ -190,7 +194,6 @@ class _StripState extends State<Strip> {
         key: ValueKey(key),
         onEntry: (e) => _cards[key] = e,
         options: FocusOptions(
-          scope: 'osd',
           group: 'osd-strip',
           label: title,
           onSelect: onSelect,
@@ -214,10 +217,10 @@ class _StripState extends State<Strip> {
               ),
             ),
             const SizedBox(height: 14),
-            Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(24, weight: w650, height: 1.35)),
+            OrielText(title, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(24, weight: w650, height: 1.35)),
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text(line, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
+              child: OrielText(line, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
             ),
           ]);
           return SizedBox(
@@ -241,11 +244,11 @@ class _StripState extends State<Strip> {
         child: Container(
           padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 10),
           decoration: BoxDecoration(color: soft ? const Color(0xbf000000) : _white, borderRadius: BorderRadius.circular(6)),
-          child: Text(text.toUpperCase(), style: inter(16, weight: w750, letterSpacing: 0.64, color: soft ? _white : const Color(0xff000000))),
+          child: OrielText(text.toUpperCase(), style: inter(16, weight: w750, letterSpacing: 0.64, color: soft ? _white : const Color(0xff000000))),
         ),
       );
 
-  Widget _num(String text) => Center(child: Text(text, style: inter(44, weight: w750, color: _alpha(0.35))));
+  Widget _num(String text) => Center(child: OrielText(text, style: inter(44, weight: w750, color: _alpha(0.35))));
 
   Widget _image(ArtRef? path, Item item, Widget fallback) =>
       path == null ? fallback : NetImage(session.provider.image(path, 304, 171, blur: hidden(item)), fallback: fallback);
@@ -383,9 +386,9 @@ class _StripState extends State<Strip> {
         padding: const EdgeInsets.only(top: 40),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-            Text(t(widget.page == StripPage.chapters ? 'player.chapters' : 'player.queue'), style: inter(T.fsMeta, weight: FontWeight.w700)),
+            OrielText(t(widget.page == StripPage.chapters ? 'player.chapters' : 'player.queue'), style: inter(T.fsMeta, weight: FontWeight.w700)),
             const SizedBox(width: 10),
-            Text(count, style: inter(T.fsMeta, weight: FontWeight.w600, color: _alpha(0.6))),
+            OrielText(count, style: inter(T.fsMeta, weight: FontWeight.w600, color: _alpha(0.6))),
           ]),
           const SizedBox(height: 22),
           SizedBox(

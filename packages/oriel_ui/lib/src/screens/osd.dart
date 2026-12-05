@@ -7,7 +7,29 @@
 import 'dart:async';
 import 'dart:ui' as ui;
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../data.dart';
+import '../format.dart';
+import '../i18n.dart';
+import '../keys.dart';
+import '../nav.dart';
+import '../player/playback.dart';
+import '../player/queue.dart';
+import '../player/tracks.dart';
+import '../session.dart';
+import '../spoilers.dart';
+import '../theme.dart';
+import '../widgets/controls.dart';
+import '../widgets/icon.dart';
+import '../widgets/image.dart';
+import '../widgets/info.dart';
+import '../widgets/item_actions.dart';
+import '../widgets/panel.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 import 'osd_strip.dart';
 
 enum _OsdMenu { audio, subtitles, quality }
@@ -185,7 +207,6 @@ class _OsdState extends State<Osd> {
   }
 
   FocusOptions _control(String label, void Function() onSelect, {bool autofocus = false}) => FocusOptions(
-        scope: 'osd',
         group: 'osd-buttons',
         autofocus: autofocus,
         label: label,
@@ -266,7 +287,6 @@ class _OsdState extends State<Osd> {
         if (next != null) ...[_nextCard(next), const SizedBox(height: 16)],
         Focusable(
           options: FocusOptions(
-            scope: 'osd',
             autofocus: true,
             label: which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
             onSelect: player.acceptPrompt,
@@ -300,7 +320,7 @@ class _OsdState extends State<Osd> {
                     ),
                   ),
                 Row(mainAxisSize: MainAxisSize.min, children: [
-                  Text(which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
+                  OrielText(which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
                       style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
                   if (which == Prompt.intro)
                     ValueListenableBuilder<int?>(
@@ -309,7 +329,7 @@ class _OsdState extends State<Osd> {
                           ? const SizedBox.shrink()
                           : Padding(
                               padding: const EdgeInsets.only(left: 12),
-                              child: Text(
+                              child: OrielText(
                                 '$left',
                                 style: inter(T.body, weight: FontWeight.w600, color: (focused ? C.accentText : C.text).withValues(alpha: 0.7), features: tabular),
                               ),
@@ -364,7 +384,7 @@ class _OsdState extends State<Osd> {
             },
           ),
         const SizedBox(height: 16),
-        Text(t('player.dismiss'), style: inter(19, color: _alpha(0.7))),
+        OrielText(t('player.dismiss'), style: inter(19, color: _alpha(0.7))),
       ]),
     );
   }
@@ -391,14 +411,14 @@ class _OsdState extends State<Osd> {
         ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 420),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            Text(at, style: inter(19, color: _alpha(0.7))),
-            Text(entryTitle(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w700)),
-            Text(entryLine(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.85))),
+            OrielText(at, style: inter(19, color: _alpha(0.7))),
+            OrielText(entryTitle(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w700)),
+            OrielText(entryLine(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.85))),
             ValueListenableBuilder<int?>(
               valueListenable: player.nextIn,
               builder: (_, left, _) => left == null
                   ? const SizedBox.shrink()
-                  : Padding(padding: const EdgeInsets.only(top: 6), child: Text(t('player.startsIn', {'n': left}), style: inter(19, color: _alpha(0.75)))),
+                  : Padding(padding: const EdgeInsets.only(top: 6), child: OrielText(t('player.startsIn', {'n': left}), style: inter(19, color: _alpha(0.75)))),
             ),
           ]),
         ),
@@ -438,10 +458,10 @@ class _OsdState extends State<Osd> {
                     opacity: scrubbing ? 0 : 1,
                     duration: AppTheme.of(context).reduceMotion ? Duration.zero : fast,
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(p.heading, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(44, weight: w750, height: 1.35)),
+                      OrielText(p.heading, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(44, weight: w750, height: 1.35)),
                       Padding(
                         padding: const EdgeInsets.only(top: 4),
-                        child: Text(p.item.kind == Kind.episode ? entryLine(p.item) : p.subheading,
+                        child: OrielText(p.item.kind == Kind.episode ? entryLine(p.item) : p.subheading,
                             maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
                       ),
                       Padding(
@@ -461,8 +481,8 @@ class _OsdState extends State<Osd> {
                       final now = DateTime.now();
                       final ends = now.add(Duration(milliseconds: ((length - s.player.time) * 1000).round().clamp(0, 1 << 40)));
                       return Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Text(hhmm(now), style: inter(40, weight: FontWeight.w700, features: tabular, height: 1.35)),
-                        Text(t('player.endsAt', {'time': hhmm(ends)}), style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
+                        OrielText(hhmm(now), style: inter(40, weight: FontWeight.w700, features: tabular, height: 1.35)),
+                        OrielText(t('player.endsAt', {'time': hhmm(ends)}), style: inter(T.fsMeta, color: _alpha(0.75), height: 1.35)),
                       ]);
                     },
                   ),
@@ -472,14 +492,14 @@ class _OsdState extends State<Osd> {
               Row(children: [
                 ValueListenableBuilder<AppState>(
                   valueListenable: appState,
-                  builder: (_, s, _) => Text(clock(target ?? s.player.time), style: inter(T.fsMeta, color: _alpha(0.8), features: tabular)),
+                  builder: (_, s, _) => OrielText(clock(target ?? s.player.time), style: inter(T.fsMeta, color: _alpha(0.8), features: tabular)),
                 ),
                 const SizedBox(width: 24),
                 Expanded(child: _bar(p, length)),
                 const SizedBox(width: 24),
                 ValueListenableBuilder<AppState>(
                   valueListenable: appState,
-                  builder: (_, s, _) => Text('-${clock(length - (target ?? s.player.time))}', style: inter(T.fsMeta, color: _alpha(0.8), features: tabular)),
+                  builder: (_, s, _) => OrielText('-${clock(length - (target ?? s.player.time))}', style: inter(T.fsMeta, color: _alpha(0.8), features: tabular)),
                 ),
               ]),
               const SizedBox(height: 28),
@@ -506,14 +526,14 @@ class _OsdState extends State<Osd> {
           // Down opens the strip; the chevron hints at it. On the strip it
           // shows while another page follows.
           if (strip == null ? pages.isNotEmpty : pages.indexOf(strip!) < pages.length - 1)
-            Positioned(left: 0, right: 0, bottom: 6, child: Center(child: Icon('chevron', size: 36, strokeWidth: 2.2, color: _alpha(0.45)))),
+            Positioned(left: 0, right: 0, bottom: 6, child: Center(child: OrielIcon('chevron', size: 36, strokeWidth: 2.2, color: _alpha(0.45)))),
         ]),
       ),
     );
   }
 
   Widget _bar(Playback p, double length) => Focusable(
-        options: FocusOptions(scope: 'osd', label: 'scrubber', onArrow: _scrub, onSelect: _commitScrub),
+        options: FocusOptions(label: 'scrubber', onArrow: _scrub, onSelect: _commitScrub),
         builder: (context, focused) => LayoutBuilder(builder: (context, box) {
           final w = box.maxWidth;
           double x(double seconds) => length > 0 ? (seconds / length * w).clamp(0, w) : 0;
@@ -570,7 +590,7 @@ class _OsdState extends State<Osd> {
                     translation: const Offset(-0.5, 0),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       if (thumb != null) ...[_Preview(thumb!), const SizedBox(height: 6)],
-                      Text(clock(at), style: inter(T.fsMeta, weight: w650)),
+                      OrielText(clock(at), style: inter(T.fsMeta, weight: w650)),
                       const SizedBox(height: 6),
                       const SizedBox(width: 4, height: 24, child: ColoredBox(color: C.text)),
                     ]),
@@ -599,14 +619,14 @@ class _OsdState extends State<Osd> {
                 border: Border.all(color: focused ? const Color(0x00000000) : _alpha(0.18), width: 1.5),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(icon, size: 26, color: fg),
+                OrielIcon(icon, size: 26, color: fg),
                 if (label) ...[
                   const SizedBox(width: 12),
                   TweenAnimationBuilder<double>(
                     tween: Tween(begin: 0, end: 1),
                     duration: AppTheme.of(context).reduceMotion ? Duration.zero : const Duration(milliseconds: 200),
                     curve: ease,
-                    builder: (_, v, _) => Text(name, style: inter(T.fsMeta, weight: w650, color: fg.withValues(alpha: v))),
+                    builder: (_, v, _) => OrielText(name, style: inter(T.fsMeta, weight: w650, color: fg.withValues(alpha: v))),
                   ),
                 ],
               ]),
@@ -631,15 +651,15 @@ class _OsdState extends State<Osd> {
                 border: Border.all(color: focused ? const Color(0x00000000) : _alpha(0.18), width: 1.5),
               ),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icon, size: 26, strokeWidth: 2.2, color: fg),
+                OrielIcon(icon, size: 26, strokeWidth: 2.2, color: fg),
                 const SizedBox(width: 14),
                 Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(what.toUpperCase(),
+                  OrielText(what.toUpperCase(),
                       style: inter(14, weight: FontWeight.w700, letterSpacing: 1.4, height: 1.2, color: focused ? const Color(0x99000000) : _alpha(0.6))),
-                  Text(which, style: inter(T.fsMeta, weight: FontWeight.w600, height: 1.2, color: fg)),
+                  OrielText(which, style: inter(T.fsMeta, weight: FontWeight.w600, height: 1.2, color: fg)),
                 ]),
                 const SizedBox(width: 14 + 4),
-                Icon('chevrons', size: 20, strokeWidth: 2.2, color: fg.withValues(alpha: 0.5)),
+                OrielIcon('chevrons', size: 20, strokeWidth: 2.2, color: fg.withValues(alpha: 0.5)),
               ]),
             ),
           );
@@ -714,16 +734,15 @@ class _Preview extends StatefulWidget {
 }
 
 class _PreviewState extends State<_Preview> {
-  ImageProvider? _image;
+  late ImageProvider _image;
   ImageStream? _stream;
   ImageStreamListener? _listener;
   ImageInfo? _info;
 
-  ImageProvider? _resolveProvider(Frame frame) {
-    if (frame.url != null) return netImage(frame.url!, headers: frame.headers);
-    final b = frame.bytes;
-    return b == null ? null : MemoryImage(b);
-  }
+  ImageProvider _resolveProvider(Frame frame) => switch (frame) {
+        BytesFrame(:final bytes) => MemoryImage(bytes),
+        TileFrame(:final url, :final headers) => netImage(url, headers: headers),
+      };
 
   void _unsubscribe() {
     if (_stream != null && _listener != null) _stream!.removeListener(_listener!);
@@ -733,13 +752,12 @@ class _PreviewState extends State<_Preview> {
 
   void _bindSheet() {
     _unsubscribe();
-    final provider = _image;
-    if (widget.frame.tile == null || provider == null) {
+    if (widget.frame is! TileFrame) {
       _info?.dispose();
       _info = null;
       return;
     }
-    final stream = provider.resolve(ImageConfiguration.empty);
+    final stream = _image.resolve(ImageConfiguration.empty);
     _stream = stream;
     final listener = ImageStreamListener(
       (info, sync) {
@@ -764,11 +782,13 @@ class _PreviewState extends State<_Preview> {
   @override
   void didUpdateWidget(_Preview old) {
     super.didUpdateWidget(old);
-    final sameSource = old.frame.url == widget.frame.url && identical(old.frame.bytes, widget.frame.bytes);
+    final sameSource = switch ((old.frame, widget.frame)) {
+      (BytesFrame a, BytesFrame b) => identical(a.bytes, b.bytes),
+      (TileFrame a, TileFrame b) => a.url == b.url,
+      _ => false,
+    };
     if (!sameSource) {
       _image = _resolveProvider(widget.frame);
-      _bindSheet();
-    } else if ((old.frame.tile == null) != (widget.frame.tile == null)) {
       _bindSheet();
     }
   }
@@ -783,10 +803,12 @@ class _PreviewState extends State<_Preview> {
 
   @override
   Widget build(BuildContext context) {
-    final image = _image;
-    final tile = widget.frame.tile;
+    final frame = widget.frame;
     const w = 320.0;
-    final h = tile != null ? w * tile.height / tile.width : 180.0;
+    final h = switch (frame) {
+      BytesFrame() => 180.0,
+      TileFrame(:final tile) => w * tile.height / tile.width,
+    };
     final sheet = _info?.image;
     return Container(
       width: w + 6,
@@ -794,16 +816,10 @@ class _PreviewState extends State<_Preview> {
       decoration: BoxDecoration(color: const Color(0xff000000), borderRadius: BorderRadius.circular(6), border: Border.all(color: C.text, width: 3)),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(3),
-        child: image == null
-            ? null
-            : tile == null
-                ? Image(image: image, fit: BoxFit.cover, gaplessPlayback: true)
-                : sheet == null
-                    ? null
-                    : CustomPaint(
-                        painter: _TileSheetPainter(sheet, tile),
-                        size: Size(w, h),
-                      ),
+        child: switch (frame) {
+          BytesFrame() => Image(image: _image, fit: BoxFit.cover, gaplessPlayback: true),
+          TileFrame(:final tile) => sheet == null ? null : CustomPaint(painter: _TileSheetPainter(sheet, tile), size: Size(w, h)),
+        },
       ),
     );
   }
@@ -812,7 +828,7 @@ class _PreviewState extends State<_Preview> {
 class _TileSheetPainter extends CustomPainter {
   _TileSheetPainter(this.image, this.tile);
   final ui.Image image;
-  final ({int column, int row, int columns, int width, int height}) tile;
+  final TileRect tile;
 
   @override
   void paint(Canvas canvas, Size size) {

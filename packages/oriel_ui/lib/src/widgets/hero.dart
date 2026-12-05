@@ -5,7 +5,15 @@
 
 import 'dart:async';
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../format.dart';
+import '../session.dart';
+import '../spoilers.dart';
+import 'backdrop.dart';
+import 'image.dart';
+import 'info.dart';
 
 // Longest wait for slow artwork; the backdrop follows when it arrives.
 const _backdropWait = 1000;

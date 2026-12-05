@@ -3,9 +3,30 @@
 // else its first. A show with one season lists its episodes in place of a
 // single poster.
 
-import 'package:oriel_media/oriel_media.dart' as media show Row;
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
 
-import '../ui.dart';
+import '../actions.dart';
+import '../data.dart';
+import '../format.dart';
+import '../frame.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../router.dart';
+import '../session.dart';
+import '../spoilers.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/info.dart';
+import '../widgets/item_actions.dart';
+import '../widgets/load.dart';
+import '../widgets/people.dart';
+import '../widgets/row.dart';
+import '../widgets/shelf.dart';
+import '../widgets/status.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 import 'details.dart';
 
 // The first row's heading sits at y=566 under the info and stays there while
@@ -30,7 +51,7 @@ class ShowPage extends StatefulWidget {
 class _ShowPageState extends State<ShowPage> {
   late final show = loadItem(widget.id, logo: true);
   late final seasons = Load<List<Item>>(() => session.provider.children(widget.id));
-  late final more = Load<List<media.Row>>(() => session.provider.related(widget.id).catchError((Object _) => <media.Row>[]), reload: false);
+  late final more = Load<List<MediaRow>>(() => session.provider.related(widget.id).catchError((Object _) => <MediaRow>[]), reload: false);
   final starter = Starter();
   // Episodes of the only season, for its row, or of the first season when
   // the server names no next episode, for the main button.
@@ -39,7 +60,7 @@ class _ShowPageState extends State<ShowPage> {
   // The main button's episode with its streams, for the badges.
   Load<Item?>? targetFull;
   String? _targetFullId;
-  bool more_ = false, description = false;
+  bool moreOpen = false;
   final _scroll = ValueNotifier<double>(0);
   FocusEntry? _play;
   final _seasonTiles = <String, FocusEntry>{};
@@ -158,22 +179,17 @@ class _ShowPageState extends State<ShowPage> {
               ConstrainedBox(constraints: const BoxConstraints(minHeight: 520 - 44), child: _firstRow()),
               if ((s.item.cast ?? const []).isNotEmpty)
                 People(title: t('details.cast'), people: s.item.cast!.take(20).toList(), group: 'cast', onSelect: (p) => openPerson(s.item, p)),
-              for (final hub in (more.value ?? const <media.Row>[]).take(2))
+              for (final hub in (more.value ?? const <MediaRow>[]).take(2))
                 TileRow(key: ValueKey(hub.id), title: hubTitle(hub), items: hub.items, group: 'related-${hub.id}', onSelect: open),
             ],
           ),
         ),
-        if (more_)
-          Panel<String>(
+        if (moreOpen)
+          DetailMore(
             title: clean(s.item.title),
-            options: [PanelOption(label: t('action.description'), value: 'description', icon: 'info')],
-            onChoose: (_) => setState(() {
-              more_ = false;
-              description = true;
-            }),
-            onClose: () => setState(() => more_ = false),
+            description: s.item.summary,
+            onClose: () => setState(() => moreOpen = false),
           ),
-        if (description) Reader(title: clean(s.item.title), text: s.item.summary ?? '', onClose: () => setState(() => description = false)),
       ],
       Positioned(right: D.safeX, top: 64, child: DetailHead(down: () => _play?.connected == true ? _play : null)),
     ]);
@@ -181,7 +197,7 @@ class _ShowPageState extends State<ShowPage> {
 
   Widget _firstRow() {
     final list = _seasons;
-    Widget note(String text) => SizedBox(height: 300, child: Padding(padding: const EdgeInsets.only(top: 20), child: Text(text, style: inter(T.meta, color: C.ink2))));
+    Widget note(String text) => SizedBox(height: 300, child: Padding(padding: const EdgeInsets.only(top: 20), child: OrielText(text, style: inter(T.meta, color: C.ink2))));
     if (list != null && list.isEmpty) return const SizedBox.shrink();
     if (_single && episodes?.error != null) return note(t('details.episodesFailed'));
     if (_single && _episodeList?.isEmpty == true) return note(t('details.noEpisodes', {'season': seasonName(list!.first)}));
@@ -242,7 +258,7 @@ class _ShowPageState extends State<ShowPage> {
               ),
             WatchlistButton(item: item),
             WatchedButton(item: item),
-            if ((item.summary ?? '').isNotEmpty) Button(icon: 'more', group: 'actions', onSelect: () => setState(() => more_ = true)),
+            if ((item.summary ?? '').isNotEmpty) Button(icon: 'more', group: 'actions', onSelect: () => setState(() => moreOpen = true)),
           ]),
         ),
       ],

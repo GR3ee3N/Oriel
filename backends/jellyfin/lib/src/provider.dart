@@ -7,7 +7,7 @@ import 'package:oriel_media/oriel_media.dart';
 
 import 'api.dart' as api;
 import 'client.dart';
-import 'convert.dart';
+import 'convert.dart' as convert;
 import 'playback.dart';
 
 typedef Text = String Function(String key, [Map<String, Object> vars]);
@@ -36,11 +36,11 @@ const _segments = {'Intro': MarkerKind.intro, 'Outro': MarkerKind.credits};
 
 /// A page of a listing. Jellyfin reads Limit=0 as no limit, so a count asks
 /// for one item.
-Params _paging(Page? page) => page == null ? {} : {'StartIndex': page.start, 'Limit': page.size < 1 ? 1 : page.size};
+Params _paging(PageRange? page) => page == null ? {} : {'StartIndex': page.start, 'Limit': page.size < 1 ? 1 : page.size};
 
-Paged<Item> _paged(Object? r, [Page? page, String? library]) {
+Paged<Item> _paged(Object? r, [PageRange? page, String? library]) {
   final items = jsonList((r as Map)['Items']);
-  return Paged((r['TotalRecordCount'] as num?)?.toInt() ?? items.length, page?.size == 0 ? [] : [for (final i in items) convertItem(i, library)]);
+  return Paged((r['TotalRecordCount'] as num?)?.toInt() ?? items.length, page?.size == 0 ? [] : [for (final i in items) convert.item(i, library)]);
 }
 
 class JellyfinProvider implements Provider {
@@ -59,7 +59,7 @@ class JellyfinProvider implements Provider {
   Watchlist? get watchlist => null;
 
   @override
-  Future<Paged<Item>> Function(String library, [Page? page])? get collections => null;
+  Future<Paged<Item>> collections(String library, [PageRange? page]) async => const Paged(0, []);
 
   @override
   ServerInfo get server => ServerInfo(id: _server.id, name: _server.name, local: _server.local, address: _server.address);
@@ -69,13 +69,13 @@ class JellyfinProvider implements Provider {
 
   // Jellyfin has no HDR filter, and track choices stay on this box.
   @override
-  Features get features => const Features(hdrFilter: false, savedTracks: false);
+  Features get features => const Features(hdrFilter: false, savedTracks: false, collections: false);
 
   Future<Json> _list(String path, [Params params = const {}]) async => ((await api.get(_server, path, {'Fields': api.list, ...params})) as Map).cast();
   Future<Json> _details(String id) async => ((await api.get(_server, '/Items/$id', {'Fields': api.detail})) as Map).cast();
 
   Future<List<Item>> _items(String path, [Params params = const {}, String? library]) async =>
-      [for (final i in jsonList((await _list(path, params))['Items'])) convertItem(i, library)];
+      [for (final i in jsonList((await _list(path, params))['Items'])) convert.item(i, library)];
 
   @override
   Future<List<Library>> libraries() async {
@@ -87,7 +87,7 @@ class JellyfinProvider implements Provider {
   }
 
   Future<List<Item>> _latest(String library) async =>
-      [for (final i in jsonList(await api.get(_server, '/Items/Latest', {'ParentId': library, 'Limit': 24, 'Fields': api.list}))) convertItem(i, library)];
+      [for (final i in jsonList(await api.get(_server, '/Items/Latest', {'ParentId': library, 'Limit': 24, 'Fields': api.list}))) convert.item(i, library)];
   Future<List<Item>> _resume([String? library]) => _items('/UserItems/Resume', {'ParentId': library, 'Limit': 24, 'MediaTypes': 'Video'}, library);
   Future<List<Item>> _nextUp([String? library]) => _items('/Shows/NextUp', {'ParentId': library, 'Limit': 24, 'EnableResumable': false}, library);
 
@@ -139,7 +139,7 @@ class JellyfinProvider implements Provider {
   void invalidate() => _server.cache.clear();
 
   @override
-  Future<List<Row>> home() async {
+  Future<List<MediaRow>> home() async {
     final libraries = await this.libraries();
     final rows = await [
       _resume().then((items) => rowOf('home.continue', _t('hub.home.continue'), items)),
@@ -150,7 +150,7 @@ class JellyfinProvider implements Provider {
   }
 
   @override
-  Future<List<Row>> libraryRows(String library) async {
+  Future<List<MediaRow>> libraryRows(String library) async {
     final shows = (await libraries()).where((l) => l.id == library).firstOrNull?.kind == LibraryKind.show;
     final rows = await [
       shows
@@ -171,7 +171,7 @@ class JellyfinProvider implements Provider {
   }
 
   @override
-  Future<Paged<Item>> titles(String library, TitleQuery q, [Page? page]) async =>
+  Future<Paged<Item>> titles(String library, TitleQuery q, [PageRange? page]) async =>
       _paged(await _list('/Items', {...await _query(library, q), ..._paging(page)}), page, library.isEmpty ? null : library);
 
   @override
@@ -206,14 +206,14 @@ class JellyfinProvider implements Provider {
   }
 
   @override
-  Future<Paged<Item>> collection(String id, [Page? page]) async => _paged(await _list('/Items', {'ParentId': id, 'SortBy': 'PremiereDate,SortName', ..._paging(page)}), page);
+  Future<Paged<Item>> collection(String id, [PageRange? page]) async => _paged(await _list('/Items', {'ParentId': id, 'SortBy': 'PremiereDate,SortName', ..._paging(page)}), page);
 
   @override
-  Future<Paged<Item>> playlists([Page? page]) async =>
+  Future<Paged<Item>> playlists([PageRange? page]) async =>
       _paged(await _list('/Items', {'IncludeItemTypes': 'Playlist', 'Recursive': true, 'MediaTypes': 'Video', 'SortBy': 'SortName', ..._paging(page)}), page);
 
   @override
-  Future<Paged<Item>> playlist(String id, [Page? page]) async => _paged(await _list('/Playlists/$id/Items', _paging(page)), page);
+  Future<Paged<Item>> playlist(String id, [PageRange? page]) async => _paged(await _list('/Playlists/$id/Items', _paging(page)), page);
 
   @override
   Future<Item?> item(String id) async {
@@ -224,7 +224,7 @@ class JellyfinProvider implements Provider {
       if (e.status == 404) return null;
       rethrow;
     }
-    var out = choices.apply(convertItem(j));
+    var out = choices.apply(convert.item(j));
     if (out.kind == Kind.movie || out.kind == Kind.episode) {
       final found = await _markers(id, out.duration ?? 0);
       if (found.isNotEmpty) out = out.copyWith(markers: found);
@@ -232,7 +232,7 @@ class JellyfinProvider implements Provider {
     if (out.kind == Kind.show) {
       try {
         final next = jsonList((await _list('/Shows/NextUp', {'SeriesId': id, 'Limit': 1}))['Items']).firstOrNull;
-        if (next != null) out = out.copyWith(next: convertItem(next));
+        if (next != null) out = out.copyWith(next: convert.item(next));
       } catch (_) {}
     }
     return out;
@@ -247,13 +247,13 @@ class JellyfinProvider implements Provider {
   }
 
   @override
-  Future<List<Row>> related(String id) async {
+  Future<List<MediaRow>> related(String id) async {
     final items = await _items('/Items/$id/Similar', {'Limit': 24});
     return items.isEmpty ? [] : [rowOf('similar', _t('hub.similar'), items)];
   }
 
   @override
-  Future<List<Row>> search(String text) async {
+  Future<List<MediaRow>> search(String text) async {
     final items = await _items('/Items', {'searchTerm': text, 'Recursive': true, 'IncludeItemTypes': 'Movie,Series,Episode,BoxSet', 'Limit': 60});
     final groups = <Kind, List<Item>>{};
     for (final i in items) {
@@ -271,5 +271,3 @@ class JellyfinProvider implements Provider {
   @override
   ImageSource image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => api.imageSource(_server, ref, w, h, blur: blur, logo: logo);
 }
-
-const convertItem = item;

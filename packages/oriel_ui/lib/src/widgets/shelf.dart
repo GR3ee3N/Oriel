@@ -10,8 +10,11 @@
 import 'dart:async';
 
 import 'package:flutter/rendering.dart';
+import 'package:flutter/widgets.dart';
 
-import '../ui.dart';
+import '../frame.dart';
+import '../nav.dart';
+import '../theme.dart';
 
 class Shelf extends StatefulWidget {
   const Shelf({super.key, this.inset = D.edge, this.lead, this.scroll, required this.children});

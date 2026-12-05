@@ -3,7 +3,15 @@
 
 import 'dart:async';
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+
+import '../format.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../router.dart';
+import '../theme.dart';
+import 'controls.dart';
+import 'text.dart';
 
 // One minute-aligned clock shared by every mounted page.
 final _now = ValueNotifier(DateTime.now());
@@ -41,7 +49,7 @@ class _ClockState extends State<Clock> {
         valueListenable: _now,
         builder: (_, now, _) => SizedBox(
           height: 44,
-          child: Center(child: Text(hhmm(now), style: inter(T.body, weight: w650, color: C.ink, features: tabular))),
+          child: Center(child: OrielText(hhmm(now), style: inter(T.body, weight: w650, color: C.ink, features: tabular))),
         ),
       );
 }

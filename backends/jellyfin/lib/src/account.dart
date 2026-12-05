@@ -6,7 +6,7 @@
 // with its own token; signing in again adds another.
 
 import 'package:oriel_kodi/oriel_kodi.dart';
-import 'package:oriel_media/oriel_media.dart' hide Stream;
+import 'package:oriel_media/oriel_media.dart';
 
 import 'client.dart';
 import 'discovery.dart' as discovery;
@@ -233,7 +233,7 @@ class _JellyfinAccount implements Account {
   @override
   Future<Profile> useAccount() async {
     final only = _users.firstOrNull;
-    if (only == null) throw Exception(_t('start.noUser'));
+    if (only == null) throw SessionMessage(_t('start.noUser'));
     return _use(only);
   }
 
@@ -248,7 +248,7 @@ class _JellyfinAccount implements Account {
   @override
   Future<Profile> pick(Profile profile, [String? pin]) async {
     final user = _users.where((u) => u.id == profile.id).firstOrNull;
-    if (user == null || !await _valid(user)) throw Exception(_t('start.signedOut', {'user': profile.name}));
+    if (user == null || !await _valid(user)) throw SessionMessage(_t('start.signedOut', {'user': profile.name}));
     return _use(user);
   }
 
@@ -264,7 +264,7 @@ class _JellyfinAccount implements Account {
   @override
   Future<Provider> connect(String id) async {
     final server = _server, user = _current;
-    if (server == null || user == null) throw Exception(_t('start.serverGone'));
+    if (server == null || user == null) throw SessionMessage(_t('start.serverGone'));
     return _provider = JellyfinProvider(Server(server.address, server.id, server.name, user.id, user.token, client: _client), _t, choices: _choices);
   }
 
@@ -281,12 +281,12 @@ class _Address implements AddressStep {
 
   @override
   Future<void> set(String text) async {
-    if (!await _a._reach(addressCandidates(text, 8096))) throw Exception(_a._t('address.notFound', {'address': text.trim()}));
+    if (!await _a._reach(addressCandidates(text, 8096))) throw SessionMessage(_a._t('address.notFound', {'address': text.trim()}));
   }
 
   @override
   Future<void> choose(FoundServer found) async {
-    if (!await _a._reach(found.addresses, found.id)) throw Exception(_a._t('start.notAnswering', {'server': found.name}));
+    if (!await _a._reach(found.addresses, found.id)) throw SessionMessage(_a._t('start.notAnswering', {'server': found.name}));
   }
 
   @override

@@ -1,9 +1,27 @@
 // Movie details, playback and watched controls, followed by cast, extras
 // and recommendations.
 
-import 'package:oriel_media/oriel_media.dart' as media show Row;
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
 
-import '../ui.dart';
+import '../actions.dart';
+import '../format.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../router.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/info.dart';
+import '../widgets/item_actions.dart';
+import '../widgets/load.dart';
+import '../widgets/people.dart';
+import '../widgets/row.dart';
+import '../widgets/shelf.dart';
+import '../widgets/status.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 import 'details.dart';
 
 class Movie extends StatefulWidget {
@@ -14,13 +32,11 @@ class Movie extends StatefulWidget {
   State<Movie> createState() => _MovieState();
 }
 
-enum _Panel { more, description }
-
 class _MovieState extends State<Movie> {
   late final meta = loadItem(widget.id, logo: true);
-  late final more = Load<List<media.Row>>(() => session.provider.related(widget.id).catchError((Object _) => <media.Row>[]), reload: false);
+  late final more = Load<List<MediaRow>>(() => session.provider.related(widget.id).catchError((Object _) => <MediaRow>[]), reload: false);
   final starter = Starter();
-  _Panel? panel;
+  bool moreOpen = false;
   final _scroll = ValueNotifier<double>(0);
   FocusEntry? _play;
 
@@ -45,17 +61,14 @@ class _MovieState extends State<Movie> {
     if (mounted) setState(() {});
   }
 
-  List<PanelOption<VoidCallback>> _moreOptions(Item m) => [
-        if ((m.summary ?? '').isNotEmpty)
-          PanelOption(label: t('action.description'), value: () => setState(() => panel = _Panel.description), icon: 'info'),
+  List<DetailMoreOption> _collectionOptions(Item m) => [
         for (final c in m.collections ?? const <Tag>[])
-          PanelOption(
+          DetailMoreOption(
             label: t('details.inCollection', {'collection': c.title}),
-            value: () {
-              setState(() => panel = null);
+            icon: 'movie',
+            onSelect: () {
               if (c.id != null && m.library != null) push(TitlesRoute(m.library!, c.title, collection: c.id));
             },
-            icon: 'movie',
           ),
       ];
 
@@ -93,14 +106,18 @@ class _MovieState extends State<Movie> {
                   lines: (x) => (clean(x.title), duration(x.duration)),
                   onSelect: (x) => starter.start(x),
                 ),
-              for (final hub in (more.value ?? const <media.Row>[]).take(3))
+              for (final hub in (more.value ?? const <MediaRow>[]).take(3))
                 TileRow(key: ValueKey(hub.id), title: hubTitle(hub), items: hub.items, group: 'related-${hub.id}', onSelect: open),
             ],
           ),
         ),
-        if (panel == _Panel.more)
-          Panel<VoidCallback>(title: clean(m.item.title), options: _moreOptions(m.item), onChoose: (run) => run(), onClose: () => setState(() => panel = null)),
-        if (panel == _Panel.description) Reader(title: clean(m.item.title), text: m.item.summary ?? '', onClose: () => setState(() => panel = null)),
+        if (moreOpen)
+          DetailMore(
+            title: clean(m.item.title),
+            description: m.item.summary,
+            options: _collectionOptions(m.item),
+            onClose: () => setState(() => moreOpen = false),
+          ),
       ],
       Positioned(right: D.safeX, top: 64, child: DetailHead(down: () => _play)),
     ]);
@@ -111,6 +128,7 @@ class _MovieState extends State<Movie> {
     final position = (item.position ?? 0) > 0;
     final tagline = item.tagline;
     final credits = [...?item.genres?.take(3), ...?item.directors?.take(1).map((d) => t('directedBy', {'name': d}))];
+    final hasMore = (item.summary ?? '').isNotEmpty || _collectionOptions(item).isNotEmpty;
     return Info(
       item: item,
       logo: logo,
@@ -120,7 +138,7 @@ class _MovieState extends State<Movie> {
       children: [
         Padding(
           padding: const EdgeInsets.only(top: 14),
-          child: Text(credits.join(' · '), maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: inter(T.caption, color: C.ink3, height: 1.35)),
+          child: OrielText(credits.join(' · '), maxLines: 1, softWrap: false, overflow: TextOverflow.clip, style: inter(T.caption, color: C.ink3, height: 1.35)),
         ),
         Padding(
           padding: const EdgeInsets.only(top: 34),
@@ -138,7 +156,7 @@ class _MovieState extends State<Movie> {
             if (position) Button(icon: 'restart', label: t('action.fromStart'), group: 'actions', onSelect: () => starter.start(item, true)),
             WatchlistButton(item: item),
             WatchedButton(item: item),
-            if (_moreOptions(item).isNotEmpty) Button(icon: 'more', group: 'actions', onSelect: () => setState(() => panel = _Panel.more)),
+            if (hasMore) Button(icon: 'more', group: 'actions', onSelect: () => setState(() => moreOpen = true)),
           ]),
         ),
         Padding(

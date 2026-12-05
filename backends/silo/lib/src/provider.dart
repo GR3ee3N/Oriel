@@ -8,7 +8,7 @@ import 'package:oriel_media/oriel_media.dart';
 import 'api.dart' as api;
 import 'catalog.dart' as catalog;
 import 'client.dart';
-import 'convert.dart';
+import 'convert.dart' as convert;
 import 'playback.dart';
 
 typedef Text = String Function(String key, [Map<String, Object> vars]);
@@ -71,7 +71,7 @@ class SiloProvider implements Provider {
 
   // Silo has no playlists, and track choices stay on this box.
   @override
-  Features get features => const Features(hdrFilter: true, savedTracks: false);
+  Features get features => const Features(hdrFilter: true, savedTracks: false, collections: true);
 
   Future<List<_Library>> _libraries() async {
     final r = (await api.get(_server, '/user/libraries')) as Map;
@@ -86,12 +86,12 @@ class SiloProvider implements Provider {
       library.isEmpty ? 'video' : (await _libraries()).where((l) => l.id == library).firstOrNull?.scope ?? 'video';
 
   /// A row of the server's: its cards, or the collections it shows.
-  Row _section(Json s, [String? library]) {
+  MediaRow _section(Json s, [String? library]) {
     final known = _rows[s['section_type']];
     final id = known ?? 'silo.${s['id']}';
     final title = known != null ? _t('hub.$known') : s['title'] as String? ?? '';
-    if (s['section_type'] == 'collection_posters') return Row(id: id, title: title, type: 'collection', items: jsonList(s['collections']).map(_collection).toList());
-    return rowOf(id, title, [for (final i in jsonList(s['items'])) convertItem(i, library)]);
+    if (s['section_type'] == 'collection_posters') return MediaRow(id: id, title: title, type: Kind.collection, items: jsonList(s['collections']).map(_collection).toList());
+    return rowOf(id, title, [for (final i in jsonList(s['items'])) convert.item(i, library)]);
   }
 
   /// A library listing's request: its order, filters and scope.
@@ -118,12 +118,12 @@ class SiloProvider implements Provider {
   }
 
   /// Titles from the page's start, as many as it holds.
-  Future<Paged<Item>> _browse(Json request, Page? page, [String? library]) =>
+  Future<Paged<Item>> _browse(Json request, PageRange? page, [String? library]) =>
       catalog.browse(_server, request, page?.start ?? 0, page?.size ?? _most, library);
 
   /// Silo's own id for a season id of the model, or the id itself.
   Future<String> _realId(String id) async {
-    final s = seasonOf(id);
+    final s = convert.seasonOf(id);
     if (s == null) return id;
     return (await catalog.seasons(_server, s.show)).list.where((x) => x['season_number'] == s.number).firstOrNull?['content_id'] as String? ?? id;
   }
@@ -135,7 +135,7 @@ class SiloProvider implements Provider {
   void invalidate() => _server.cache.clear();
 
   @override
-  Future<List<Row>> home() async {
+  Future<List<MediaRow>> home() async {
     final r = (await api.get(_server, '/home/layout', {'include_items': _included, 'item_limit': 24, ...api.widths})) as Map;
     final included = {for (final s in jsonList(r['included_sections'])) s['id']: s};
     final all = await [
@@ -152,13 +152,13 @@ class SiloProvider implements Provider {
   }
 
   @override
-  Future<List<Row>> libraryRows(String library) async {
+  Future<List<MediaRow>> libraryRows(String library) async {
     final r = (await api.get(_server, '/library/$library/sections', {'item_limit': 24, ...api.widths})) as Map;
     return [for (final s in jsonList(r['sections'])) _section(s, library)].where((x) => x.items.isNotEmpty).toList();
   }
 
   @override
-  Future<Paged<Item>> titles(String library, TitleQuery q, [Page? page]) async => _browse(await _body(library, q), page, library.isEmpty ? null : library);
+  Future<Paged<Item>> titles(String library, TitleQuery q, [PageRange? page]) async => _browse(await _body(library, q), page, library.isEmpty ? null : library);
 
   @override
   Future<List<Choice>> filterValues(String library, FilterField field) async {
@@ -190,25 +190,25 @@ class SiloProvider implements Provider {
   }
 
   @override
-  Future<Paged<Item>> Function(String library, [Page? page])? get collections => (library, [page]) async {
-        final r = (await api.get(_server, '/library/$library/collections', api.widths)) as Map;
-        final all = jsonList(r['collections']).map(_collection).toList();
-        final start = (page?.start ?? 0).clamp(0, all.length);
-        return Paged(all.length, all.sublist(start, page == null ? all.length : (start + page.size).clamp(start, all.length)));
-      };
+  Future<Paged<Item>> collections(String library, [PageRange? page]) async {
+    final r = (await api.get(_server, '/library/$library/collections', api.widths)) as Map;
+    final all = jsonList(r['collections']).map(_collection).toList();
+    final start = (page?.start ?? 0).clamp(0, all.length);
+    return Paged(all.length, all.sublist(start, page == null ? all.length : (start + page.size).clamp(start, all.length)));
+  }
 
   @override
-  Future<Paged<Item>> collection(String id, [Page? page]) => _browse(catalog.collectionRequest(id), page);
+  Future<Paged<Item>> collection(String id, [PageRange? page]) => _browse(catalog.collectionRequest(id), page);
 
   @override
-  Future<Paged<Item>> playlists([Page? page]) async => const Paged(0, []);
+  Future<Paged<Item>> playlists([PageRange? page]) async => const Paged(0, []);
 
   @override
-  Future<Paged<Item>> playlist(String id, [Page? page]) async => const Paged(0, []);
+  Future<Paged<Item>> playlist(String id, [PageRange? page]) async => const Paged(0, []);
 
   @override
   Future<Item?> item(String id) async {
-    final s = seasonOf(id);
+    final s = convert.seasonOf(id);
     if (s != null) {
       try {
         return (await catalog.seasons(_server, s.show)).items.where((x) => x.number == s.number).firstOrNull;
@@ -224,7 +224,7 @@ class SiloProvider implements Provider {
       if (e.status == 404) return null;
       rethrow;
     }
-    var out = choices.apply(convertItem(j));
+    var out = choices.apply(convert.item(j));
     final versions = out.versions;
     if (versions != null && versions.isNotEmpty) {
       Json? watch;
@@ -234,7 +234,7 @@ class SiloProvider implements Provider {
       final files = jsonList(watch?['versions']);
       Json? fileOf(String id) => files.where((w) => w['file_id'] == id).firstOrNull;
       final first = fileOf(versions.first.id);
-      final found = first == null ? const <Marker>[] : segmentMarkers(jsonList(first['marker_segments']), versions.first.duration ?? out.duration ?? 0);
+      final found = first == null ? const <Marker>[] : convert.segmentMarkers(jsonList(first['marker_segments']), versions.first.duration ?? out.duration ?? 0);
       out = out.copyWith(
         versions: [for (final v in versions) v.copyWith(thumbs: fileOf(v.id)?['trickplay_available'] == true)],
         markers: found.isEmpty ? null : found,
@@ -243,7 +243,7 @@ class SiloProvider implements Provider {
     final next = j['play_content_id'] as String?;
     if (out.kind == Kind.show && next != null) {
       try {
-        out = out.copyWith(next: convertItem(await catalog.detail(_server, next)));
+        out = out.copyWith(next: convert.item(await catalog.detail(_server, next)));
       } catch (_) {}
     }
     return out;
@@ -251,7 +251,7 @@ class SiloProvider implements Provider {
 
   @override
   Future<List<Item>> children(String id) async {
-    final s = seasonOf(id);
+    final s = convert.seasonOf(id);
     if (s != null) {
       final parent = (await catalog.seasons(_server, s.show)).items.where((x) => x.number == s.number).firstOrNull;
       return parent == null ? [] : catalog.episodes(_server, s.show, parent);
@@ -261,21 +261,21 @@ class SiloProvider implements Provider {
   }
 
   @override
-  Future<List<Row>> related(String id) async {
-    if (seasonOf(id) != null) return [];
+  Future<List<MediaRow>> related(String id) async {
+    if (convert.seasonOf(id) != null) return [];
     List<Json> items;
     try {
       items = jsonList(((await api.get(_server, '/recommendations/similar/$id', {'limit': 24, ...api.widths})) as Map)['items']);
     } catch (_) {
       return [];
     }
-    return items.isEmpty ? [] : [rowOf('similar', _t('hub.similar'), [for (final i in items) convertItem(i)])];
+    return items.isEmpty ? [] : [rowOf('similar', _t('hub.similar'), [for (final i in items) convert.item(i)])];
   }
 
   @override
-  Future<List<Row>> search(String text) async {
+  Future<List<MediaRow>> search(String text) async {
     Future<List<Item>> find(String type) async =>
-        [for (final i in jsonList(((await api.get(_server, '/catalog', {'q': text, 'type': type, 'limit': 40, 'skip_total': true, ...api.widths})) as Map)['items'])) convertItem(i)];
+        [for (final i in jsonList(((await api.get(_server, '/catalog', {'q': text, 'type': type, 'limit': 40, 'skip_total': true, ...api.widths})) as Map)['items'])) convert.item(i)];
     final (titles, episodes) = await (find('video'), find('episode')).wait;
     final groups = <Kind, List<Item>>{};
     for (final i in [...titles, ...episodes]) {
@@ -293,5 +293,3 @@ class SiloProvider implements Provider {
   @override
   ImageSource? image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => api.imageSource(_server, ref, blur: blur);
 }
-
-const convertItem = item;

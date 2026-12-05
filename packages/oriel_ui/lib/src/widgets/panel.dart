@@ -1,6 +1,17 @@
 // Choice list in a panel at the right, over a dimmed page.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+
+import '../data.dart';
+import '../frame.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../session.dart';
+import '../theme.dart';
+import 'dialog.dart';
+import 'icon.dart';
+import 'text.dart';
 
 class PanelOption<V> {
   const PanelOption({required this.label, required this.value, this.detail, this.current, this.icon, this.swatch});
@@ -76,9 +87,9 @@ class _PanelState<V> extends State<Panel<V>> {
                 padding: const EdgeInsets.symmetric(vertical: 32, horizontal: 24),
                 decoration: BoxDecoration(color: C.surface, borderRadius: BorderRadius.circular(D.rPanel)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: Text(widget.title, style: inter(T.heading, weight: w650, height: 1.15))),
+                  Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: OrielText(widget.title, style: inter(T.heading, weight: w650, height: 1.15))),
                   if (widget.hint != null)
-                    Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 0), child: Text(widget.hint!, style: inter(T.caption, color: C.ink3, height: 1.35))),
+                    Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 0), child: OrielText(widget.hint!, style: inter(T.caption, color: C.ink3, height: 1.35))),
                   const SizedBox(height: 18),
                   Expanded(
                     child: ClipRect(
@@ -123,7 +134,7 @@ class _PanelState<V> extends State<Panel<V>> {
             padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 16),
             decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(12)),
             child: Row(children: [
-              if (o.icon != null) ...[Icon(o.icon!, size: 28, color: fg), const SizedBox(width: 16)],
+              if (o.icon != null) ...[OrielIcon(o.icon!, size: 28, color: fg), const SizedBox(width: 16)],
               if (o.swatch != null) ...[
                 Container(
                   width: 30,
@@ -134,12 +145,12 @@ class _PanelState<V> extends State<Panel<V>> {
               ],
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(o.label, style: inter(T.meta, color: fg, height: 1.35)),
-                  if (o.detail != null) Text(o.detail!, style: inter(T.caption, color: focused ? C.accentText : C.ink3, height: 1.35)),
+                  OrielText(o.label, style: inter(T.meta, color: fg, height: 1.35)),
+                  if (o.detail != null) OrielText(o.detail!, style: inter(T.caption, color: focused ? C.accentText : C.ink3, height: 1.35)),
                 ]),
               ),
-              if (o.current != null) Text(o.current!, style: inter(T.meta, weight: FontWeight.w600, color: focused ? C.accentText : C.ink)),
-              if (isSelected) Padding(padding: const EdgeInsets.only(left: 16), child: Icon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
+              if (o.current != null) OrielText(o.current!, style: inter(T.meta, weight: FontWeight.w600, color: focused ? C.accentText : C.ink)),
+              if (isSelected) Padding(padding: const EdgeInsets.only(left: 16), child: OrielIcon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
             ]),
           );
         },

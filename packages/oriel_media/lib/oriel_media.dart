@@ -12,4 +12,6 @@ export 'src/errors.dart';
 export 'src/model.dart';
 export 'src/provider.dart';
 export 'src/quality.dart';
+export 'src/queue.dart';
+export 'src/thumbs.dart';
 export 'src/json.dart';

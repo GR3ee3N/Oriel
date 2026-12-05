@@ -4,7 +4,18 @@
 
 import 'dart:async';
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../data.dart';
+import '../frame.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../prefs.dart';
+import '../theme.dart';
+import 'controls.dart';
+import 'tile.dart';
 
 const _cols = 6;
 const _gap = 24.0;

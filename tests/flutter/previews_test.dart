@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oriel_media/oriel_media.dart';
 import 'package:oriel_plex/src/client.dart';
 import 'package:oriel_plex/src/playback.dart';
 
@@ -26,9 +27,9 @@ void main() {
     });
     final server = Server('Test', 'test', 'http://127.0.0.1:${http.port}', '', true);
     final bif = (await Bif.load(server, '1'))!;
-    expect(bif.frameAt(3.99)?.bytes, [1, 2]);
-    expect(bif.frameAt(4)?.bytes, [3, 4, 5, 6]);
-    final jpeg = bif.frameAt(5)!.bytes!;
+    expect((bif.frameAt(3.99) as BytesFrame).bytes, [1, 2]);
+    expect((bif.frameAt(4) as BytesFrame).bytes, [3, 4, 5, 6]);
+    final jpeg = (bif.frameAt(5) as BytesFrame).bytes;
     expect(jpeg.buffer.lengthInBytes, jpeg.length);
     header.setUint32(84, 95, Endian.little);
     expect((await Bif.load(server, '1'))?.frameAt(4), isNull);

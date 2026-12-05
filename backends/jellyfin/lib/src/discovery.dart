@@ -9,7 +9,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:oriel_kodi/oriel_kodi.dart';
-import 'package:oriel_media/oriel_media.dart' hide Stream;
+import 'package:oriel_media/oriel_media.dart';
 
 const _port = 7359;
 final _question = utf8.encode('who is JellyfinServer?');

@@ -10,7 +10,6 @@ import 'dart:io';
 import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart';
 
-typedef Json = Map<String, dynamic>;
 typedef Params = Map<String, Object?>;
 
 /// A Silo problem document's type name, such as `invalid_token`.
@@ -69,43 +68,29 @@ class ClientConfig {
     Cancel? cancel,
   }) async {
     if (cancel?.cancelled == true) throw const HttpCancelledException();
-    final query = <String, List<String>>{
-      for (final e in params.entries)
-        if (e.value != null) e.key: e.value is List ? [for (final v in e.value as List) '$v'] : ['${e.value}'],
-    };
-    final url = Uri.parse('$address/api/v2$path').replace(queryParameters: query.isEmpty ? null : query);
-    try {
-      final (status, text) = await runHttp(http, method, url, timeout, (req) async {
-        headers(auth).forEach(req.headers.set);
-        if (body != null) {
-          req.headers.contentType = ContentType.json;
-          req.add(utf8.encode(jsonEncode(body)));
-        }
-        final r = await req.close();
-        return (r.statusCode, await r.transform(utf8.decoder).join());
-      }, cancel: cancel?.whenCancelled);
-      if (status >= 400) {
-        var type = '';
-        try {
-          // Problem types are URLs ending in the name, such as …/problems/invalid_token.
-          type = (((jsonDecode(text) as Map)['type'] as String?) ?? '').split('/').last;
-        } catch (_) {
-          // Not a problem document.
-        }
-        throw SiloError(status, '$method $path: HTTP $status${type.isEmpty ? '' : ' $type'}', type);
+    final url = withQueryParams('$address/api/v2$path', params);
+    final res = await sendHttp(
+      http,
+      method,
+      url,
+      headers: headers(auth),
+      jsonBody: body,
+      readErrorBody: true,
+      timeout: timeout,
+      cancel: cancel?.whenCancelled,
+      onOffline: (msg) => throw Offline(msg),
+    );
+    if (res.status >= 400) {
+      var type = '';
+      try {
+        // Problem types are URLs ending in the name, such as …/problems/invalid_token.
+        type = (((jsonDecode(res.body) as Map)['type'] as String?) ?? '').split('/').last;
+      } catch (_) {
+        // Not a problem document.
       }
-      return await decodeServerJson(text);
-    } on SiloError {
-      rethrow;
-    } on TimeoutException {
-      throw Offline('$method $path: no answer in ${timeout.inSeconds} s');
-    } on SocketException catch (e) {
-      throw Offline('$method $path: ${e.message}');
-    } on HandshakeException catch (e) {
-      throw Offline('$method $path: ${e.message}');
-    } on HttpException catch (e) {
-      throw Offline('$method $path: ${e.message}');
+      throw SiloError(res.status, '$method $path: HTTP ${res.status}${type.isEmpty ? '' : ' $type'}', type);
     }
+    return decodeServerJson(res.body, context: '$method $path');
   }
 
   void dispose({bool force = false}) {

@@ -1,7 +1,15 @@
 // Cast portraits, names and roles.
 // Select lists their titles in this library.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../nav.dart';
+import '../session.dart';
+import '../theme.dart';
+import 'image.dart';
+import 'text.dart';
+import 'tile.dart';
 
 const _size = 150.0, _gap = 36.0;
 
@@ -33,7 +41,7 @@ class _PeopleState extends State<People> {
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Padding(
           padding: const EdgeInsets.only(bottom: 20),
-          child: Text(widget.title, style: inter(T.heading, weight: w650, height: 1.2, color: widget.quietTitle ? C.ink2 : C.ink)),
+          child: OrielText(widget.title, style: inter(T.heading, weight: w650, height: 1.2, color: widget.quietTitle ? C.ink2 : C.ink)),
         ),
         SizedBox(
           height: _size + 16 + T.caption * 1.35 * 2,
@@ -87,7 +95,7 @@ class _PersonCard extends StatelessWidget {
           child: RoundedNetImage(
             person.photo == null ? null : session.provider.image(person.photo!, _size.toInt(), _size.toInt()),
             radius: _size / 2,
-            fallback: Center(child: Text(person.name.characters.firstOrNull ?? '', style: inter(56, weight: FontWeight.w700, color: C.ink3))),
+            fallback: Center(child: OrielText(person.name.characters.firstOrNull ?? '', style: inter(56, weight: FontWeight.w700, color: C.ink3))),
           ),
         ),
       ),
@@ -111,8 +119,8 @@ class _PersonCard extends StatelessWidget {
             child: Ring(on: focused, radius: _size / 2, child: portrait),
           ),
           const SizedBox(height: 16),
-          Text(person.name, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, textAlign: TextAlign.center, style: inter(T.caption, weight: FontWeight.w600, height: 1.35, color: focused ? C.ink : C.ink2)),
-          Text(person.role ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, textAlign: TextAlign.center, style: inter(T.caption, height: 1.35, color: focused ? C.ink2 : C.ink3)),
+          OrielText(person.name, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, textAlign: TextAlign.center, style: inter(T.caption, weight: FontWeight.w600, height: 1.35, color: focused ? C.ink : C.ink2)),
+          OrielText(person.role ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, textAlign: TextAlign.center, style: inter(T.caption, height: 1.35, color: focused ? C.ink2 : C.ink3)),
         ]);
       },
     );

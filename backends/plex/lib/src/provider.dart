@@ -4,7 +4,7 @@ import 'package:oriel_media/oriel_media.dart';
 
 import 'api.dart' as api;
 import 'client.dart';
-import 'convert.dart';
+import 'convert.dart' as convert;
 import 'playback.dart';
 import 'watchlist.dart';
 
@@ -51,17 +51,17 @@ class PlexProvider implements Provider {
   MediaSource mediaSource() => MediaSource(_server.uri, {'X-Plex-Token': _server.token});
 
   @override
-  Features get features => const Features(hdrFilter: true, savedTracks: true);
+  Features get features => const Features(hdrFilter: true, savedTracks: true, collections: true);
 
   @override
-  Future<List<Library>> libraries() async => [for (final d in await api.sections(_server)) ?library(d)];
+  Future<List<Library>> libraries() async => [for (final d in await api.sections(_server)) ?convert.library(d)];
 
   @override
   void invalidate() => _server.cache.clear();
 
   @override
-  Future<Paged<Item>> titles(String library, TitleQuery q, [Page? page]) async =>
-      paged(await api.sectionItems(_server, library, sort: _sorts[q.sort], unwatched: q.unwatched, filters: _filters(q), page: page));
+  Future<Paged<Item>> titles(String library, TitleQuery q, [PageRange? page]) async =>
+      convert.paged(await api.sectionItems(_server, library, sort: _sorts[q.sort], unwatched: q.unwatched, filters: _filters(q), page: page));
 
   @override
   Future<List<Choice>> filterValues(String library, FilterField field) async {
@@ -70,7 +70,7 @@ class PlexProvider implements Provider {
     // Plex lists ratings as "de/12"; the label reads "FSK 12".
     return [
       for (final v in values)
-        Choice(v.key, switch (ageRating(v.title)) { AgeRating(country: 'de', :final value) => 'FSK $value', AgeRating(:final value) => value, null => v.title }),
+        Choice(v.key, switch (convert.ageRating(v.title)) { AgeRating(country: 'de', :final value) => 'FSK $value', AgeRating(:final value) => value, null => v.title }),
     ];
   }
 
@@ -78,38 +78,38 @@ class PlexProvider implements Provider {
   Future<List<({String key, int size})>> letters(String library, TitleQuery q) => api.firstCharacters(_server, library, q.unwatched, _filters(q));
 
   @override
-  Future<List<Row>> home() async => api.rows(await api.homeHubs(_server));
+  Future<List<MediaRow>> home() async => api.rows(await api.homeHubs(_server));
 
   @override
-  Future<List<Row>> libraryRows(String library) async => api.rows(await api.sectionHubs(_server, library));
+  Future<List<MediaRow>> libraryRows(String library) async => api.rows(await api.sectionHubs(_server, library));
 
   @override
-  Future<Paged<Item>> Function(String library, [Page? page]) get collections =>
-      (library, [page]) async => paged(await api.sectionCollections(_server, library, page));
+  Future<Paged<Item>> collections(String library, [PageRange? page]) async =>
+      convert.paged(await api.sectionCollections(_server, library, page));
 
   @override
-  Future<Paged<Item>> collection(String id, [Page? page]) async => paged(await api.collectionItems(_server, id, page));
+  Future<Paged<Item>> collection(String id, [PageRange? page]) async => convert.paged(await api.collectionItems(_server, id, page));
 
   @override
-  Future<Paged<Item>> playlists([Page? page]) async => paged(await api.playlists(_server, page));
+  Future<Paged<Item>> playlists([PageRange? page]) async => convert.paged(await api.playlists(_server, page));
 
   @override
-  Future<Paged<Item>> playlist(String id, [Page? page]) async => paged(await api.playlistItems(_server, id, page));
+  Future<Paged<Item>> playlist(String id, [PageRange? page]) async => convert.paged(await api.playlistItems(_server, id, page));
 
   @override
   Future<Item?> item(String id) async {
     final m = await api.metadata(_server, id);
-    return m == null ? null : convertItem(m);
+    return m == null ? null : convert.item(m);
   }
 
   @override
-  Future<List<Item>> children(String id) async => (await api.children(_server, id)).map(convertItem).toList();
+  Future<List<Item>> children(String id) async => (await api.children(_server, id)).map(convert.item).toList();
 
   @override
-  Future<List<Row>> related(String id) async => api.rows(await api.related(_server, id));
+  Future<List<MediaRow>> related(String id) async => api.rows(await api.related(_server, id));
 
   @override
-  Future<List<Row>> search(String text) async => api.rows(await api.search(_server, text));
+  Future<List<MediaRow>> search(String text) async => api.rows(await api.search(_server, text));
 
   @override
   Future<void> setWatched(String id, bool watched) => api.setWatched(_server, id, watched);
@@ -118,5 +118,3 @@ class PlexProvider implements Provider {
   ImageSource image(ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) =>
       logo ? logoSource(_server, ref, w, h) : imageSource(_server, ref, w, h, blur: blur);
 }
-
-const convertItem = item;

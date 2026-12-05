@@ -7,7 +7,32 @@
 
 import 'dart:async';
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../actions.dart';
+import '../data.dart';
+import '../format.dart';
+import '../frame.dart';
+import '../i18n.dart';
+import '../nav.dart';
+import '../player/playback.dart';
+import '../router.dart';
+import '../session.dart';
+import '../spoilers.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/icon.dart';
+import '../widgets/image.dart';
+import '../widgets/info.dart';
+import '../widgets/item_actions.dart';
+import '../widgets/load.dart';
+import '../widgets/people.dart';
+import '../widgets/skeleton.dart';
+import '../widgets/status.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 import 'details.dart';
 
 // Stills are 400px wide with 32px between them. Four fit across the page.
@@ -25,8 +50,6 @@ const _settle = Duration(milliseconds: 300);
 enum _Zone { tabs, strip, actions, cast }
 
 const _zones = {'tabs': _Zone.tabs, 'episodes': _Zone.strip, 'ep-actions': _Zone.actions, 'cast': _Zone.cast};
-
-enum _Panel { more, description }
 
 class Season extends StatefulWidget {
   const Season({super.key, required this.show, required this.season, this.episode});
@@ -53,8 +76,7 @@ class _SeasonState extends State<Season> {
   set col(int v) => _col.value = v;
   String? shownId;
   _Zone zone = _Zone.strip;
-  _Panel? panel;
-  String? moreFocus;
+  bool moreOpen = false;
   Timer? _settleTimer;
 
   // The episode to land on when the season's episodes arrive: the one asked
@@ -233,10 +255,9 @@ class _SeasonState extends State<Season> {
 
   bool _stillArrow(Direction d) => d == Direction.up && _tabbed && nav.focusGroup('tabs');
 
-  List<PanelOption<String>> _moreOptions(Item e) => [
-        if (hidden(e)) PanelOption(label: t('action.reveal'), value: 'reveal', icon: 'info'),
-        if ((e.summary ?? '').isNotEmpty && !hidden(e)) PanelOption(label: t('action.description'), value: 'description', icon: 'info'),
-        PanelOption(label: t('action.goToShow'), value: 'show', icon: 'show'),
+  List<DetailMoreOption> _moreOptions(Item e) => [
+        if (hidden(e)) DetailMoreOption(label: t('action.reveal'), icon: 'info', onSelect: () => revealed.value = shownId),
+        DetailMoreOption(label: t('action.goToShow'), icon: 'show', onSelect: _goToShow),
       ];
 
   // The show page, returning to it when this screen was opened from it.
@@ -248,15 +269,6 @@ class _SeasonState extends State<Season> {
     } else {
       push(ShowRoute(widget.show));
     }
-  }
-
-  void _onMore(String value) {
-    setState(() {
-      moreFocus = value;
-      panel = value == 'description' ? _Panel.description : null;
-    });
-    if (value == 'reveal') revealed.value = shownId;
-    if (value == 'show') _goToShow();
   }
 
   @override
@@ -315,16 +327,14 @@ class _SeasonState extends State<Season> {
             ]),
           ),
         ),
-        if (panel == _Panel.more && shown != null)
-          Panel<String>(
+        if (moreOpen && shown != null)
+          DetailMore(
             title: '${episodeCode(shown)} · ${episodeHeading(shown)}',
+            descriptionTitle: clean(shown.title),
+            description: hidden(shown) ? null : shown.summary,
             options: _moreOptions(shown),
-            focus: moreFocus,
-            onChoose: _onMore,
-            onClose: () => setState(() => panel = null),
+            onClose: () => setState(() => moreOpen = false),
           ),
-        if (panel == _Panel.description && shown != null)
-          Reader(title: clean(shown.title), text: shown.summary ?? '', onClose: () => setState(() => panel = _Panel.more)),
       ],
       Positioned(
         right: D.safeX,
@@ -386,7 +396,7 @@ class _SeasonState extends State<Season> {
   }
 
   Widget _logo(Item? item, ImageSource? logo) {
-    final title = Text(clean(item?.title), maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.heading, weight: w750));
+    final title = OrielText(clean(item?.title), maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(T.heading, weight: w750));
     return SizedBox(
       height: 64,
       child: Align(
@@ -413,22 +423,22 @@ class _SeasonState extends State<Season> {
     final badgeList = f != null && f.id == e.id ? badges(f) : const <String>[];
     final a = AppTheme.of(context).accent;
     final seen = Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon('check', size: 22, color: a, strokeWidth: 3),
+      OrielIcon('check', size: 22, color: a, strokeWidth: 3),
       const SizedBox(width: 6),
-      Text(t('episode.watched'), style: inter(T.meta, weight: FontWeight.w600, color: a)),
+      OrielText(t('episode.watched'), style: inter(T.meta, weight: FontWeight.w600, color: a)),
     ]);
     final summary = clean(episodeText(e, e.summary));
     return [
       Padding(
         padding: const EdgeInsets.only(top: 18),
-        child: Text(episodeHeading(e), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.title, weight: w720, height: 1.15, letterSpacing: -0.01 * T.title)),
+        child: OrielText(episodeHeading(e), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.title, weight: w720, height: 1.15, letterSpacing: -0.01 * T.title)),
       ),
       Padding(
         padding: const EdgeInsets.only(top: 14),
         child: SizedBox(
           height: 34,
           child: Row(children: [
-            Flexible(child: MetaLine(Meta([episodeCode(e), airDate(e.released), duration(e.duration), if (isWatched(e)) seen], remaining(e)))),
+            Flexible(child: MetaLine(Meta([episodeCode(e), airDate(e.released), duration(e.duration)], remaining(e), isWatched(e) ? seen : null))),
             if (badgeList.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 18), child: Badges(badgeList, late: true)),
           ]),
         ),
@@ -438,7 +448,7 @@ class _SeasonState extends State<Season> {
           padding: const EdgeInsets.only(top: 14),
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 840),
-            child: Text(summary, maxLines: 3, overflow: TextOverflow.ellipsis, style: inter(T.meta, height: 1.5, color: hidden(e) ? C.ink3 : C.ink2)),
+            child: OrielText(summary, maxLines: 3, overflow: TextOverflow.ellipsis, style: inter(T.meta, height: 1.5, color: hidden(e) ? C.ink3 : C.ink2)),
           ),
         ),
     ];
@@ -469,7 +479,7 @@ class _SeasonState extends State<Season> {
       ]);
     } else if (list.isEmpty) {
       final name = _seasons?.where((x) => x.id == season).firstOrNull;
-      body = Text(t('details.noEpisodes', {'season': name == null ? '' : seasonName(name)}), style: inter(T.meta, color: C.ink2));
+      body = OrielText(t('details.noEpisodes', {'season': name == null ? '' : seasonName(name)}), style: inter(T.meta, color: C.ink2));
     } else {
       body = ValueListenableBuilder<int>(
         valueListenable: _col,
@@ -514,7 +524,7 @@ class _SeasonState extends State<Season> {
 
   Widget _actions(Item e, Item? showItem) {
     final starting = starter.value;
-    final options = _moreOptions(e);
+    final hasMore = _moreOptions(e).isNotEmpty || ((e.summary ?? '').isNotEmpty && !hidden(e));
     final buttons = <Widget>[
       Button(
         quiet: true,
@@ -530,15 +540,12 @@ class _SeasonState extends State<Season> {
         Button(quiet: true, labelOnFocus: true, icon: 'restart', label: t('action.fromStart'), group: 'ep-actions', onSelect: () => starter.start(e, true)),
       if (showItem != null) WatchlistButton(item: showItem, group: 'ep-actions', quiet: true),
       WatchedButton(item: e, group: 'ep-actions', quiet: true),
-      if (options.isNotEmpty)
+      if (hasMore)
         Button(
           quiet: true,
           icon: 'more',
           group: 'ep-actions',
-          onSelect: () => setState(() {
-            moreFocus = null;
-            panel = _Panel.more;
-          }),
+          onSelect: () => setState(() => moreOpen = true),
         ),
     ];
     return Row(children: [
@@ -594,7 +601,7 @@ class _Still extends StatelessWidget {
                   borderRadius: BorderRadius.only(topLeft: Radius.circular(D.rCard), bottomRight: Radius.circular(D.rCard)),
                 ),
                 alignment: Alignment.center,
-                child: Text('${item.number}', style: inter(T.caption, weight: w750, color: C.ink)),
+                child: OrielText('${item.number}', style: inter(T.caption, weight: w750, color: C.ink)),
               ),
             ),
           if (isWatched(item))
@@ -606,7 +613,7 @@ class _Still extends StatelessWidget {
                 height: 36,
                 decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
                 alignment: Alignment.center,
-                child: Icon('check', size: 22, color: theme.accent, strokeWidth: 3),
+                child: OrielIcon('check', size: 22, color: theme.accent, strokeWidth: 3),
               ),
             ),
           if (p > 0)

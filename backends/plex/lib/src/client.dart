@@ -2,7 +2,6 @@
 // HTTP headers. Never log tokens: the output is shell.log.
 
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -17,29 +16,18 @@ class PlexError extends ServerError {
 
 typedef Params = Map<String, Object?>;
 
-Uri withParams(String url, Params params) {
-  final u = Uri.parse(url);
-  final query = Map<String, String>.of(u.queryParameters);
-  params.forEach((k, v) {
-    if (v != null) query[k] = '$v';
-  });
-  return u.replace(queryParameters: query.isEmpty ? null : query);
-}
-
 /// Identity and HTTP client shared by one Plex account and its servers.
 class ClientConfig {
   ClientConfig({
     this.clientId = '',
     this.product = 'Oriel',
     this.version = '0.0.0',
-    this.language = 'en',
     HttpClient? http,
   }) : _http = http;
 
   final String clientId;
   final String product;
   final String version;
-  final String language;
 
   HttpClient? _http;
   HttpClient get http => _http ??= newHttpClient(userAgent: product);
@@ -51,7 +39,7 @@ class ClientConfig {
         'X-Plex-Platform': 'CoreELEC',
         'X-Plex-Device': 'CoreELEC',
         'X-Plex-Device-Name': 'Oriel',
-        'X-Plex-Language': language,
+        'X-Plex-Language': 'en',
         'X-Plex-Token': ?token,
       };
 
@@ -67,35 +55,21 @@ class ClientConfig {
     Cancel? cancel,
   }) async {
     if (cancel?.cancelled == true) throw const HttpCancelledException();
-    final full = withParams(url, params);
-    final path = Uri.parse(url).path;
-    try {
-      final text = await runHttp(http, method, full, timeout, (req) async {
-        req.headers.set('Accept', 'application/json');
-        identity(token).forEach(req.headers.set);
-        final r = await req.close();
-        if (r.statusCode >= 400) {
-          await r.drain<void>();
-          throw PlexError(r.statusCode, '$method $path: HTTP ${r.statusCode}');
-        }
-        if (!body) {
-          await r.drain<void>();
-          return null;
-        }
-        return r.transform(utf8.decoder).join();
-      }, cancel: cancel?.whenCancelled);
-      return text == null ? null : await decodeServerJson(text);
-    } on PlexError {
-      rethrow;
-    } on TimeoutException {
-      throw Offline('$method $path: no answer in ${timeout.inSeconds} s');
-    } on SocketException catch (e) {
-      throw Offline('$method $path: ${e.message}');
-    } on HandshakeException catch (e) {
-      throw Offline('$method $path: ${e.message}');
-    } on HttpException catch (e) {
-      throw Offline('$method $path: ${e.message}');
-    }
+    final full = withQueryParams(url, params);
+    final path = full.path;
+    final res = await sendHttp(
+      http,
+      method,
+      full,
+      headers: {'Accept': 'application/json', ...identity(token)},
+      readBody: body,
+      timeout: timeout,
+      cancel: cancel?.whenCancelled,
+      onOffline: (msg) => throw Offline(msg),
+    );
+    if (res.status >= 400) throw PlexError(res.status, '$method $path: HTTP ${res.status}');
+    if (!body) return null;
+    return decodeServerJson(res.body, context: '$method $path');
   }
 
   /// Raw bytes of a server file, such as BIF scrub previews.
@@ -159,7 +133,7 @@ class Server {
       client.request(uri + path, token: token, params: params, method: method, timeout: const Duration(seconds: 10), body: false);
 
   /// A server URL for endpoints authenticated with headers.
-  String url(String path, [Params params = const {}]) => withParams(uri + path, params).toString();
+  String url(String path, [Params params = const {}]) => withQueryParams(uri + path, params).toString();
 }
 
 /// Request a Plex thumbnail or artwork key transcoded to w×h pixels.

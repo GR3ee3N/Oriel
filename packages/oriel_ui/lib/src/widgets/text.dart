@@ -1,9 +1,7 @@
-// Oriel's Text: Flutter's, with the extra fonts added to its fallbacks when
+// OrielText: Flutter's Text, with the extra fonts added to its fallbacks when
 // the text has characters only they draw.
 
-
-import 'package:flutter/widgets.dart' as w;
-import 'package:flutter/widgets.dart' hide Text;
+import 'package:flutter/widgets.dart';
 
 import '../fonts.dart';
 
@@ -20,8 +18,8 @@ class TextFonts extends InheritedNotifier<ValueNotifier<List<String>>> {
   }
 }
 
-class Text extends StatelessWidget {
-  const Text(this.data, {super.key, this.style, this.textAlign, this.softWrap, this.overflow, this.maxLines});
+class OrielText extends StatelessWidget {
+  const OrielText(this.data, {super.key, this.style, this.textAlign, this.softWrap, this.overflow, this.maxLines});
   final String data;
   final TextStyle? style;
   final TextAlign? textAlign;
@@ -32,6 +30,6 @@ class Text extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolved = TextFonts.resolve(context, data, style);
-    return w.Text(data, style: resolved, textAlign: textAlign, softWrap: softWrap, overflow: overflow, maxLines: maxLines);
+    return Text(data, style: resolved, textAlign: textAlign, softWrap: softWrap, overflow: overflow, maxLines: maxLines);
   }
 }

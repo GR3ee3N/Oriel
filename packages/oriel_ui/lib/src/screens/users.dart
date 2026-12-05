@@ -1,6 +1,20 @@
 // The profile picker and PIN pad.
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_kodi/oriel_kodi.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../data.dart';
+import '../i18n.dart';
+import '../keys.dart';
+import '../nav.dart';
+import '../session.dart';
+import '../theme.dart';
+import '../widgets/backdrop.dart';
+import '../widgets/controls.dart';
+import '../widgets/icon.dart';
+import '../widgets/text.dart';
+import '../widgets/tile.dart';
 
 const _pinLength = 4;
 
@@ -106,7 +120,7 @@ class _UsersState extends State<Users> {
     final users = session.users;
     final last = users.any((u) => u.id == session.lastUser);
     return Column(mainAxisSize: MainAxisSize.min, children: [
-      Text(t('start.whoWatching'), style: inter(T.title, weight: FontWeight.w700, height: 1.15)),
+      OrielText(t('start.whoWatching'), style: inter(T.title, weight: FontWeight.w700, height: 1.15)),
       const SizedBox(height: 72),
       Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 56, children: [
         for (final (i, user) in users.indexed)
@@ -118,7 +132,7 @@ class _UsersState extends State<Users> {
           ),
         if (session.canAddUser) _User(user: Profile(id: '', name: t('start.addUser')), add: true, autofocus: false, onSelect: session.addUser),
       ]),
-      Padding(padding: const EdgeInsets.only(top: 24), child: Text(error, style: inter(T.body, color: C.danger, height: 1.35))),
+      Padding(padding: const EdgeInsets.only(top: 24), child: OrielText(error, style: inter(T.body, color: C.danger, height: 1.35))),
     ]);
   }
 }
@@ -146,16 +160,16 @@ class _User extends StatelessWidget {
                 ring: 6,
                 gap: 6,
                 child: add
-                    ? Container(width: 180, height: 180, decoration: const BoxDecoration(color: C.surface3, shape: BoxShape.circle), alignment: Alignment.center, child: Text('+', style: inter(76, weight: w750, color: C.ink)))
+                    ? Container(width: 180, height: 180, decoration: const BoxDecoration(color: C.surface3, shape: BoxShape.circle), alignment: Alignment.center, child: OrielText('+', style: inter(76, weight: w750, color: C.ink)))
                     : Avatar(name: user.name, photo: user.photo, size: 180, fontSize: 76, color: C.surface3),
               ),
             ),
             const SizedBox(height: 20),
-            Text(user.name, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.ink : C.ink2, height: 1.35)),
+            OrielText(user.name, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.ink : C.ink2, height: 1.35)),
             const SizedBox(height: 20),
             SizedBox(
               height: T.caption * 1.35,
-              child: user.protected ? Text(t('start.pin'), style: inter(T.caption, color: C.ink3, height: 1.35)) : null,
+              child: user.protected ? OrielText(t('start.pin'), style: inter(T.caption, color: C.ink3, height: 1.35)) : null,
             ),
           ]),
         ),
@@ -265,8 +279,8 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
       onBack: widget.onCancel,
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Avatar(name: widget.user.name, photo: widget.user.photo, size: 112, fontSize: 48, color: C.bgRaise3),
-        Padding(padding: const EdgeInsets.only(top: 20), child: Text(widget.user.name, style: inter(T.title, weight: FontWeight.w700, height: 1.15))),
-        Padding(padding: const EdgeInsets.only(top: 6), child: Text(t('start.pinPrompt'), style: inter(T.meta, color: C.ink2, height: 1.35))),
+        Padding(padding: const EdgeInsets.only(top: 20), child: OrielText(widget.user.name, style: inter(T.title, weight: FontWeight.w700, height: 1.15))),
+        Padding(padding: const EdgeInsets.only(top: 6), child: OrielText(t('start.pinPrompt'), style: inter(T.meta, color: C.ink2, height: 1.35))),
         Padding(
           padding: const EdgeInsets.only(top: 36, bottom: 40),
           child: AnimatedBuilder(
@@ -306,14 +320,14 @@ class _PinPadState extends State<PinPad> with TickerProviderStateMixin, PrivateI
                     decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : C.surface2, borderRadius: BorderRadius.circular(12)),
                     alignment: Alignment.center,
                     child: k == 'del'
-                        ? Icon('backspace', size: 44, color: fg)
-                        : Text(k == 'cancel' ? t('action.cancel') : k, style: inter(k == 'cancel' ? T.caption : 40, weight: FontWeight.w600, color: fg, features: tabular)),
+                        ? OrielIcon('backspace', size: 44, color: fg)
+                        : OrielText(k == 'cancel' ? t('action.cancel') : k, style: inter(k == 'cancel' ? T.caption : 40, weight: FontWeight.w600, color: fg, features: tabular)),
                   );
                 },
               ),
           ]),
         ),
-        Padding(padding: const EdgeInsets.only(top: 24), child: Text(widget.error, style: inter(T.body, color: C.danger, height: 1.35))),
+        Padding(padding: const EdgeInsets.only(top: 24), child: OrielText(widget.error, style: inter(T.body, color: C.danger, height: 1.35))),
       ]),
     );
   }

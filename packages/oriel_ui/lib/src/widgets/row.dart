@@ -5,7 +5,16 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import '../ui.dart';
+import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
+
+import '../frame.dart';
+import '../nav.dart';
+import '../prefs.dart';
+import '../theme.dart';
+import 'image.dart';
+import 'text.dart';
+import 'tile.dart';
 
 const _gap = 32.0;
 
@@ -208,7 +217,7 @@ class _TileRowState extends State<TileRow> {
       if (widget.title.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 20),
-          child: Text(widget.title, maxLines: 1, softWrap: false, overflow: TextOverflow.visible, style: inter(T.heading, weight: w650, height: 1.2, color: C.ink)),
+          child: OrielText(widget.title, maxLines: 1, softWrap: false, overflow: TextOverflow.visible, style: inter(T.heading, weight: w650, height: 1.2, color: C.ink)),
         ),
       SizedBox(
         height: size.height + 16 + captionHeight(widget.shape),

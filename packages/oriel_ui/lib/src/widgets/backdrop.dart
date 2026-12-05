@@ -8,9 +8,9 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/widgets.dart' hide Icon, Route, Page, Hero;
+import 'package:flutter/widgets.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
-import 'package:oriel_media/oriel_media.dart' hide Row;
+import 'package:oriel_media/oriel_media.dart';
 
 import '../session.dart';
 import '../theme.dart';

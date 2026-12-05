@@ -1,4 +1,4 @@
-import 'package:flutter/widgets.dart' hide Icon, Route, Page, Hero, Text;
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oriel_media/oriel_media.dart' as media;
 import 'package:oriel_ui/src/fonts.dart';

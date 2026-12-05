@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 /// CoreELEC keeps its CA bundle in one file, which Dart doesn't look for;
@@ -98,5 +99,60 @@ Future<T> runHttp<T>(
   } finally {
     done = true;
     timer.cancel();
+  }
+}
+
+/// Append non-null query [params] to [url]. List values repeat their key.
+Uri withQueryParams(String url, Map<String, Object?> params) {
+  final u = Uri.parse(url);
+  if (params.isEmpty) return u;
+  final query = <String, List<String>>{
+    for (final e in u.queryParametersAll.entries) e.key: List.of(e.value),
+  };
+  params.forEach((k, v) {
+    if (v == null) return;
+    query[k] = v is List ? [for (final item in v) '$item'] : ['$v'];
+  });
+  return u.replace(queryParameters: query.isEmpty ? null : query);
+}
+
+/// Send an HTTP request, encode optional [jsonBody], drain unread/error bodies,
+/// and map transport failures through [onOffline].
+Future<({int status, String body})> sendHttp(
+  HttpClient client,
+  String method,
+  Uri url, {
+  Map<String, String> headers = const {},
+  Object? jsonBody,
+  bool readBody = true,
+  bool readErrorBody = false,
+  Duration timeout = const Duration(seconds: 15),
+  Future<void>? cancel,
+  required Never Function(String message) onOffline,
+}) async {
+  try {
+    return await runHttp(client, method, url, timeout, (req) async {
+      headers.forEach(req.headers.set);
+      if (jsonBody != null) {
+        req.headers.contentType = ContentType.json;
+        req.add(utf8.encode(jsonEncode(jsonBody)));
+      }
+      final r = await req.close();
+      final status = r.statusCode;
+      final wantBody = status >= 400 ? readErrorBody : readBody;
+      if (!wantBody) {
+        await r.drain<void>();
+        return (status: status, body: '');
+      }
+      return (status: status, body: await r.transform(utf8.decoder).join());
+    }, cancel: cancel);
+  } on TimeoutException {
+    onOffline('$method ${url.path}: no answer in ${timeout.inSeconds} s');
+  } on SocketException catch (e) {
+    onOffline('$method ${url.path}: ${e.message}');
+  } on HandshakeException catch (e) {
+    onOffline('$method ${url.path}: ${e.message}');
+  } on HttpException catch (e) {
+    onOffline('$method ${url.path}: ${e.message}');
   }
 }
