@@ -60,18 +60,20 @@ Future<void> preload(ImageSource source) {
   final done = Completer<void>();
   final stream = imageProvider(source).resolve(ImageConfiguration.empty);
   late final ImageStreamListener listener;
-  void finish() {
+  void finish([ImageInfo? info]) {
+    info?.dispose();
     if (!done.isCompleted) done.complete();
     scheduleMicrotask(() => stream.removeListener(listener));
   }
 
-  listener = ImageStreamListener((_, _) => finish(), onError: (_, _) => finish());
+  listener = ImageStreamListener((info, _) => finish(info), onError: (_, _) => finish());
   stream.addListener(listener);
   return done.future;
 }
 
-/// [future]'s value, or null once [ms] pass.
-Future<T?> within<T>(Future<T> future, int ms) => Future.any<T?>([future, Future.delayed(Duration(milliseconds: ms), () => null)]);
+/// [future]'s value, or null once [ms] pass or [future] fails.
+Future<T?> within<T>(Future<T> future, int ms) =>
+    future.then<T?>((v) => v, onError: (Object _, StackTrace _) => null).timeout(Duration(milliseconds: ms), onTimeout: () => null);
 
 void afterFrame(VoidCallback f) => WidgetsBinding.instance.addPostFrameCallback((_) => f());
 
@@ -133,15 +135,12 @@ class _RoundedNetImageState extends State<RoundedNetImage> {
 
   void _resolve() {
     _unsubscribe();
-    final source = widget.source;
-    if (source == null) {
-      _shader.dispose();
-      _info?.dispose();
-      _info = null;
-      _failed = false;
-      return;
-    }
+    _shader.dispose();
+    _info?.dispose();
+    _info = null;
     _failed = false;
+    final source = widget.source;
+    if (source == null) return;
     final stream = imageProvider(source).resolve(ImageConfiguration.empty);
     _stream = stream;
     final listener = ImageStreamListener(
