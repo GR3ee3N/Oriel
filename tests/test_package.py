@@ -39,6 +39,10 @@ class PackageTest(unittest.TestCase):
         for name in package.REQUIRED + ("resources/icon.png", "resources/fanart.png"):
             (root / name).parent.mkdir(parents=True, exist_ok=True)
             (root / name).write_bytes(b"x")
+        for folder in package.REQUIRED_DIRS:
+            path = root / folder / "file"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"x")
         (root / "addon.xml").write_text(ADDON.format(id=addon_id, version=version, display=display))
         (root / "resources/fonts.json").write_text(json.dumps(self.font_package))
         return root
@@ -78,6 +82,16 @@ class PackageTest(unittest.TestCase):
         (addon / "THIRD-PARTY-NOTICES.txt").unlink()
         with self.assertRaises(SystemExit):
             self.run_package(addon)
+
+    def test_rejects_empty_required_dir(self):
+        for folder in package.REQUIRED_DIRS:
+            with self.subTest(folder=folder):
+                shutil.rmtree(self.tmp / "out", ignore_errors=True)
+                shutil.rmtree(self.tmp / "files", ignore_errors=True)
+                addon = self.addon("script.oriel.oriel")
+                (addon / folder / "file").unlink()
+                with self.assertRaises(SystemExit):
+                    self.run_package(addon)
 
 
 if __name__ == "__main__":

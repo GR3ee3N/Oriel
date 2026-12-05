@@ -21,6 +21,7 @@ RELEASES = "https://github.com/GR3ee3N/Oriel/releases/download"
 REQUIRED = ("addon.xml", "default.py", "LICENSE.txt", "THIRD-PARTY-NOTICES.txt", "resources/mark.png",
             "resources/fonts.json", "bin/oriel-app", "bin/libflutter_engine.so", "app/app.so", "app/icudtl.dat",
             "lib/app.py")
+REQUIRED_DIRS = ("LICENSES", "app/flutter_assets")
 
 
 def package(addon_dirs, files, fonts_dir):
@@ -70,6 +71,10 @@ def validate(files, addon_id, version, display):
         names = set(archive.namelist())
         for name in REQUIRED:
             require(f"{addon_id}/{name}" in names, f"{zip_name} has no {name}")
+        for folder in REQUIRED_DIRS:
+            prefix = f"{addon_id}/{folder}/"
+            require(any(n.startswith(prefix) and not n.endswith("/") for n in names),
+                    f"{zip_name} has no files in {folder}/")
         addon = ET.fromstring(archive.read(f"{addon_id}/addon.xml"))
         fonts = json.loads(archive.read(f"{addon_id}/resources/fonts.json"))
     require(addon.get("id") == addon_id and addon.get("version") == version, f"{zip_name}: wrong id or version")

@@ -48,7 +48,8 @@ SCRIPTS = ("Han", "Hiragana", "Katakana", "Hangul", "Thai", "Devanagari", "Benga
 
 
 def coverage(path, index=0):
-    return set(TTFont(path, fontNumber=index, lazy=True).getBestCmap() or {})
+    with TTFont(path, fontNumber=index, lazy=True) as font:
+        return set(font.getBestCmap() or {})
 
 
 def ranges(points):
