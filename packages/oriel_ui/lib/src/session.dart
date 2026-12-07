@@ -394,7 +394,7 @@ class Session with ChangeNotifier {
     }
   }
 
-  /// Server choices shared by the account menu, Settings and error screen.
+  /// Server choices shared by Settings and the error screen.
   List<({String label, String value})> serverOptions() =>
       [for (final s in servers) (label: s.owner != null ? '${s.name} · ${s.owner}' : s.name, value: s.id)];
 

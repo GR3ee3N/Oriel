@@ -572,6 +572,71 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
     });
 
+    testWidgets('the account menu replaces the rail destinations and gives focus back', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      session
+        ..user = const media.Profile(id: 'u', name: 'Test')
+        ..serverName = 'Den'
+        ..serverId = 's0'
+        ..multiUser = true
+        ..servers = [
+          const media.ServerChoice(id: 's0', name: 'Den'),
+          for (var i = 1; i < 14; i++) media.ServerChoice(id: 's$i', name: 'Server $i', owner: 'Alex'),
+        ];
+      addTearDown(() => session
+        ..user = null
+        ..serverName = null
+        ..serverId = null
+        ..multiUser = false
+        ..servers = []);
+
+      await tester.pumpWidget(_wrap(const Rail()));
+      await tester.pump();
+      final scope = '${nav.activeScope.value}-rail';
+      nav.setScope(scope, fresh: true);
+      await tester.pumpAndSettle();
+      String? focus() => nav.current.value?.options.label;
+      Future<void> openMenu() async {
+        for (var i = 0; i < 9 && focus() != 'Test'; i++) {
+          nav.move(Direction.up);
+        }
+        nav.select();
+        await tester.pumpAndSettle();
+      }
+
+      await openMenu();
+      expect(focus(), t('nav.switchUser'));
+      expect(find.text(t('nav.search')), findsNothing);
+      nav.move(Direction.down);
+      expect(focus(), 'Den');
+      for (var i = 0; i < 13; i++) {
+        nav.move(Direction.down);
+        await tester.pumpAndSettle();
+      }
+      expect(focus(), 'Server 13');
+      expect(nav.current.value!.rect!.bottom, lessThanOrEqualTo(1080));
+
+      for (final close in [() => nav.back(), () => nav.move(Direction.left)]) {
+        close();
+        await tester.pumpAndSettle();
+        expect(focus(), 'Test');
+        expect(find.text(t('nav.search')), findsOneWidget);
+        await openMenu();
+      }
+
+      session.multiUser = false;
+      nav.back();
+      await tester.pumpAndSettle();
+      await openMenu();
+      expect(focus(), 'Den');
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+      nav.setScope('main', fresh: true);
+    });
+
     testWidgets('WatchlistButton ignores stale toggle completion after item changes', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1920, 1080));
       addTearDown(() => tester.binding.setSurfaceSize(null));

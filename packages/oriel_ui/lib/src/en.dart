@@ -8,6 +8,8 @@ const Map<String, Object> en = {
   'nav.playlists': 'Playlists',
   'nav.settings': 'Settings',
   'nav.switchUser': 'Switch profile',
+  'nav.servers': 'Servers',
+  'nav.sharedBy': 'Shared by {owner}',
   'action.play': 'Play',
   'action.resume': 'Resume',
   'action.playEpisode': 'Play {code}',

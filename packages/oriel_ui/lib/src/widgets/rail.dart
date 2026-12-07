@@ -4,12 +4,14 @@
 // Left at the page's edge or Back opens it on the active destination. Up
 // and Down stay inside, Right returns to the page's last focus, and Select
 // opens a destination. Back in the rail goes Home, or asks to exit on Home.
-// Select on the profile opens its account choices in a popup under it.
+// Select on the profile shows its account choices in place of the destinations.
 
 import 'package:flutter/widgets.dart';
+import 'package:oriel_media/oriel_media.dart';
 
 import '../data.dart';
 import '../format.dart';
+import '../frame.dart';
 import '../i18n.dart';
 import '../nav.dart';
 import '../router.dart';
@@ -152,11 +154,7 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
     tab(d.route);
   }
 
-  List<({String label, String icon, bool selected, void Function() onSelect})> _accountOptions() => [
-        if (session.multiUser) (label: t('nav.switchUser'), icon: 'user', selected: false, onSelect: session.changeUser),
-        if (session.servers.length > 1)
-          for (final o in session.serverOptions()) (label: o.label, icon: 'server', selected: o.value == session.serverId, onSelect: () => session.chooseServer(o.value)),
-      ];
+  bool get _hasAccountMenu => session.multiUser || session.servers.length > 1;
 
   @override
   Widget build(BuildContext context) {
@@ -209,7 +207,7 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
                   label: user?.name ?? '',
                   onEntry: (e) => _entries[0] = e,
                   onSelect: () {
-                    if (_accountOptions().isNotEmpty) _setMenu(true);
+                    if (_hasAccountMenu) _setMenu(true);
                   },
                   onArrow: (dir) => _step(0, dir),
                   leading: (_) => Avatar(name: user?.name, photo: user?.photo, size: 52, fontSize: 24),
@@ -223,30 +221,23 @@ class _RailState extends State<Rail> with SingleTickerProviderStateMixin {
                     ),
                   ]),
                 ),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
-                      for (final d in destinations) item(d),
-                    ]),
+                if (menu)
+                  Expanded(child: _AccountMenu(scope: scope, onClose: () => _setMenu(false)))
+                else ...[
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, spacing: 8, children: [
+                        for (final d in destinations) item(d),
+                      ]),
+                    ),
                   ),
-                ),
-                item(settings),
+                  item(settings),
+                ],
               ]),
             ),
           ),
         ),
-        if (menu)
-          Positioned(
-            left: 52,
-            top: 140,
-            width: 384,
-            child: _AccountMenu(
-              scope: scope,
-              options: _accountOptions(),
-              onClose: () => _setMenu(false),
-            ),
-          ),
       ]),
     );
   }
@@ -302,54 +293,105 @@ class _RailItem extends StatelessWidget {
       );
 }
 
-/// Account choices under the profile entry, in a focus scope of their own.
-/// Back or Left closes them and returns to the profile.
+/// The profile switch and servers, in a focus scope of their own. Back or
+/// Left closes them and returns to the profile.
 class _AccountMenu extends StatelessWidget {
-  const _AccountMenu({required this.scope, required this.options, required this.onClose});
+  const _AccountMenu({required this.scope, required this.onClose});
   final String scope;
-  final List<({String label, String icon, bool selected, void Function() onSelect})> options;
   final void Function() onClose;
 
   @override
-  Widget build(BuildContext context) => FocusLayer(
-        prefix: '$scope-account',
-        portal: false,
-        onBack: onClose,
-        builder: (context, _) => Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: C.surface2, borderRadius: BorderRadius.circular(D.rPanel)),
-          child: Column(mainAxisSize: MainAxisSize.min, spacing: 4, children: [
-            for (final (i, o) in options.indexed)
-              Focusable(
-                options: FocusOptions(
-                  autofocus: i == 0,
-                  label: o.label,
-                  onSelect: () {
-                    onClose();
-                    o.onSelect();
-                  },
-                  onArrow: (d) {
-                    if (d == Direction.left) onClose();
-                    return d == Direction.left || d == Direction.right;
-                  },
+  Widget build(BuildContext context) {
+    final servers = session.servers.length > 1 ? session.servers : const <ServerChoice>[];
+    const line = Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 0, 16),
+      child: SizedBox(width: 328, height: 2, child: ColoredBox(color: C.surface2)),
+    );
+    return FocusLayer(
+      prefix: '$scope-account',
+      portal: false,
+      onBack: onClose,
+      builder: (context, _) => Padding(
+        padding: const EdgeInsets.only(top: 16),
+        child: SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            line,
+            if (session.multiUser) _row(label: t('nav.switchUser'), icon: 'user', autofocus: true, onSelect: session.changeUser),
+            if (session.multiUser && servers.isNotEmpty) line,
+            if (servers.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 0, 12),
+                child: OrielText(t('nav.servers'), style: inter(T.caption, weight: FontWeight.w600, color: C.ink3, height: 1.25)),
+              ),
+            for (final s in servers)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: _row(
+                  label: s.name,
+                  detail: s.owner == null ? null : t('nav.sharedBy', {'owner': s.owner!}),
+                  icon: 'server',
+                  selected: s.id == session.serverId,
+                  autofocus: !session.multiUser && s.id == session.serverId,
+                  onSelect: () => session.chooseServer(s.id),
                 ),
-                builder: (context, focused) {
-                  final a = AppTheme.of(context).accent;
-                  final fg = focused ? C.accentText : (o.selected ? C.ink : C.ink2);
-                  return Container(
-                    height: 64,
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(32)),
-                    child: Row(children: [
-                      OrielIcon(o.icon, size: 32, color: fg),
-                      const SizedBox(width: 22),
-                      Expanded(child: OrielText(o.label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg))),
-                      if (o.selected) Padding(padding: const EdgeInsets.only(left: 16), child: OrielIcon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
-                    ]),
-                  );
-                },
               ),
           ]),
         ),
-      );
+      ),
+    );
+  }
+
+  Widget _row({required String label, String? detail, required String icon, bool selected = false, required bool autofocus, required void Function() onSelect}) {
+    FocusEntry? entry;
+    return Focusable(
+      onEntry: (e) => entry = e,
+      options: FocusOptions(
+        autofocus: autofocus,
+        label: label,
+        onFocus: () => afterFrame(() {
+          final e = entry;
+          if (e == null || !e.connected) return;
+          Scrollable.ensureVisible(e.context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+          Scrollable.ensureVisible(e.context, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
+        }),
+        onSelect: () {
+          onClose();
+          onSelect();
+        },
+        onArrow: (d) {
+          if (d == Direction.left) onClose();
+          return d == Direction.left || d == Direction.right;
+        },
+      ),
+      builder: (context, focused) {
+        final a = AppTheme.of(context).accent;
+        final fg = focused ? C.accentText : (selected ? C.ink : C.ink2);
+        return Container(
+          width: 360,
+          height: detail == null ? 64 : 80,
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(color: focused ? a : null, borderRadius: BorderRadius.circular(40)),
+          child: Row(children: [
+            OrielIcon(icon, size: 32, color: focused || selected ? fg : C.ink3),
+            const SizedBox(width: 22),
+            Expanded(
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                OrielText(label, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w600, color: fg, height: 1.25)),
+                if (detail != null)
+                  OrielText(
+                    detail,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    softWrap: false,
+                    style: inter(T.caption, weight: FontWeight.w500, color: focused ? fg.withValues(alpha: 0.75) : C.ink3, height: 1.25),
+                  ),
+              ]),
+            ),
+            if (selected) Padding(padding: const EdgeInsets.only(left: 16), child: OrielIcon('check', size: 28, strokeWidth: 2.8, color: focused ? C.accentText : a)),
+          ]),
+        );
+      },
+    );
+  }
 }
