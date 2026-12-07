@@ -41,10 +41,14 @@ Stream<FoundServer> find() async* {
   final socket = bound;
   final found = StreamController<FoundServer>();
   final seen = <String>{};
+  var stopped = false;
   Timer? timer;
   void stop() {
+    if (stopped) return;
+    stopped = true;
     timer?.cancel();
     socket.close();
+    debug('discovery: broadcast finished (${seen.length} found)');
     if (!found.isClosed) found.close();
   }
   found.onCancel = stop;
@@ -57,7 +61,10 @@ Stream<FoundServer> find() async* {
       final (id, name, address) = (reply['Id'], reply['Name'], reply['Address']);
       if (id is! String || name is! String || address is! String || id.isEmpty || name.isEmpty || address.isEmpty) return;
       final server = FoundServer(id: id, name: name, addresses: _addresses(address, d.address.address));
-      if (seen.add('$id ${server.addresses.join(' ')}') && !found.isClosed) found.add(server);
+      if (seen.add('$id ${server.addresses.join(' ')}') && !found.isClosed) {
+        debug('discovery: found ${server.name} at ${server.addresses.join(', ')}');
+        found.add(server);
+      }
     } on FormatException {
       // Not an answer.
     } on TypeError {
@@ -68,6 +75,7 @@ Stream<FoundServer> find() async* {
     stop();
   });
   try {
+    debug('discovery: broadcasting on UDP $_port');
     socket.send(_question, InternetAddress('255.255.255.255'), _port);
   } on SocketException catch (e) {
     log('server discovery failed: $e');

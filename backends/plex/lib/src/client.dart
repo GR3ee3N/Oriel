@@ -1,5 +1,5 @@
 // Requests to plex.tv and Plex servers. X-Plex-* identity and tokens go in
-// HTTP headers. Never log tokens: the output is shell.log.
+// HTTP headers. Never log tokens: the output is app.log.
 
 import 'dart:async';
 import 'dart:io';

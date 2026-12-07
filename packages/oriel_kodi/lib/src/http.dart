@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'log.dart';
+
 /// CoreELEC keeps its CA bundle in one file, which Dart doesn't look for;
 /// every HTTP client the app makes uses [securityContext].
 const _bundles = ['/etc/ssl/cert.pem', '/etc/ssl/certs/ca-certificates.crt'];
@@ -116,6 +118,10 @@ Uri withQueryParams(String url, Map<String, Object?> params) {
   return u.replace(queryParameters: query.isEmpty ? null : query);
 }
 
+/// Threshold at which an otherwise successful HTTP request is logged under
+/// Settings Debug logging.
+const _slowHttpMs = 2000;
+
 /// Send an HTTP request, encode optional [jsonBody], drain unread/error bodies,
 /// and map transport failures through [onOffline].
 Future<({int status, String body})> sendHttp(
@@ -130,6 +136,17 @@ Future<({int status, String body})> sendHttp(
   Future<void>? cancel,
   required Never Function(String message) onOffline,
 }) async {
+  final sw = debugEnabled ? (Stopwatch()..start()) : null;
+  void logResponse(int status) {
+    if (sw == null) return;
+    final ms = sw.elapsedMilliseconds;
+    if (status >= 400 || ms >= _slowHttpMs) {
+      debug('http: $method ${url.path} -> $status ($ms ms)');
+    } else {
+      dev('http: $method ${url.path} -> $status ($ms ms)');
+    }
+  }
+
   try {
     return await runHttp(client, method, url, timeout, (req) async {
       headers.forEach(req.headers.set);
@@ -142,17 +159,24 @@ Future<({int status, String body})> sendHttp(
       final wantBody = status >= 400 ? readErrorBody : readBody;
       if (!wantBody) {
         await r.drain<void>();
+        logResponse(status);
         return (status: status, body: '');
       }
-      return (status: status, body: await r.transform(utf8.decoder).join());
+      final body = await r.transform(utf8.decoder).join();
+      logResponse(status);
+      return (status: status, body: body);
     }, cancel: cancel);
   } on TimeoutException {
+    if (sw != null) debug('http: $method ${url.path} -> timeout (${sw.elapsedMilliseconds} ms)');
     onOffline('$method ${url.path}: no answer in ${timeout.inSeconds} s');
   } on SocketException catch (e) {
+    if (sw != null) debug('http: $method ${url.path} -> socket error (${sw.elapsedMilliseconds} ms): ${e.message}');
     onOffline('$method ${url.path}: ${e.message}');
   } on HandshakeException catch (e) {
+    if (sw != null) debug('http: $method ${url.path} -> tls error (${sw.elapsedMilliseconds} ms): ${e.message}');
     onOffline('$method ${url.path}: ${e.message}');
   } on HttpException catch (e) {
+    if (sw != null) debug('http: $method ${url.path} -> http error (${sw.elapsedMilliseconds} ms): ${e.message}');
     onOffline('$method ${url.path}: ${e.message}');
   }
 }

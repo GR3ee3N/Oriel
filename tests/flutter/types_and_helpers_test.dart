@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -210,6 +211,65 @@ void main() {
         sendHttp(client, 'GET', Uri.parse('http://127.0.0.1:$deadPort/'), onOffline: (m) => throw Offline(m)),
         throwsA(isA<Offline>()),
       );
+    });
+
+    test('sendHttp logs errors in debug mode and routine 200s only in dev mode', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((req) async {
+        req.response.statusCode = req.uri.path == '/err' ? 500 : 200;
+        req.response.write('ok');
+        await req.response.close();
+      });
+
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      addTearDown(() {
+        debugLogging = false;
+        devLogging = false;
+      });
+
+      Future<List<String>> capture(Future<void> Function() body) async {
+        final lines = <String>[];
+        await runZoned(
+          body,
+          zoneSpecification: ZoneSpecification(print: (_, _, _, line) => lines.add(line)),
+        );
+        return lines;
+      }
+
+      final okUrl = Uri.parse('http://127.0.0.1:${server.port}/ok');
+      final errUrl = Uri.parse('http://127.0.0.1:${server.port}/err');
+
+      // Default: no http lines at all.
+      debugLogging = false;
+      devLogging = false;
+      final defaultLogs = await capture(() async {
+        await sendHttp(client, 'GET', okUrl, onOffline: (m) => throw Offline(m));
+        await sendHttp(client, 'GET', errUrl, onOffline: (m) => throw Offline(m));
+      });
+      expect(defaultLogs, isEmpty);
+
+      // Settings Debug logging: errors logged, routine 200s omitted.
+      debugLogging = true;
+      devLogging = false;
+      final debugLogs = await capture(() async {
+        await sendHttp(client, 'GET', okUrl, onOffline: (m) => throw Offline(m));
+        await sendHttp(client, 'GET', errUrl, onOffline: (m) => throw Offline(m));
+      });
+      expect(debugLogs.length, 1);
+      expect(debugLogs.single, contains('http: GET /err -> 500'));
+
+      // Dev logging: both 200s and errors logged.
+      debugLogging = false;
+      devLogging = true;
+      final devLogs = await capture(() async {
+        await sendHttp(client, 'GET', okUrl, onOffline: (m) => throw Offline(m));
+        await sendHttp(client, 'GET', errUrl, onOffline: (m) => throw Offline(m));
+      });
+      expect(devLogs.length, 2);
+      expect(devLogs.any((l) => l.contains('http: GET /ok -> 200')), isTrue);
+      expect(devLogs.any((l) => l.contains('http: GET /err -> 500')), isTrue);
     });
 
     test('shared convert helpers normalize codecs, languages, audio formats and row types', () {

@@ -19,7 +19,7 @@ output folder, /storage/oriel-app/bench/<time> by default.
 
 Variables reach the embedder through env.json in the app's data folder,
 which a run restores afterwards. Every run sets ORIEL_FRAME_LOG, for a
-timestamp per frame Kodi draws, and ORIEL_DEBUG_LOG=1, so the add-on logs
+timestamp per frame Kodi draws, and ORIEL_DEV_LOG=1, so the add-on logs
 the keys that key delivery is timed by. --env adds a variable; the report
 lists it.
 
@@ -491,11 +491,11 @@ def quantile(sorted_values, p):
     return sorted_values[min(len(sorted_values) - 1, int(len(sorted_values) * p))]
 
 
-def key_arrivals(addon_log, since):
+def key_arrivals(log_text, since):
     """Times the add-on logged a remote key."""
     times = []
-    for line in addon_log.splitlines():
-        m = re.match(r"([\d.]+) (?:key received in |action \d+ \(\w+\))", line)
+    for line in log_text.splitlines():
+        m = re.match(r"([\d.]+) (?:addon: )?(?:key received in |action \d+ \(\w+\))", line)
         if m and float(m.group(1)) >= since:
             times.append(float(m.group(1)))
     return times
@@ -554,14 +554,14 @@ class Session:
         RUN.mkdir(parents=True, exist_ok=True)
         frame_log = RUN / f"{tag}.frames"
         frame_log.unlink(missing_ok=True)
-        self.set_env({"ORIEL_DEBUG_LOG": "1", **self.env, "ORIEL_FRAME_LOG": str(frame_log)})
+        self.set_env({"ORIEL_DEV_LOG": "1", **self.env, "ORIEL_FRAME_LOG": str(frame_log)})
         busy = wait_idle()
         if busy >= 15:
             self.warnings.append(f"{tag}: the CPUs were {busy:.0f}% busy before launch")
         data = ADDON_DATA / self.app
         t0 = time.monotonic()
         self.kodi.call("Addons.ExecuteAddon", {"addonid": self.app})
-        return t0, Frames(frame_log), data / "addon.log", data / "shell.log"
+        return t0, Frames(frame_log), data / "app.log"
 
     def wait_log(self, path, pattern, since, timeout):
         """Wait for a line matching pattern with a monotonic prefix at or after since."""
@@ -575,17 +575,17 @@ class Session:
             time.sleep(0.1)
         return None, None
 
-    def finish(self, tag, frames, addon_log, shell_log):
+    def finish(self, tag, frames, app_log):
         try:
             close_app()
         finally:
             self.restore_env()
-        for path in (addon_log, shell_log, frames.path):
+        for path in (app_log, frames.path):
             if Path(path).exists():
                 shutil.copy(path, self.raw / f"{tag}-{Path(path).name}")
 
-    def startup(self, t0, frames, addon_log, timeout=30):
-        ready, _ = self.wait_log(addon_log, r"^command ready", t0, timeout)
+    def startup(self, t0, frames, app_log, timeout=30):
+        ready, _ = self.wait_log(app_log, r"^(?:addon: )?command ready", t0, timeout)
         if ready is None:
             raise BenchError("the app did not report ready")
         out = {"ready_ms": round(1000 * (ready - t0))}
@@ -602,16 +602,16 @@ class Session:
 
     def app_run(self, tag, measured):
         scenario = self.scenario
-        t0, frames, addon_log, shell_log = self.launch(tag)
+        t0, frames, app_log = self.launch(tag)
         refresh = self.box["refresh_hz"]
         usage = Usage(self.gpu)
         results = {}
         try:
-            start = self.startup(t0, frames, addon_log)
+            start = self.startup(t0, frames, app_log)
             startup = scenario.get("startup", {})
             marker = startup.get("log")
             if marker:
-                t, m = self.wait_log(shell_log, marker, t0, startup.get("timeout", 40))
+                t, m = self.wait_log(app_log, marker, t0, startup.get("timeout", 40))
                 if t is None:
                     raise BenchError(f"the app's log never showed {marker!r}")
                 require = scenario.get("require")
@@ -642,14 +642,14 @@ class Session:
                     m["settle_ms"] = round(1000 * (last - sent[-1])) if last else None
                     if last is None:
                         self.warnings.append(f"{tag}: {step['name']} drew nothing after its last key or never settled")
-                arrivals = key_arrivals(read(addon_log) or "", a)
+                arrivals = key_arrivals(read(app_log) or "", a)
                 m.update(key_metrics(frames, sent, b, arrivals))
                 if step["name"] in selected:
                     results[step["name"]] = m
                 time.sleep(step.get("pause", 0.5))
             results["end"] = memory()
         finally:
-            self.finish(tag, frames, addon_log, shell_log)
+            self.finish(tag, frames, app_log)
         if not frames.available:
             self.warnings.append(f"{tag}: the embedder wrote no frame log, so frame timing is missing")
         if measured:

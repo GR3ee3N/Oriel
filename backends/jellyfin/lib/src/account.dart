@@ -93,15 +93,20 @@ class _JellyfinAccount implements Account {
   /// Keep the first address that answers as a Jellyfin server, as server
   /// [id] when given; whether one did.
   Future<bool> _reach(List<String> addresses, [String? id]) async {
+    debug('discovery: probing ${addresses.join(', ')}');
     for (final address in addresses) {
       Map? info;
       try {
         info = await _client.request(address, '/System/Info/Public', timeout: const Duration(seconds: 5)) as Map?;
-      } catch (_) {
+      } catch (e) {
+        debug('discovery: probe $address failed: $e');
         continue;
       }
       final found = info?['Id'];
-      if (found is! String || found.isEmpty || (id != null && found != id)) continue;
+      if (found is! String || found.isEmpty || (id != null && found != id)) {
+        debug('discovery: probe $address did not match server');
+        continue;
+      }
       if (_server?.id != found) {
         _users = [];
         _current = null;
@@ -112,6 +117,7 @@ class _JellyfinAccount implements Account {
         _choices.clear();
       }
       _server = (address: address, id: found, name: info!['ServerName'] as String? ?? Uri.parse(address).host);
+      debug('discovery: chose $address (${_server!.name})');
       await _store.save({
         'server': {'address': address, 'id': found, 'name': _server!.name},
         'users': [for (final u in _users) _userJson(u)],

@@ -8,6 +8,7 @@
 
 import 'dart:math';
 
+import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart';
 
 import 'api.dart' as api;
@@ -211,7 +212,9 @@ class JellyfinPlayback implements PlaybackBackend {
   Future<void> stopStream(String session) async {
     try {
       await server.send('DELETE', '/Videos/ActiveEncodings', params: {'DeviceId': server.deviceId, 'PlaySessionId': session});
-    } catch (_) {}
+    } catch (e) {
+      debug('playback: stop stream: $e');
+    }
   }
 
   @override

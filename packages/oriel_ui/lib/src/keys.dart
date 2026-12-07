@@ -23,7 +23,7 @@ mixin PrivateInput<T extends StatefulWidget> on State<T> {
 }
 
 void debugInput(String message) {
-  if (_privateForms == 0) debug(message);
+  if (_privateForms == 0) dev(message);
 }
 
 /// A remote key from the add-on's KEYS table.

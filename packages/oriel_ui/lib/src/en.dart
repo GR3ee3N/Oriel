@@ -190,7 +190,7 @@ const Map<String, Object> en = {
   'settings.server': 'Server',
   'settings.version': 'Version',
   'settings.debugLog': 'Debug logging',
-  'settings.debugLogHint': 'Include more detail in the logs',
+  'settings.debugLogHint': 'Log extra network and playback details',
   'settings.fonts': 'Extra fonts',
   'settings.fontsHint': 'Colour emoji & more languages ({size} MB)',
   'settings.fontsMissing': 'Not installed',

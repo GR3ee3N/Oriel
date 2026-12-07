@@ -23,7 +23,8 @@
 //!                       `--vm-service-port=8181` for a profile build
 //!   ORIEL_MSAA          samples per pixel for antialiased edges (default 4,
 //!                       1 = off)
-//!   ORIEL_STATS         seconds between stats lines (default 5, 0 = off)
+//!   ORIEL_STATS         seconds between stats lines (default 0 = off)
+//!   ORIEL_DEV_LOG       set to 1 for buffer, scheduler, and visibility trace lines
 //!   ORIEL_FRAME_LOG     file to write a line to for each frame Kodi draws:
 //!                       `rendered sent drawn req fire present cont`, the
 //!                       CLOCK_MONOTONIC seconds for each pipeline stage and
@@ -50,6 +51,14 @@ macro_rules! say {
     ($($arg:tt)*) => { $crate::log_line(format_args!($($arg)*)) };
 }
 
+macro_rules! dev_say {
+    ($($arg:tt)*) => {
+        if $crate::dev_logging() {
+            $crate::log_line(format_args!($($arg)*));
+        }
+    };
+}
+
 macro_rules! die {
     ($($arg:tt)*) => { $crate::die_with(format_args!($($arg)*)) };
 }
@@ -72,6 +81,12 @@ const WATCHDOG_NS: u64 = 200_000_000;
 const DISPLAY_GONE: i32 = 4;
 
 // ---------------------------------------------------------------- logging
+
+static DEV_LOG: AtomicBool = AtomicBool::new(false);
+
+fn dev_logging() -> bool {
+    DEV_LOG.load(SeqCst)
+}
 
 fn now_ns() -> u64 {
     let mut ts = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -518,7 +533,7 @@ fn create_buffers(a: &App, g: &mut Shared) {
             g.samples = g.samples.min(most.max(1));
         }
     }
-    say!("{} samples per pixel", g.samples);
+    dev_say!("{} samples per pixel", g.samples);
     let samples = g.samples;
     for i in 0..a.nbuffers {
         let (mut b, tex) = create_gbm_texture(a, i as u32 + 1);
@@ -561,7 +576,7 @@ fn create_buffers(a: &App, g: &mut Shared) {
                 die!("framebuffer {i} incomplete: {status:#x}");
             }
         }
-        say!("buffer {}: stride {} offset {} modifier {:#x}", b.id, b.stride, b.offset, b.modifier);
+        dev_say!("buffer {}: stride {} offset {} modifier {:#x}", b.id, b.stride, b.offset, b.modifier);
         g.buffers.push(b);
     }
     unsafe { (api.glBindFramebuffer)(gl::GL_FRAMEBUFFER, 0) };
@@ -799,7 +814,7 @@ fn on_producer(a: &App) {
             g.shown = false;
             let pending = take_ready(&mut g);
             let waiters = take_drawn_waiters(&mut g);
-            say!("hidden");
+            dev_say!("hidden");
             drop(g);
             if let Some(pending) = pending {
                 send_ready(a, pending);
@@ -809,9 +824,9 @@ fn on_producer(a: &App) {
         }
         kind::SHOWN => {
             g.shown = true;
-            say!("shown");
+            dev_say!("shown");
         }
-        kind::HELLO => say!("display accepted protocol {}", m.id),
+        kind::HELLO => dev_say!("display accepted protocol {}", m.id),
         kind::REFUSED => die!("display refused protocol, supports {}", m.id),
         other => say!("producer message {other}"),
     }
@@ -930,7 +945,7 @@ fn init_egl(api: &gl::Api) -> Egl {
         .chain(["/dev/dri/renderD128", "/dev/dri/card0"])
         .find_map(|path| {
             let file = std::fs::OpenOptions::new().read(true).write(true).open(path).ok()?;
-            say!("GBM device {path}");
+            dev_say!("GBM device {path}");
             Some(OwnedFd::from(file))
         })
         .unwrap_or_else(|| die!("no DRM device for GBM"));
@@ -1058,7 +1073,7 @@ fn prefer_big_cores() {
     };
     let rc = unsafe { libc::syscall(libc::SYS_sched_setattr, 0 as libc::pid_t, &raw const attr, 0 as libc::c_uint) };
     if rc == 0 {
-        say!("scheduler uclamp_min {floor} (core capacities {min_cap}..{max_cap})");
+        dev_say!("scheduler uclamp_min {floor} (core capacities {min_cap}..{max_cap})");
         return;
     }
     let fast: Vec<usize> =
@@ -1072,7 +1087,7 @@ fn prefer_big_cores() {
             libc::CPU_SET(id, &mut set);
         }
         if libc::sched_setaffinity(0, size_of::<libc::cpu_set_t>(), &raw const set) == 0 {
-            say!("scheduler affinity {} fast cores (capacity > {min_cap})", fast.len());
+            dev_say!("scheduler affinity {} fast cores (capacity > {min_cap})", fast.len());
         }
     }
 }
@@ -1083,6 +1098,7 @@ fn main() {
         die!("usage: oriel-app <bundle-dir> [engine flags...]");
     }
     let bundle = Path::new(&args[1]);
+    DEV_LOG.store(std::env::var("ORIEL_DEV_LOG").as_deref() == Ok("1"), SeqCst);
     prefer_big_cores();
     let wake = unsafe { libc::eventfd(0, libc::EFD_CLOEXEC | libc::EFD_NONBLOCK) };
     if wake < 0 {
@@ -1094,7 +1110,7 @@ fn main() {
         die!("ORIEL_BUFFERS must be 2 to {MAX_BUFFERS}");
     }
     let samples = env_number("ORIEL_MSAA", 4).max(1);
-    let stats_every: f64 = env_number("ORIEL_STATS", 5.0);
+    let stats_every: f64 = env_number("ORIEL_STATS", 0.0);
     if !stats_every.is_finite() {
         die!("ORIEL_STATS must be finite");
     }
@@ -1253,7 +1269,7 @@ fn main() {
         .spawn(move || submit_thread(app))
         .unwrap_or_else(|e| die!("submit thread: {e}"));
     app.lock().counts.since = now_s();
-    say!("running {} at {WIDTH}x{HEIGHT}, {nbuffers} buffers", bundle.display());
+    say!("running {} at {WIDTH}x{HEIGHT}, {nbuffers} buffers, {samples}x MSAA", bundle.display());
 
     let mut usage = stats::Usage::default();
     while !QUIT.load(SeqCst) {
@@ -1261,6 +1277,11 @@ fn main() {
         let mut g = app.lock();
         let t = now_ns();
         if g.open > 0 && g.rendering.is_none() && t.saturating_sub(g.open_since) > WATCHDOG_NS {
+            dev_say!(
+                "watchdog: cleared {} open frame(s) after {} ms",
+                g.open,
+                t.saturating_sub(g.open_since) / 1_000_000
+            );
             g.open = 0;
             g.pending_frames.clear();
         }
@@ -1280,6 +1301,14 @@ fn main() {
                 let ms = ((FRAME_NS - since_last) / 1_000_000) as i32 + 1;
                 timeout = Some(timeout.map_or(ms, |t| t.min(ms)));
             } else if g.undrawn + g.open < IN_FLIGHT || age > WATCHDOG_NS {
+                if g.undrawn + g.open >= IN_FLIGHT {
+                    dev_say!(
+                        "watchdog: forcing vsync after {} ms (undrawn {}, open {})",
+                        age / 1_000_000,
+                        g.undrawn,
+                        g.open
+                    );
+                }
                 g = fire_vsync(app, g);
             } else {
                 let ms = ((WATCHDOG_NS - age) / 1_000_000) as i32 + 1;

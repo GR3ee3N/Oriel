@@ -10,6 +10,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart';
 
 import 'catalog.dart' as catalog;
@@ -198,7 +199,9 @@ class SiloPlayback implements PlaybackBackend {
         'position': position ?? p.position,
         'is_paused': paused,
       });
-    } catch (_) {}
+    } catch (e) {
+      debug('playback: stop stream: $e');
+    }
   }
 
   @override

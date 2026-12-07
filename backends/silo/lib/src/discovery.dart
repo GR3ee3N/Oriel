@@ -134,10 +134,14 @@ Stream<FoundServer> find() async* {
   final found = StreamController<FoundServer>();
   final answers = _Answers();
   final sent = <String, String>{};
+  var stopped = false;
   Timer? timer;
   void stop() {
+    if (stopped) return;
+    stopped = true;
     timer?.cancel();
     socket.close();
+    debug('discovery: mDNS finished (${sent.length} found)');
     if (!found.isClosed) found.close();
   }
   found.onCancel = stop;
@@ -156,6 +160,7 @@ Stream<FoundServer> find() async* {
       final shown = '${s.name} ${s.addresses.join(' ')}';
       if (sent[s.id] == shown) continue;
       sent[s.id] = shown;
+      debug('discovery: found ${s.name} at ${s.addresses.join(', ')}');
       if (!found.isClosed) found.add(s);
     }
   }, onError: (Object e) {
@@ -163,6 +168,7 @@ Stream<FoundServer> find() async* {
     stop();
   });
   try {
+    debug('discovery: querying mDNS $_service');
     socket.send(_query(), _group, _port);
   } on SocketException catch (e) {
     log('server discovery failed: $e');

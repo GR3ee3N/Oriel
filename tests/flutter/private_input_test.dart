@@ -25,6 +25,7 @@ void main() {
 
   testWidgets('password and PIN entry keep input out of the debug log', (tester) async {
     debugLogging = true;
+    devLogging = false;
     final logs = <String>[];
     void press(RemoteKey key) {
       runZoned(() {
@@ -37,8 +38,14 @@ void main() {
     session.canUsePassword = true;
     addTearDown(() {
       debugLogging = false;
+      devLogging = false;
       session.canUsePassword = false;
     });
+    // Settings Debug logging alone never logs key presses or focus labels.
+    press(RemoteKey.back);
+    expect(logs, isEmpty);
+
+    devLogging = true;
     final mark = File('apps/oriel/addon/resources/mark.png').readAsBytesSync();
     tester.binding.defaultBinaryMessenger.setMockMessageHandler('flutter/assets', (message) async {
       final asset = String.fromCharCodes(message!.buffer.asUint8List(message.offsetInBytes, message.lengthInBytes));

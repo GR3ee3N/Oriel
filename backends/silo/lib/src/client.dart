@@ -1,7 +1,7 @@
 // Requests to a Silo server's native API (/api/v2). Requests carry the
 // login session's bearer token and, once a profile is picked, its id and
 // PIN proof. An expired access token is refreshed once and the request sent
-// again. Never log tokens: the output is shell.log.
+// again. Never log tokens: the output is app.log.
 
 import 'dart:async';
 import 'dart:convert';
@@ -124,12 +124,18 @@ class Login {
   }
 
   Future<void> _rotate(String address) async {
-    final pair = await client.request(address, '/auth/refresh', method: 'POST', body: {'refresh_token': refresh}) as Map;
-    access = pair['access_token'] as String;
-    refresh = pair['refresh_token'] as String;
-    _mediaChanged = true;
-    await _save(this);
-    await _syncMedia();
+    debug('silo: refreshing access token');
+    try {
+      final pair = await client.request(address, '/auth/refresh', method: 'POST', body: {'refresh_token': refresh}) as Map;
+      access = pair['access_token'] as String;
+      refresh = pair['refresh_token'] as String;
+      _mediaChanged = true;
+      await _save(this);
+      await _syncMedia();
+    } catch (e) {
+      debug('silo: token refresh failed: $e');
+      rethrow;
+    }
   }
 
   Future<void> ready() => _refreshing ?? _syncMedia();

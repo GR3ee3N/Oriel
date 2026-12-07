@@ -18,6 +18,7 @@ sys.path.insert(0, str(ADDON))
 
 import embedder  # noqa: E402
 import link  # noqa: E402
+import log as addon_log  # noqa: E402
 import proxy  # noqa: E402
 
 
@@ -81,6 +82,44 @@ class ProxyTest(unittest.TestCase):
         res.read()
         conn.close()
         self.assertEqual(res.status, 502)
+        self.assertFalse(any("GET /video -> 200" in line for line in logs))
+
+    def test_dev_log_traces_successful_requests_without_query_strings(self):
+        class UpstreamHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "2")
+                self.end_headers()
+                self.wfile.write(b"ok")
+
+            def log_message(self, *args):
+                pass
+
+        upstream = HTTPServer(("127.0.0.1", 0), UpstreamHandler)
+        upstream_port = upstream.server_address[1]
+        threading.Thread(target=upstream.serve_forever, daemon=True).start()
+        self.addCleanup(upstream.shutdown)
+        self.addCleanup(upstream.server_close)
+
+        logs = []
+        done = threading.Event()
+
+        def capture(*args):
+            line = " ".join(map(str, args))
+            logs.append(line)
+            if "GET /video [bytes=0-1] -> 200" in line:
+                done.set()
+
+        proc = proxy.ProxyProcess(capture, dev_log=True)
+        self.addCleanup(proc.stop)
+        proc.set_source(f"http://127.0.0.1:{upstream_port}", {})
+        conn = http.client.HTTPConnection("127.0.0.1", proc.port, timeout=5)
+        conn.request("GET", "/video?token=secret123", headers={"Range": "bytes=0-1"})
+        res = conn.getresponse()
+        res.read()
+        conn.close()
+        self.assertTrue(done.wait(2), f"expected proxy trace in {logs}")
+        self.assertFalse(any("secret123" in line for line in logs))
 
 
 class EmbedderRedactionTest(unittest.TestCase):
@@ -91,11 +130,69 @@ class EmbedderRedactionTest(unittest.TestCase):
             ('Authorization: MediaBrowser Client="Dormer", Token="jfsecret99"', "jfsecret99"),
             ("GET /Items?api_key=jfkey42&Limit=10", "jfkey42"),
             ("Authorization: Bearer eyJhbGciOi.payload.sig", "eyJhbGciOi"),
+            ("POST /api/v2/home/users/u1/switch?pin=4829", "4829"),
+            ("GET /auth?password=hunter2&pw=secretpw", "hunter2"),
+            ("GET /auth?password=hunter2&pw=secretpw", "secretpw"),
         ]
         for line, secret in samples:
             with self.subTest(line=line):
                 redacted = embedder.redact(line)
                 self.assertNotIn(secret, redacted)
+
+
+class LogTest(unittest.TestCase):
+    def test_rotates_on_startup_and_size_cap_and_redacts(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        path = tmp / "app.log"
+        backup = tmp / "app.old.log"
+
+        addon_log.open_log(str(path), max_bytes=120)
+        self.addCleanup(addon_log.close_log)
+        addon_log.log("first run X-Plex-Token=topsecret")
+        addon_log.close_log()
+        self.assertNotIn("topsecret", path.read_text(encoding="utf-8"))
+
+        # Re-opening rotates the previous run to app.old.log.
+        addon_log.open_log(str(path), max_bytes=120)
+        self.assertTrue(backup.exists())
+        self.assertIn("first run", backup.read_text(encoding="utf-8"))
+
+        # Exceeding max_bytes rotates mid-run.
+        for i in range(6):
+            addon_log.write_raw(f"dart: line-{i} {'x' * 30}")
+        addon_log.close_log()
+        self.assertTrue(backup.exists())
+        self.assertLessEqual(path.stat().st_size, 120)
+
+    def test_debug_and_dev_gating(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        path = tmp / "app.log"
+        addon_log.open_log(str(path))
+        self.addCleanup(addon_log.close_log)
+        self.addCleanup(addon_log.set_debug, False)
+        self.addCleanup(addon_log.set_dev, False)
+
+        addon_log.set_debug(False)
+        addon_log.set_dev(False)
+        addon_log.debug("diag-off")
+        addon_log.dev("dev-off")
+
+        addon_log.set_debug(True)
+        addon_log.debug("diag-on")
+        addon_log.dev("dev-still-off")
+
+        addon_log.set_dev(True)
+        addon_log.dev("dev-on")
+        addon_log.close_log()
+
+        text = path.read_text(encoding="utf-8")
+        self.assertNotIn("diag-off", text)
+        self.assertNotIn("dev-off", text)
+        self.assertIn("diag-on", text)
+        self.assertNotIn("dev-still-off", text)
+        self.assertIn("dev-on", text)
 
 
 class LinkTest(unittest.TestCase):
@@ -304,6 +401,65 @@ class AppLogicTest(unittest.TestCase):
                 t[0] += app_mod.BACK_GRACE + 0.1
                 a.on_action(92, t[0], False)
                 a.stop_playback.assert_called_once_with("back during playback")
+
+    def test_dev_only_events_and_commands_stay_out_of_default_and_debug_logs(self):
+        stubs = self._load_app()
+        with mock.patch.dict(sys.modules, stubs):
+            import app as app_mod
+
+            tmp = Path(tempfile.mkdtemp())
+            self.addCleanup(shutil.rmtree, tmp)
+            path = tmp / "app.log"
+            addon_log.open_log(str(path))
+            self.addCleanup(addon_log.close_log)
+            self.addCleanup(addon_log.set_debug, False)
+            self.addCleanup(addon_log.set_dev, False)
+
+            a = self._bare_app(app_mod)
+            a.commands = {
+                "ready": (lambda: None, False),
+                "hidden": (lambda: None, False),
+                "osd-on": (lambda: None, False),
+            }
+            a.publish = mock.Mock()
+            a.on_display_window = mock.Mock()
+            a.display.draw = mock.Mock()
+
+            addon_log.set_debug(True)
+            addon_log.set_dev(False)
+            a.handle("fonts", ())
+            a.handle("display-window", ("browse", 13000, "opened"))
+            a.on_command({"cmd": "ready"}, lambda _: None)
+            a.on_command({"cmd": "hidden"}, lambda _: None)
+            a.on_command({"cmd": "osd-on"}, lambda _: None)
+
+            addon_log.set_dev(True)
+            a.handle("fonts", ())
+            a.on_command({"cmd": "osd-on"}, lambda _: None)
+            addon_log.close_log()
+
+            lines = path.read_text(encoding="utf-8").splitlines()
+            self.assertEqual(sum("command ready" in line for line in lines), 1)
+            self.assertEqual(sum("command hidden" in line for line in lines), 0)
+            self.assertEqual(sum("event display-window" in line for line in lines), 0)
+            self.assertEqual(sum("event fonts" in line for line in lines), 1)
+            self.assertEqual(sum("command osd-on" in line for line in lines), 1)
+
+    def test_system_info_formats_available_fields(self):
+        stubs = self._load_app()
+        stubs["xbmc"].getInfoLabel = lambda label: "22.0-ALPHA2" if label == "System.BuildVersion" else ""
+        addon_mock = mock.Mock()
+        addon_mock.getAddonInfo.return_value = "0.1.5"
+        stubs["xbmcaddon"].Addon = lambda *a: addon_mock
+        with mock.patch.dict(sys.modules, stubs):
+            import app as app_mod
+
+            with mock.patch.object(app_mod, "_os_release_name", return_value="CoreELEC 22"), \
+                 mock.patch.object(app_mod, "_device_model", return_value="Ugoos AM9 Pro"):
+                self.assertEqual(
+                    app_mod.system_info(),
+                    "Kodi 22.0-ALPHA2 | display 0.1.5 | CoreELEC 22 | Ugoos AM9 Pro",
+                )
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:flutter/widgets.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
@@ -46,6 +47,14 @@ void runOrielApp(AppConfig config) {
   httpUserAgent = config.product;
   HttpOverrides.global = _OrielHttpOverrides();
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    final trace = details.stack != null ? '\n${details.stack}' : '';
+    log('flutter error: ${details.exceptionAsString()}$trace');
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    log('uncaught error: $error\n$stack');
+    return true;
+  };
   // Posters and stills at their shown size; backdrops are painted by the page itself.
   PaintingBinding.instance.imageCache
     ..maximumSize = 500

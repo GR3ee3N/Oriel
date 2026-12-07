@@ -72,6 +72,8 @@ Future<Server> connect(ClientConfig client, Resource resource, String userToken)
   final list = _candidates(resource);
   final done = Completer<Server>();
   final cancel = Cancel();
+  final sw = debugEnabled ? (Stopwatch()..start()) : null;
+  debug('discovery: probing ${list.length} candidate connections');
   final answered = List<_Candidate?>.filled(list.length, null);
   final settled = List<bool>.filled(list.length, false);
   void decide() {
@@ -86,9 +88,11 @@ Future<Server> connect(ClientConfig client, Resource resource, String userToken)
       if (c != null && (best == null || c.rank < best.rank)) best = c;
     }
     if (best != null && best.rank <= pending) {
+      debug('discovery: chose rank ${best.rank} ${best.uri} in ${sw?.elapsedMilliseconds ?? 0} ms');
       done.complete(Server(resource.name, resource.clientIdentifier, best.uri, token, best.rank <= 2, client: client));
       cancel.cancel();
     } else if (pending == 1 << 30) {
+      debug('discovery: ${resource.name}: none of ${list.length} connections answered in ${sw?.elapsedMilliseconds ?? 0} ms');
       done.completeError(Unreachable('${resource.name}: none of ${list.length} connections answered'));
       cancel.cancel();
     }
@@ -97,8 +101,17 @@ Future<Server> connect(ClientConfig client, Resource resource, String userToken)
   for (var i = 0; i < list.length; i++) {
     final c = list[i];
     client.request('${c.uri}/identity', token: token, timeout: Duration(seconds: c.rank == 4 ? 10 : 5), cancel: cancel).then((r) {
-      if (r?['MediaContainer']?['machineIdentifier'] == resource.clientIdentifier) answered[i] = c;
-    }, onError: (_) {}).whenComplete(() {
+      if (r?['MediaContainer']?['machineIdentifier'] == resource.clientIdentifier) {
+        answered[i] = c;
+        debug('discovery: probe rank ${c.rank} ${c.uri} matched (${sw?.elapsedMilliseconds ?? 0} ms)');
+      } else {
+        debug('discovery: probe rank ${c.rank} ${c.uri} mismatched server (${sw?.elapsedMilliseconds ?? 0} ms)');
+      }
+    }, onError: (Object e) {
+      if (e is! HttpCancelledException) {
+        debug('discovery: probe rank ${c.rank} ${c.uri} failed (${sw?.elapsedMilliseconds ?? 0} ms)');
+      }
+    }).whenComplete(() {
       settled[i] = true;
       decide();
     });

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -38,8 +39,14 @@ void main() {
 
   test('invalid text is replaced on disk', () async {
     file.writeAsBytesSync([0xff]);
-    expect(await Store(file).load(), isEmpty);
+    final logs = <String>[];
+    final loaded = await runZoned(
+      () => Store(file).load(),
+      zoneSpecification: ZoneSpecification(print: (_, _, _, line) => logs.add(line)),
+    );
+    expect(loaded, isEmpty);
     expect(jsonDecode(file.readAsStringSync()), empty);
+    expect(logs, ['store: unreadable settings file, resetting']);
   });
 
   test('the first save also discards settings from an unrecognized file', () async {

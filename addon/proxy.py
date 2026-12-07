@@ -38,11 +38,12 @@ class ProxyProcess:
     proxy startup, communication or response failures.
     """
 
-    def __init__(self, log, port=0):
+    def __init__(self, log, port=0, dev_log=False):
         self.bind_port = port
         self.port = None
         self.url = None
         self.log = log
+        self.dev_log = dev_log
         self.process = None
 
     @staticmethod
@@ -63,9 +64,12 @@ class ProxyProcess:
         self._close_pipes(process)
 
     def start(self):
+        env = {"PATH": "/usr/bin:/bin"}
+        if self.dev_log:
+            env["ORIEL_DEV_LOG"] = "1"
         process = subprocess.Popen(
             ["/usr/bin/python3", HERE, str(self.bind_port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE, env={"PATH": "/usr/bin:/bin"}, start_new_session=True)
+            stderr=subprocess.PIPE, env=env, start_new_session=True)
         # Capture startup tracebacks, including address-in-use failures, in the app log.
         threading.Thread(target=self._stderr, args=(process,), name="proxy-err", daemon=True).start()
         answer = self._answer(process)
@@ -177,6 +181,7 @@ def serve(port):
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
     source = {}
+    dev_log = os.environ.get("ORIEL_DEV_LOG") == "1"
 
     def log(*args):
         print(*args, file=sys.stderr, flush=True)
@@ -232,6 +237,9 @@ def serve(port):
                 r = upstream.open()
                 if r.status >= 400:
                     log(f"{method} {path}: {r.status} {r.reason}")
+                elif dev_log:
+                    rng = headers.get("Range")
+                    log(f"{method} {path}{f' [{rng}]' if rng else ''} -> {r.status}")
                 self.send_response(r.status, r.reason)
                 for k, v in r.getheaders():
                     if k.lower() not in ("connection", "transfer-encoding", "keep-alive"):

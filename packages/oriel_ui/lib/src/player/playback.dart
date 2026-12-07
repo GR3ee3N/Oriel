@@ -357,7 +357,12 @@ class PlayerController extends ChangeNotifier {
     final s = _source = session.provider;
     final queueId = note['queue'] as String?;
     final entry = note['entry'] as String?;
-    final queue = queueId != null ? await s.playback.around(queueId, entry).then<Queue?>((v) => v).catchError((Object _) => null) : null;
+    final queue = queueId != null
+        ? await s.playback.around(queueId, entry).then<Queue?>((v) => v).catchError((Object e) {
+            debug('playback: adopt queue: $e');
+            return null;
+          })
+        : null;
     final p = await _prepare(
       s,
       item,
@@ -465,6 +470,9 @@ class PlayerController extends ChangeNotifier {
     final title = p.item.kind == Kind.episode ? '${clean(p.item.show?.title)} · ${episodeCode(p.item)} · ${clean(p.item.title)}' : clean(p.item.title);
     final s = p.subtitles.where((x) => x.id == p.subtitleId).firstOrNull;
     final direct = decodable && (q.kbps == original || bitrate <= q.kbps);
+    log('playback: ${direct ? "direct" : "transcode"} '
+        'at ${at.floor()} s (${file?.container ?? "?"}/${file?.videoCodec ?? "?"}/${file?.sound?.codec ?? "?"}, '
+        'quality ${q.label}, decodable $decodable)');
     final kodi = bridge.state.player;
     if (p.transcoded == direct && kodi.session == p.id && kodi.state != PlayerState.idle) {
       // End the old stream and report it stopped before switching playback

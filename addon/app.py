@@ -45,7 +45,7 @@ import xbmcvfs
 import display
 from embedder import DISPLAY_GONE, Embedder
 from fonts import Fonts
-from log import close_log, debug, log, open_log, set_debug
+from log import close_log, debug, dev, log, open_log, set_debug, set_dev, write_raw
 from player import Player, output_mode, player_state
 from proxy import ProxyProcess
 from link import Link
@@ -227,8 +227,10 @@ class App:
         # Identifies this app run; a restarted embedder keeps it.
         self.run_id = uuid.uuid4().hex
         self.env = read_env(os.path.join(self.data_dir, "env.json"))
-        self.debug_forced = self.env.get("ORIEL_DEBUG_LOG") == "1"
+        self.dev_log = self.env.get("ORIEL_DEV_LOG") == "1"
+        self.debug_forced = self.dev_log or self.env.get("ORIEL_DEBUG_LOG") == "1"
         set_debug(self.debug_forced)
+        set_dev(self.dev_log)
         self.events = queue.Queue()
         self.tick_pending = threading.Event()
         self.exiting = False
@@ -260,7 +262,7 @@ class App:
         # Prefer the app's duration for transcodes; None falls back to Kodi's duration.
         self.stream_offset = 0.0
         self.duration = None
-        self.proxy = ProxyProcess(log)
+        self.proxy = ProxyProcess(log, dev_log=self.dev_log)
         self.hide_timer = None
         self.media_source = False
         self.loading_since = 0.0
@@ -294,7 +296,7 @@ class App:
         try:
             self.link = Link(SOCKET, self.queue_command)
             self.embedder = Embedder(
-                os.path.join(self.data_dir, "shell.log"), lambda code: self.events.put(("embedder-exit", code)), log)
+                write_raw, lambda code: self.events.put(("embedder-exit", code)), log)
         except Exception:
             self.display.stop()
             raise
@@ -326,8 +328,8 @@ class App:
         self.start_embedder()
         threading.Thread(target=self.tick, name="oriel-tick", daemon=True).start()
 
-    def start_embedder(self, append_log=False):
-        self.embedder.start(SOCKET, self.data_dir, self.env, append_log)
+    def start_embedder(self):
+        self.embedder.start(SOCKET, self.data_dir, self.env)
 
     def tick(self):
         monitor = Monitor(self.events)
@@ -359,9 +361,9 @@ class App:
                 return
 
     def handle(self, kind, args):
-        # Download progress comes as a fonts event per step; Kodi's log has the outcome.
-        if kind == "fonts":
-            debug("event", kind, *args)
+        # Download progress and window/overlay transitions are dev-trace noise.
+        if kind in ("fonts", "display-window", "hide"):
+            dev("event", kind, *args)
         elif kind not in ("key", "tick", "command"):
             log("event", kind, *args)
         if kind == "key":
@@ -406,7 +408,8 @@ class App:
             log("command", name, "unknown")
             return reply(failure("invalid", f"unknown command {name}"))
         handler, logged = self.commands[name]
-        log("command", name, *([fields] if logged else []))
+        emit = dev if name in ("hidden", "osd-on", "osd-off") else log
+        emit("command", name, *([fields] if logged else []))
         try:
             inspect.signature(handler).bind(**fields)
         except TypeError as e:
@@ -452,7 +455,7 @@ class App:
 
     def on_action(self, action_id, sent, kodi):
         key = KEY_NAMES.get(action_id)
-        debug(f"key received in {self.phase}, queued {(now() - sent) * 1e3:.1f} ms")
+        dev(f"key received in {self.phase}, queued {(now() - sent) * 1e3:.1f} ms")
         if action_id == ACTION_BUILT_IN_FUNCTION or self.intercept_key(key, sent, kodi):
             return
         if key is not None and self.phase != "starting" and self.app_shown():
@@ -520,7 +523,7 @@ class App:
         if covered == self.covered:
             return
         self.covered = covered
-        log("covered by Kodi" if covered else "uncovered", "dialog", dialog)
+        debug("covered by Kodi" if covered else "uncovered", "dialog", dialog)
         if covered:
             self.display.draw(False)
         elif self.app_shown():
@@ -537,7 +540,7 @@ class App:
             return self.close()
         self.restarts.append(t)
         log("embedder died with", code, "- starting it again")
-        self.start_embedder(append_log=True)
+        self.start_embedder()
 
     def close(self):
         if self.exiting:
@@ -756,12 +759,13 @@ class App:
         self.require("playing", "osd")
         self.select_tracks(audio=integer("index", index, 0), subtitle=KEEP)
 
-    @command("subtitle", log=True)
+    @command("subtitle")
     def cmd_subtitle(self, index=None, file=None):
         self.require("playing", "osd")
         index = integer("index", index, -1, optional=True)
         if text("file", file, optional=True):
             self.media_url(file)
+        log("subtitle: index", index, "file", bool(file))
         self.select_tracks(subtitle=-1 if index is None else index, file=file)
 
     @command("osd-on")
@@ -792,10 +796,10 @@ class App:
         # on active tracks, using the last requested subtitle while its report is pending.
         tracks = jsonrpc("Player.GetProperties", playerid=1, properties=[
             "currentaudiostream", "currentsubtitle", "subtitleenabled", "subtitles"]) or {}
-        log("tracks: active audio", (tracks.get("currentaudiostream") or {}).get("index"),
-            "subtitle", (tracks.get("currentsubtitle") or {}).get("index"),
-            "visible", tracks.get("subtitleenabled"), "pending subtitle", self.subtitle_asked,
-            "requested audio", audio, "subtitle", subtitle, "file", bool(file))
+        debug("tracks: active audio", (tracks.get("currentaudiostream") or {}).get("index"),
+              "subtitle", (tracks.get("currentsubtitle") or {}).get("index"),
+              "visible", tracks.get("subtitleenabled"), "pending subtitle", self.subtitle_asked,
+              "requested audio", audio, "subtitle", subtitle, "file", bool(file))
         index, shown = self.subtitle_asked or (
             (tracks.get("currentsubtitle") or {}).get("index"), tracks.get("subtitleenabled"))
         showing = index if shown else None
@@ -976,14 +980,18 @@ class App:
         subtitle = sub_index if sub_enabled else None
         if (audio, subtitle) != (self.player_state["audioIndex"], self.player_state["subtitleIndex"]):
             log("tracks reported: audio", audio, "subtitle", subtitle, "output", output_mode())
-        self.set_player(
-            audio=[{"index": a["index"], "language": a.get("language", ""), "name": a.get("name", ""),
-                    "codec": a.get("codec", ""), "channels": a.get("channels", 0)}
-                   for a in r.get("audiostreams", [])],
-            subtitles=[{"index": s["index"], "language": s.get("language", ""), "name": s.get("name", ""),
-                        "forced": s.get("isforced", False), "impaired": s.get("isimpaired", False)}
-                       for s in r.get("subtitles", [])],
-            audioIndex=audio, subtitleIndex=subtitle)
+        audio_tracks = [{"index": a["index"], "language": a.get("language", ""), "name": a.get("name", ""),
+                         "codec": a.get("codec", ""), "channels": a.get("channels", 0)}
+                        for a in r.get("audiostreams", [])]
+        sub_tracks = [{"index": s["index"], "language": s.get("language", ""), "name": s.get("name", ""),
+                       "forced": s.get("isforced", False), "impaired": s.get("isimpaired", False)}
+                      for s in r.get("subtitles", [])]
+        if (audio_tracks, sub_tracks) != (self.player_state["audio"], self.player_state["subtitles"]):
+            debug("tracks available: audio",
+                  [(a["index"], a["language"], a["codec"], a["channels"]) for a in audio_tracks],
+                  "subtitles",
+                  [(s["index"], s["language"], "forced" if s["forced"] else "") for s in sub_tracks])
+        self.set_player(audio=audio_tracks, subtitles=sub_tracks, audioIndex=audio, subtitleIndex=subtitle)
 
 
 def jsonrpc(method, **params):
@@ -1005,10 +1013,54 @@ def screensaver_minutes():
     return kodi_setting("screensaver.time") or None
 
 
+def _os_release_name(path="/etc/os-release"):
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            for line in f:
+                if line.startswith("PRETTY_NAME="):
+                    return line.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    return ""
+
+
+def _device_model(path="/proc/device-tree/model"):
+    try:
+        with open(path, "rb") as f:
+            return f.read().replace(b"\x00", b"").decode("utf-8", "replace").strip()
+    except OSError:
+        pass
+    return ""
+
+
+def system_info():
+    parts = []
+    kodi = xbmc.getInfoLabel("System.BuildVersion").strip()
+    if kodi:
+        parts.append(f"Kodi {kodi}")
+    try:
+        disp = xbmcaddon.Addon(display.ADDON).getAddonInfo("version")
+        if disp:
+            parts.append(f"display {disp}")
+    except RuntimeError:
+        pass
+    os_name = _os_release_name()
+    if os_name:
+        parts.append(os_name)
+    model = _device_model()
+    if model:
+        parts.append(model)
+    return " | ".join(parts)
+
+
 def run():
-    open_log(os.path.join(data_dir(), "addon.log"))
+    open_log(os.path.join(data_dir(), "app.log"))
     log("start", xbmcaddon.Addon().getAddonInfo("id"), xbmcaddon.Addon().getAddonInfo("version"),
+        f"({time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())})",
         "Kodi window", xbmcgui.getCurrentWindowId())
+    info = system_info()
+    if info:
+        log("system:", info)
     app = controller = None
     try:
         app = App()

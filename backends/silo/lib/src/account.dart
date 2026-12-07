@@ -135,15 +135,20 @@ class _SiloAccount implements Account {
   /// Keep the first address that answers as a Silo server, as server [id]
   /// when given; whether one did.
   Future<bool> _reach(List<String> addresses, [String? id]) async {
+    debug('discovery: probing ${addresses.join(', ')}');
     for (final address in addresses) {
       Map? identity;
       try {
         identity = await _client.request(address, '/system/identity', timeout: const Duration(seconds: 5)) as Map?;
-      } catch (_) {
+      } catch (e) {
+        debug('discovery: probe $address failed: $e');
         continue;
       }
       final found = identity?['server_id'];
-      if (found is! String || found.isEmpty || (id != null && found != id)) continue;
+      if (found is! String || found.isEmpty || (id != null && found != id)) {
+        debug('discovery: probe $address did not match server');
+        continue;
+      }
       Map? branding;
       try {
         branding = await _client.request(address, '/theme/branding', timeout: const Duration(seconds: 5)) as Map?;
@@ -151,6 +156,7 @@ class _SiloAccount implements Account {
       if (_server?.id != found) await _setLogin(null);
       final name = branding?['server_name'];
       _server = (address: address, id: found, name: name is String && name.isNotEmpty ? name : Uri.parse(address).host);
+      debug('discovery: chose $address (${_server!.name})');
       await _store.save({'server': {'address': address, 'id': found, 'name': _server!.name}});
       return true;
     }

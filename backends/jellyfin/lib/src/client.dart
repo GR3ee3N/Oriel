@@ -1,6 +1,6 @@
 // Requests to a Jellyfin server. Requests name this installation in an
 // `Authorization: MediaBrowser …` header, with the user's token once signed
-// in. Never log tokens: the output is shell.log.
+// in. Never log tokens: the output is app.log.
 
 import 'dart:async';
 import 'dart:io';

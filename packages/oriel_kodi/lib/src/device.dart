@@ -51,9 +51,10 @@ List<String>? hardwareDecoders() {
   _read = true;
   try {
     _decoders = parseHardwareDecoders(File(_profile).readAsLinesSync());
-    if (_decoders != null) log('hardware decoders: ${_decoders!.join(' ')}');
-  } on FileSystemException {
+    log(_decoders != null ? 'hardware decoders: ${_decoders!.join(' ')}' : 'hardware decoders: none recognized');
+  } on FileSystemException catch (e) {
     _decoders = null;
+    log('hardware decoders: unavailable (${e.message})');
   }
   return _decoders;
 }

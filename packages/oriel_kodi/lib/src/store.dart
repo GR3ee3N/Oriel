@@ -4,6 +4,8 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'log.dart';
+
 /// The add-on's data folder, which the add-on passes in.
 final String dataDir = Platform.environment['ORIEL_DATA'] ?? Directory.current.path;
 
@@ -23,10 +25,12 @@ class Store {
       if (saved case {'schemaVersion': int version, 'settings': Map<String, dynamic> settings} when version == _schemaVersion) {
         return _data = settings;
       }
+      log('store: unsupported settings format, resetting');
     } on PathNotFoundException {
       // First launch.
     } on FormatException {
       // An unreadable JSON document gets fresh settings too.
+      log('store: unreadable settings file, resetting');
     }
     return _write({});
   }

@@ -11,6 +11,7 @@
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart';
 
 import 'api.dart' as api;
@@ -174,7 +175,9 @@ class PlexPlayback implements PlaybackBackend {
   Future<void> stopStream(String session) async {
     try {
       await server.call('/video/:/transcode/universal/stop', {'session': session});
-    } catch (_) {}
+    } catch (e) {
+      debug('playback: stop stream: $e');
+    }
   }
 
   @override

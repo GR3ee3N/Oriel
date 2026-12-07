@@ -373,11 +373,14 @@ class Session with ChangeNotifier {
       if (attempt != _attempt) return;
       final (loadedLibraries, loadedPlaylists) = await (
         server.libraries(),
-        server.playlists(const PageRange(0, 0)).then((p) => p.total, onError: (_) => 0),
+        server.playlists(const PageRange(0, 0)).then((p) => p.total, onError: (Object e) {
+          debug('session: playlists: $e');
+          return 0;
+        }),
       ).wait;
       if (attempt != _attempt) return;
       _provider = server;
-      log('session: ${profile.name} on ${server.server.name} via ${server.server.address}');
+      log('session: ${profile.name} on ${server.server.name} via ${server.server.address} (${server.server.local ? "local" : "remote"})');
       phase = Phase.ready;
       serverName = server.server.name;
       serverAddress = server.server.address;
@@ -426,7 +429,13 @@ class Session with ChangeNotifier {
     }
     connectingTo = null;
     changed();
-    final attempts = [for (final s in rest) a.connect(s.id).then<Provider?>((p) => p, onError: (_) => null)];
+    final attempts = [
+      for (final s in rest)
+        a.connect(s.id).then<Provider?>((p) => p, onError: (Object e) {
+          debug('session: ${s.name}: $e');
+          return null;
+        }),
+    ];
     for (final probe in attempts) {
       final found = await probe;
       if (attempt != _attempt) throw StateError('superseded');

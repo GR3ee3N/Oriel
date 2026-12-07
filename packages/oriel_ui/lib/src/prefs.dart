@@ -77,7 +77,7 @@ class Prefs with ChangeNotifier {
   /// Drop zoom and slides from focus movement.
   bool _reduceMotion = false;
 
-  /// Log navigation and key delivery times.
+  /// Log extra network, discovery and playback details.
   bool _debugLog = false;
 
   Map<String, LibraryState> _libraries = {};
