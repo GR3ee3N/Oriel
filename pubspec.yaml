@@ -4,7 +4,7 @@ name: oriel_workspace
 publish_to: none
 # Oriel, Dormer & Cupola's version: every add-on carries it, and every
 # release holds all three.
-version: 0.8.0
+version: 0.8.1
 environment:
   sdk: ^3.14.0
 workspace:
