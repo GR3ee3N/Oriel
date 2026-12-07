@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
@@ -116,6 +119,49 @@ void main() {
     expect(server.queries, ['24', '24']);
     expect(find.text('24'), findsOneWidget);
     expect(nav.current.value, same(key));
+    await tester.pumpWidget(const SizedBox());
+    nav.setScope('main');
+  });
+
+  testWidgets('Mode.video waits for oriel/drawn before confirming hidden', (tester) async {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final drawn = <Completer<ByteData?>>[];
+    messenger.setMockMessageHandler('oriel/drawn', (_) {
+      final c = Completer<ByteData?>();
+      drawn.add(c);
+      return c.future;
+    });
+    addTearDown(() => messenger.setMockMessageHandler('oriel/drawn', null));
+
+    Future<void> show(Mode mode) async {
+      await tester.pumpWidget(Directionality(
+        textDirection: TextDirection.ltr,
+        child: PlaybackView(
+          mode: mode,
+          page: 'main',
+          browse: const SizedBox(),
+          controls: Focusable(options: const FocusOptions(label: 'Pause', autofocus: true), builder: (_, _) => const SizedBox()),
+        ),
+      ));
+      await tester.pump();
+    }
+
+    await show(Mode.osd);
+    expect(drawn, isEmpty);
+
+    await show(Mode.video);
+    expect(drawn, hasLength(1));
+
+    // Reopening OSD before the previous draw finishes invalidates the pending wait.
+    await show(Mode.osd);
+    drawn.first.complete(null);
+    await tester.pump();
+
+    await show(Mode.video);
+    expect(drawn, hasLength(2));
+    drawn.last.complete(null);
+    await tester.pump();
+
     await tester.pumpWidget(const SizedBox());
     nav.setScope('main');
   });

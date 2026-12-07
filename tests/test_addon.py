@@ -274,6 +274,37 @@ class AppLogicTest(unittest.TestCase):
                 a.cmd_play("http://example/v.mkv", meta="not-a-dict")
             self.assertEqual(ctx.exception.code, "invalid")
 
+    def test_back_closes_osd_first_and_exits_player_when_osd_is_closed(self):
+        stubs = self._load_app()
+        with mock.patch.dict(sys.modules, stubs):
+            import app as app_mod
+
+            a = self._bare_app(app_mod)
+            a.phase = "osd"
+            a.osd_off_at = 0.0
+            a.hide_timer = None
+            a.stop_playback = mock.Mock()
+            t = [100.0]
+            with mock.patch.object(app_mod, "now", side_effect=lambda: t[0]):
+                # Back while OSD is open goes to the app rather than stopping playback.
+                a.on_action(92, t[0], False)
+                a.link.send.assert_called_once_with({"key": "back"})
+                a.stop_playback.assert_not_called()
+
+                # osd-off transitions to playing; display stays drawing until hidden confirms.
+                a.cmd_osd_off()
+                self.addCleanup(a._cancel_hide)
+                self.assertEqual(a.phase, "playing")
+                a.display.draw.assert_not_called()
+
+                a.cmd_hidden()
+                a.display.draw.assert_called_once_with(False)
+
+                # Back while OSD is closed (past grace) stops playback.
+                t[0] += app_mod.BACK_GRACE + 0.1
+                a.on_action(92, t[0], False)
+                a.stop_playback.assert_called_once_with("back during playback")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -19,6 +19,7 @@ class PlaybackView extends StatefulWidget {
 class PlaybackViewState extends State<PlaybackView> {
   Mode? inputMode;
   String? _returnTo;
+  int _seq = 0;
 
   @override
   void initState() {
@@ -37,9 +38,10 @@ class PlaybackViewState extends State<PlaybackView> {
 
   void _switchScope() {
     final mode = widget.mode, page = widget.page;
+    final seq = ++_seq;
     inputMode = null;
     afterFrame(() {
-      if (!mounted || widget.mode != mode || widget.page != page) return;
+      if (!mounted || _seq != seq || widget.mode != mode || widget.page != page) return;
       switch (mode) {
         case Mode.browse:
           final remembered = _returnTo;
@@ -49,10 +51,10 @@ class PlaybackViewState extends State<PlaybackView> {
           nav.setScope('osd', fresh: true);
         case Mode.video:
           nav.setScope('video');
-          // Wait one more frame so the blank buffer has been presented before
+          // Wait until the display add-on has drawn the blank buffer before
           // telling the add-on it can stop drawing the overlay.
-          afterFrame(() {
-            if (mounted && widget.mode == Mode.video && bridge.connected) bridge.send('hidden');
+          waitForDrawn().then((_) {
+            if (mounted && _seq == seq && widget.mode == Mode.video && bridge.connected) bridge.send('hidden');
           });
       }
       inputMode = mode;

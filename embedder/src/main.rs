@@ -169,6 +169,8 @@ struct Shared {
     pending_frames: VecDeque<(f64, f64, bool)>,
     /// Platform tasks ordered by due time, FIFO within the same timestamp.
     tasks: TaskQueue,
+    /// Platform message responses waiting for all in-flight frames to be drawn.
+    drawn_waiters: Vec<*const fl::FlutterPlatformMessageResponseHandle>,
     counts: Counts,
     frame_log: Option<LineWriter<File>>,
 }
@@ -703,6 +705,25 @@ unsafe extern "C" fn present(_: *mut c_void, _: *const fl::FlutterPresentInfo) -
     true
 }
 
+fn frames_idle(g: &Shared) -> bool {
+    !g.shown
+        || (g.open == 0
+            && g.rendering.is_none()
+            && g.queue.is_empty()
+            && g.ready.is_none()
+            && g.awaiting_draw.is_none())
+}
+
+fn take_drawn_waiters(g: &mut Shared) -> Vec<*const fl::FlutterPlatformMessageResponseHandle> {
+    if frames_idle(g) { std::mem::take(&mut g.drawn_waiters) } else { Vec::new() }
+}
+
+fn reply_waiters(a: &App, waiters: Vec<*const fl::FlutterPlatformMessageResponseHandle>) {
+    for handle in waiters {
+        unsafe { fl::FlutterEngineSendPlatformMessageResponse(a.engine(), handle, null(), 0) };
+    }
+}
+
 fn on_producer(a: &App) {
     let mut bytes = [0u8; protocol::SIZE];
     let n = unsafe { libc::recv(a.producer.as_raw_fd(), bytes.as_mut_ptr().cast(), bytes.len(), 0) };
@@ -777,11 +798,13 @@ fn on_producer(a: &App) {
         kind::HIDDEN => {
             g.shown = false;
             let pending = take_ready(&mut g);
+            let waiters = take_drawn_waiters(&mut g);
             say!("hidden");
             drop(g);
             if let Some(pending) = pending {
                 send_ready(a, pending);
             }
+            reply_waiters(a, waiters);
             return;
         }
         kind::SHOWN => {
@@ -792,7 +815,9 @@ fn on_producer(a: &App) {
         kind::REFUSED => die!("display refused protocol, supports {}", m.id),
         other => say!("producer message {other}"),
     }
+    let waiters = take_drawn_waiters(&mut g);
     drop(g);
+    reply_waiters(a, waiters);
 }
 
 // ------------------------------------------------------- platform thread
@@ -822,9 +847,17 @@ fn run_tasks(a: &App) -> Option<i32> {
 unsafe extern "C" fn on_platform_message(msg: *const fl::FlutterPlatformMessage, _: *mut c_void) {
     let a = app();
     let msg = unsafe { &*msg };
-    if !msg.response_handle.is_null() {
-        unsafe { fl::FlutterEngineSendPlatformMessageResponse(a.engine(), msg.response_handle, null(), 0) };
+    if msg.response_handle.is_null() {
+        return;
     }
+    if !msg.channel.is_null() && unsafe { CStr::from_ptr(msg.channel) }.to_bytes() == b"oriel/drawn" {
+        let mut g = a.lock();
+        if !frames_idle(&g) {
+            g.drawn_waiters.push(msg.response_handle);
+            return;
+        }
+    }
+    unsafe { fl::FlutterEngineSendPlatformMessageResponse(a.engine(), msg.response_handle, null(), 0) };
 }
 
 unsafe extern "C" fn on_log(_: *const c_char, message: *const c_char, _: *mut c_void) {
@@ -1111,6 +1144,7 @@ fn main() {
             last_vsync: 0,
             pending_frames: VecDeque::with_capacity(4),
             tasks: TaskQueue::default(),
+            drawn_waiters: Vec::new(),
             counts: Counts::default(),
             frame_log,
         }),
@@ -1225,16 +1259,21 @@ fn main() {
     while !QUIT.load(SeqCst) {
         let mut timeout = run_tasks(app);
         let mut g = app.lock();
+        let t = now_ns();
+        if g.open > 0 && g.rendering.is_none() && t.saturating_sub(g.open_since) > WATCHDOG_NS {
+            g.open = 0;
+            g.pending_frames.clear();
+        }
+        if !g.drawn_waiters.is_empty() && g.open > 0 && g.rendering.is_none() {
+            let left = WATCHDOG_NS.saturating_sub(t.saturating_sub(g.open_since));
+            let ms = (left / 1_000_000) as i32 + 1;
+            timeout = Some(timeout.map_or(ms, |cur| cur.min(ms)));
+        }
         if g.baton.is_some() {
             // Start the next frame once fewer than IN_FLIGHT are rendering or
             // waiting for Kodi. A vsync that produced no frame, or a frame Kodi
             // never draws, stops blocking after WATCHDOG_NS. When hidden, pace
             // vsyncs to FRAME_NS so superseded frames do not spin uncapped.
-            let t = now_ns();
-            if g.open > 0 && g.rendering.is_none() && t.saturating_sub(g.open_since) > WATCHDOG_NS {
-                g.open = 0;
-                g.pending_frames.clear();
-            }
             let since_last = t.saturating_sub(g.last_vsync);
             let age = t.saturating_sub(g.baton_since);
             if !g.shown && since_last < FRAME_NS {
@@ -1247,7 +1286,9 @@ fn main() {
                 timeout = Some(timeout.map_or(ms, |t| t.min(ms)));
             }
         }
+        let waiters = take_drawn_waiters(&mut g);
         drop(g);
+        reply_waiters(app, waiters);
         if stats_every > 0.0 {
             let ms = (stats_every * 1000.0).clamp(1.0, i32::MAX as f64) as i32;
             timeout = Some(timeout.map_or(ms, |t| t.min(ms)));
@@ -1278,6 +1319,8 @@ fn main() {
     app.queued.notify_all();
     app.freed.notify_all();
     let _ = submit_handle.join();
+    let waiters = std::mem::take(&mut app.lock().drawn_waiters);
+    reply_waiters(app, waiters);
     report(app, &mut usage, true);
     say!("shutting down");
     unsafe { fl::FlutterEngineShutdown(engine) };
