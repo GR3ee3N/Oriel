@@ -302,14 +302,11 @@ class _OsdState extends State<Osd> {
             on: focused,
             child: Container(
               height: 64,
-              padding: const EdgeInsets.symmetric(horizontal: 32),
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : const Color(0xff2a2f3a), borderRadius: BorderRadius.circular(8)),
               child: Stack(alignment: Alignment.center, children: [
                 if (which == Prompt.intro)
                   Positioned.fill(
-                    left: -32,
-                    right: -32,
                     child: ValueListenableBuilder<int?>(
                       valueListenable: player.introIn,
                       builder: (_, left, _) => left == null
@@ -322,23 +319,26 @@ class _OsdState extends State<Osd> {
                             ),
                     ),
                   ),
-                Row(mainAxisSize: MainAxisSize.min, children: [
-                  OrielText(which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
-                      style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
-                  if (which == Prompt.intro)
-                    ValueListenableBuilder<int?>(
-                      valueListenable: player.introIn,
-                      builder: (_, left, _) => left == null
-                          ? const SizedBox.shrink()
-                          : Padding(
-                              padding: const EdgeInsets.only(left: 12),
-                              child: OrielText(
-                                '$left',
-                                style: inter(T.body, weight: FontWeight.w600, color: (focused ? C.accentText : C.text).withValues(alpha: 0.7), features: tabular),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 32),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    OrielText(which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
+                        style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
+                    if (which == Prompt.intro)
+                      ValueListenableBuilder<int?>(
+                        valueListenable: player.introIn,
+                        builder: (_, left, _) => left == null
+                            ? const SizedBox.shrink()
+                            : Padding(
+                                padding: const EdgeInsets.only(left: 12),
+                                child: OrielText(
+                                  '$left',
+                                  style: inter(T.body, weight: FontWeight.w600, color: (focused ? C.accentText : C.text).withValues(alpha: 0.7), features: tabular),
+                                ),
                               ),
-                            ),
-                    ),
-                ]),
+                      ),
+                  ]),
+                ),
               ]),
             ),
           ),
