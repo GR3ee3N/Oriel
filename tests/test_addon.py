@@ -213,6 +213,26 @@ class LinkTest(unittest.TestCase):
         srv.stop()
         self.assertEqual(a.fileno(), -1)
 
+    def test_stop_wakes_accept_thread(self):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp)
+        sock_path = str(tmp / "app.sock")
+        srv = link.Link(sock_path, lambda cmd, reply: reply({"result": None}))
+        self.addCleanup(srv.stop)
+        srv.start()
+
+        # Connect once so accept() has run and returned to blocking in accept().
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(client.close)
+        client.connect(sock_path)
+        self.assertTrue(client.recv(4096))
+        client.close()
+        time.sleep(0.05)
+        self.assertTrue(srv.thread.is_alive())
+
+        srv.stop()
+        self.assertFalse(srv.thread.is_alive())
+
 
 class DisplayTest(unittest.TestCase):
     def test_malformed_key_event_does_not_kill_reader(self):

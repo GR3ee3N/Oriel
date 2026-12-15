@@ -48,6 +48,8 @@ class Link:
         self.lock = threading.Lock()
         self.clients = {}
         self.state = {}
+        self.stopping = False
+        self.thread = None
         os.makedirs(os.path.dirname(path), exist_ok=True)
         if os.path.exists(path):
             os.unlink(path)
@@ -57,7 +59,8 @@ class Link:
         self.socket.listen()
 
     def start(self):
-        threading.Thread(target=self.accept, name="oriel-link", daemon=True).start()
+        self.thread = threading.Thread(target=self.accept, name="oriel-link", daemon=True)
+        self.thread.start()
 
     def accept(self):
         while True:
@@ -71,6 +74,9 @@ class Link:
             client_lock = threading.Lock()
             with client_lock:
                 with self.lock:
+                    if self.stopping:
+                        client.close()
+                        return
                     self.clients[client] = client_lock
                     state = self.state
                 self._write(client, {"state": state})
@@ -152,7 +158,19 @@ class Link:
 
     def stop(self):
         with self.lock:
+            self.stopping = True
             clients, self.clients = list(self.clients), {}
+        # On Linux, closing a listening socket does not wake a thread blocked
+        # in accept(); shut it down first so Kodi does not wait on oriel-link.
+        try:
+            self.socket.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.socket.close()
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
         for client in clients:
             try:
                 client.shutdown(socket.SHUT_RDWR)
@@ -162,8 +180,5 @@ class Link:
                 client.close()
             except OSError:
                 pass
-        self.socket.close()
-        try:
-            os.unlink(self.path)
-        except FileNotFoundError:
-            pass
+        if self.thread and self.thread is not threading.current_thread():
+            self.thread.join(2)
