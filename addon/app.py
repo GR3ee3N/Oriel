@@ -111,14 +111,6 @@ BACK_GRACE = 1.0
 REFRESH_ON_START_STOP = 2
 # Maximum wait in seconds for the browse display mode to return.
 MODE_WAIT = 5.0
-# Seconds after playback starts to watch for the output switching to the
-# file's mode.
-SWITCH_WAIT = 2.0
-# Seconds after a switch of the output mode before the paused playback seeks,
-# by which Kodi has reopened the audio output and the TV has locked to the mode.
-RESYNC_SETTLE = 1.5
-# Seconds between that seek and resuming playback.
-RESYNC_RESUME = 0.25
 
 
 def now():
@@ -278,12 +270,6 @@ class App:
         # Retain the browse output mode and the deadline for showing the app again.
         self.browse_mode = None
         self.show_by = None
-        # Output mode last seen during startup, when the held playback seeks and
-        # resumes, and when to stop waiting for a switch; see resync.
-        self.resync_output = None
-        self.resync_at = None
-        self.resume_at = None
-        self.resync_until = None
 
         self.fonts = Fonts(os.path.join(path, "resources", "fonts.json"), self.data_dir,
                            lambda: self.events.put(("fonts",)),
@@ -689,8 +675,6 @@ class App:
         self.stream_offset = stream_offset
         self.duration = duration
         self.subtitle_asked = None
-        self.resync_output = output_mode()
-        self.resync_at = self.resume_at = self.resync_until = None
         # Defer track selection until on_started; subtitle -1 disables subtitles.
         self.start_streams = {
             "audio": audio, "subtitle": subtitle, "subtitleFile": subtitleFile, "paused": paused,
@@ -729,8 +713,6 @@ class App:
         self.require("playing", "osd")
         if not isinstance(paused, bool):
             raise CommandError("paused must be true or false", "invalid")
-        # The viewer's choice ends a startup hold.
-        self.resync_at = self.resume_at = self.resync_until = None
         # Set an explicit pause state because Kodi may already have handled Play/Pause.
         if jsonrpc("Player.PlayPause", playerid=1, play=not paused) is None:
             raise CommandError("Kodi refused")
@@ -747,11 +729,6 @@ class App:
         end = self.end()
         if seconds < self.stream_offset or (end is not None and seconds > end):
             raise CommandError("outside the stream")
-        # An explicit seek ends any startup resync hold so resync won't seek back.
-        if self.resync_at is not None:
-            self.resume()
-        else:
-            self.resync_until = None
         self.player.seekTime(seconds - self.stream_offset)
 
     @command("audio", log=True)
@@ -841,10 +818,6 @@ class App:
         self.select_tracks(streams.get("audio"), streams.get("subtitle"), streams.get("subtitleFile"))
         self.phase = "playing"
         self.tracks_at = 0.0
-        # Watch for a switch of the output mode; see resync. Kodi seeks
-        # inaccurately in streams whose duration the app supplies.
-        if self.duration is None and not streams.get("paused"):
-            self.resync_until = now() + SWITCH_WAIT
         self.publish()
         self.open_osd()
         if streams.get("paused"):
@@ -911,12 +884,9 @@ class App:
                     self.on_ended("no longer playing")
                 return
             self.idle_since = None
-            holding = self.resync_until is not None
-            if holding:
-                self.resync()
             try:
                 end = self.end()
-                paused = not holding and xbmc.getCondVisibility("Player.Paused")
+                paused = xbmc.getCondVisibility("Player.Paused")
                 self.set_player(
                     state="paused" if paused else "playing",
                     time=int(self.stream_offset + self.player.getTime()),
@@ -930,40 +900,6 @@ class App:
         elif self.phase == "loading" and now() - self.loading_since > 30:
             # Detect startup failures that Kodi did not report through a callback.
             self.stop_playback("did not start")
-
-    def resync(self):
-        """Kodi starts the audio before it switches the output to the file's
-        mode, and with passthrough the sound can then stay late. Kodi delays
-        the switch while paused, so playback pauses once the output switches,
-        stays paused until RESYNC_SETTLE after the last switch, seeks to its
-        position and resumes. The state reports playing meanwhile."""
-        t = now()
-        mode = output_mode()
-        if self.resume_at is not None:
-            if t >= self.resume_at:
-                self.resume()
-        elif mode != self.resync_output:
-            if self.resync_at is None:
-                log("pausing while the output switches to", mode)
-                jsonrpc("Player.PlayPause", playerid=1, play=False)
-            self.resync_output = mode
-            self.resync_at = t + RESYNC_SETTLE
-            self.resync_until = max(self.resync_until, self.resync_at)
-        elif self.resync_at is not None and t >= self.resync_at:
-            try:
-                position = self.player.getTime()
-            except RuntimeError:
-                self.resume()
-                return
-            log("restarting playback at", f"{position:.3f}", "after the output switched to", mode)
-            self.player.seekTime(position)
-            self.resume_at = t + RESYNC_RESUME
-        elif self.resync_at is None and t > self.resync_until:
-            self.resync_until = None
-
-    def resume(self):
-        self.resync_at = self.resume_at = self.resync_until = None
-        jsonrpc("Player.PlayPause", playerid=1, play=True)
 
     def update_tracks(self):
         r = jsonrpc("Player.GetProperties", playerid=1, properties=TRACK_PROPERTIES)

@@ -309,9 +309,6 @@ class AppLogicTest(unittest.TestCase):
         a.away_since = None
         a.idle_since = None
         a.tracks_at = 0.0
-        a.resync_at = None
-        a.resume_at = None
-        a.resync_until = None
         a.link = mock.Mock()
         a.display = mock.Mock()
         a.player = mock.Mock()
