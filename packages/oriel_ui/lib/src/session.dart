@@ -39,6 +39,7 @@ Object _unwrapError(Object e) {
   if (e is! ParallelWaitError) return e;
   return switch (e.errors) {
     (final AsyncError? a, final AsyncError? b) => a?.error ?? b?.error ?? e,
+    (final AsyncError? a, final AsyncError? b, final AsyncError? c) => a?.error ?? b?.error ?? c?.error ?? e,
     final List<AsyncError?> list => list.nonNulls.firstOrNull?.error ?? e,
     _ => e,
   };
@@ -369,9 +370,11 @@ class Session with ChangeNotifier {
       _mediaSource?.sendToProxy = null;
       _mediaSource = source;
       source.sendToProxy = _sendMediaSource;
-      await _sendMediaSource(source);
-      if (attempt != _attempt) return;
-      final (loadedLibraries, loadedPlaylists) = await (
+      // Home reads its rows as it opens; asking now has them on their way
+      // while the proxy starts and the libraries load.
+      server.home().ignore();
+      final (_, loadedLibraries, loadedPlaylists) = await (
+        _sendMediaSource(source),
         server.libraries(),
         server.playlists(const PageRange(0, 0)).then((p) => p.total, onError: (Object e) {
           debug('session: playlists: $e');

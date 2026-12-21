@@ -103,12 +103,14 @@ class _SessionProvider extends Fake implements media.Provider {
     required this.server,
     required this.onLibraries,
     this.onItem,
+    this.onHome,
   });
 
   @override
   final media.ServerInfo server;
   final Future<List<media.Library>> Function() onLibraries;
   final Future<media.Item?> Function(String id)? onItem;
+  final Future<List<media.MediaRow>> Function()? onHome;
 
   @override
   media.Watchlist? get watchlist => null;
@@ -126,7 +128,7 @@ class _SessionProvider extends Fake implements media.Provider {
   Future<media.Item?> item(String id) => onItem?.call(id) ?? Future.value(null);
 
   @override
-  Future<List<media.MediaRow>> home() async => const [];
+  Future<List<media.MediaRow>> home() => onHome?.call() ?? Future.value(const []);
 
   @override
   media.ImageSource? image(media.ArtRef ref, int w, int h, {bool blur = false, bool logo = false}) => null;
@@ -587,6 +589,50 @@ void main() {
       // Cancel signIn loop by starting a restored no-op or changing user.
       unawaited(session.changeUser());
       await signOutFuture;
+    });
+
+    test('loads libraries and Home while the proxy starts, and is ready once Kodi can play', () async {
+      final prevStore = store;
+      store = _MemStore({'clientId': 'test-client'});
+      final proxy = Completer<void>();
+      session.sendMediaSourceForTest = (_) => proxy.future;
+      addTearDown(() {
+        store = prevStore;
+        session.sendMediaSourceForTest = null;
+        session.setProvider(null);
+      });
+      final asked = <String>[];
+      const user = media.Profile(id: 'u1', name: 'Test');
+      media.Provider provider(_) => _SessionProvider(
+            server: const media.ServerInfo(id: 'srv1', name: 'Home', address: 'http://127.0.0.1:8096', local: true),
+            onLibraries: () async {
+              asked.add('libraries');
+              return const [];
+            },
+            onHome: () {
+              asked.add('home');
+              // Home reports its own errors when it opens.
+              return Future.error(const media.ServerError(500, 'home'));
+            },
+          );
+      session.openAccount = (_) async => _SessionAccount(
+            profilesList: const [user],
+            serversList: const [media.ServerChoice(id: 'srv1', name: 'Home')],
+            onConnect: (id) async => provider(id),
+          );
+      final started = session.start();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(asked, unorderedEquals(['home', 'libraries']));
+      expect(session.phase, Phase.connecting);
+      proxy.complete();
+      await started;
+      expect(session.phase, Phase.ready);
+
+      // A proxy that can't start is an error, not a library without playback.
+      session.sendMediaSourceForTest = (_) => Future.error(const media.SessionMessage('no proxy'));
+      await session.start();
+      expect(session.phase, Phase.error);
+      expect(session.error, 'no proxy');
     });
   });
 
