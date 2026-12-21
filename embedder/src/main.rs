@@ -26,10 +26,11 @@
 //!   ORIEL_STATS         seconds between stats lines (default 0 = off)
 //!   ORIEL_DEV_LOG       set to 1 for buffer, scheduler, and visibility trace lines
 //!   ORIEL_FRAME_LOG     file to write a line to for each frame Kodi draws:
-//!                       `rendered sent drawn req fire present cont`, the
-//!                       CLOCK_MONOTONIC seconds for each pipeline stage and
+//!                       `rendered sent drawn req fire present cont time`, the
+//!                       CLOCK_MONOTONIC seconds for each pipeline stage,
 //!                       whether the frame was requested while a prior frame
-//!                       was still in flight (1) or after idle (0)
+//!                       was still in flight (1) or after idle (0), and the
+//!                       time its animations are drawn for
 
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, VecDeque};
@@ -63,10 +64,12 @@ macro_rules! die {
     ($($arg:tt)*) => { $crate::die_with(format_args!($($arg)*)) };
 }
 
+mod clock;
 mod flutter;
 mod gl;
 mod stats;
 
+use clock::FrameClock;
 use flutter as fl;
 use gl::Handle;
 
@@ -140,6 +143,7 @@ struct Buffer {
     fire_at: f64,
     present_at: f64,
     continuous: bool,
+    frame_time: f64,
     rendered_at: f64,
     sent_at: f64,
 }
@@ -180,8 +184,9 @@ struct Shared {
     baton_req_at: f64,
     baton_continuous: bool,
     last_vsync: u64,
+    clock: FrameClock,
     /// Per-frame timing queued between fire_vsync and fbo_for_frame.
-    pending_frames: VecDeque<(f64, f64, bool)>,
+    pending_frames: VecDeque<(f64, f64, bool, f64)>,
     /// Platform tasks ordered by due time, FIFO within the same timestamp.
     tasks: TaskQueue,
     /// Platform message responses waiting for all in-flight frames to be drawn.
@@ -401,14 +406,17 @@ fn fire_vsync<'a>(a: &'a App, mut g: MutexGuard<'a, Shared>) -> MutexGuard<'a, S
     if g.pending_frames.len() >= 4 {
         g.pending_frames.pop_front();
     }
-    g.pending_frames.push_back((req_at, fire_at, continuous));
+    // The engine's clock is CLOCK_MONOTONIC too.
     let now = now_ns();
+    let idle = g.open + g.undrawn == 0;
+    let time = g.clock.next(now, idle);
+    let period = g.clock.period();
+    g.pending_frames.push_back((req_at, fire_at, continuous, time as f64 / 1e9));
     g.open += 1;
     g.open_since = now;
     g.last_vsync = now;
     drop(g);
-    let t = unsafe { fl::FlutterEngineGetCurrentTime() };
-    unsafe { fl::FlutterEngineOnVsync(a.engine(), baton, t, t + FRAME_NS) };
+    unsafe { fl::FlutterEngineOnVsync(a.engine(), baton, time, time + period) };
     a.lock()
 }
 
@@ -507,6 +515,7 @@ fn create_gbm_texture(a: &App, id: u32) -> (Buffer, gl::GLuint) {
             fire_at: 0.0,
             present_at: 0.0,
             continuous: false,
+            frame_time: 0.0,
             rendered_at: 0.0,
             sent_at: 0.0,
         };
@@ -618,10 +627,11 @@ unsafe extern "C" fn fbo_for_frame(_: *mut c_void, info: *const fl::FlutterFrame
         g.counts.waits += 1;
         g.counts.wait_ms += waited * 1e3;
     }
-    let (req_at, fire_at, continuous) = g.pending_frames.pop_front().unwrap_or((0.0, 0.0, false));
+    let (req_at, fire_at, continuous, frame_time) = g.pending_frames.pop_front().unwrap_or((0.0, 0.0, false, 0.0));
     g.buffers[pick].req_at = req_at;
     g.buffers[pick].fire_at = fire_at;
     g.buffers[pick].continuous = continuous;
+    g.buffers[pick].frame_time = frame_time;
     g.buffers[pick].state = Use::Rendering;
     g.rendering = Some(pick);
     g.buffers[pick].fbo
@@ -777,8 +787,12 @@ fn on_producer(a: &App) {
                 let b = &g.buffers[i];
                 let (rendered, sent, req, fire, present, cont) =
                     (b.rendered_at, b.sent_at, b.req_at, b.fire_at, b.present_at, u8::from(b.continuous));
+                let time = b.frame_time;
                 if let Some(log) = &mut g.frame_log {
-                    let _ = writeln!(log, "{rendered:.6} {sent:.6} {t:.6} {req:.6} {fire:.6} {present:.6} {cont}");
+                    let _ = writeln!(
+                        log,
+                        "{rendered:.6} {sent:.6} {t:.6} {req:.6} {fire:.6} {present:.6} {cont} {time:.6}"
+                    );
                 }
                 let latency = (t - sent) * 1e3;
                 let c = &mut g.counts;
@@ -1158,6 +1172,7 @@ fn main() {
             baton_req_at: 0.0,
             baton_continuous: false,
             last_vsync: 0,
+            clock: FrameClock::new(),
             pending_frames: VecDeque::with_capacity(4),
             tasks: TaskQueue::default(),
             drawn_waiters: Vec::new(),
