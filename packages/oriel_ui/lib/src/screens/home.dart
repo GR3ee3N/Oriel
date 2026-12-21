@@ -10,6 +10,7 @@ import 'package:oriel_media/oriel_media.dart';
 import '../actions.dart';
 import '../data.dart';
 import '../format.dart';
+import '../frame.dart';
 import '../i18n.dart';
 import '../session.dart';
 import '../theme.dart';
@@ -100,7 +101,7 @@ class _HomeState extends State<Home> {
         current = rows;
         _start(rows);
       });
-      _fillRows(rows.length);
+      afterFrame(_fillNext);
       // Release the splash when Home has no rows.
       if (rows.isEmpty) markHomeReady();
     } catch (e) {
@@ -116,8 +117,9 @@ class _HomeState extends State<Home> {
     }
   }
 
-  // Mount the visible rows first; farther rows fill one per idle frame.
-  // Down can request its neighbour early.
+  // Mount the visible rows first; farther rows fill one per idle frame. Idle
+  // tasks can run several to a frame, so each waits for the rows before it to
+  // be drawn. Down can request its neighbour early.
   void _fillRows(int total) {
     if (_filling || rowCount >= total) return;
     _filling = true;
@@ -127,9 +129,13 @@ class _HomeState extends State<Home> {
       final count = current?.length ?? 0;
       if (rowCount < count) {
         setState(() => rowCount++);
-        _fillRows(count);
+        afterFrame(_fillNext);
       }
     }, Priority.idle);
+  }
+
+  void _fillNext() {
+    if (mounted) _fillRows(current?.length ?? 0);
   }
 
   // The anchored item, if it's still on Home.

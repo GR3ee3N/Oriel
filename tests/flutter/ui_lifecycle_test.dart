@@ -16,6 +16,7 @@ import 'package:oriel_ui/src/nav.dart';
 import 'package:oriel_ui/src/player/chapters.dart';
 import 'package:oriel_ui/src/player/playback.dart';
 import 'package:oriel_ui/src/router.dart';
+import 'package:oriel_ui/src/screens/home.dart';
 import 'package:oriel_ui/src/screens/osd.dart';
 import 'package:oriel_ui/src/screens/osd_strip.dart';
 import 'package:oriel_ui/src/screens/screensaver.dart';
@@ -24,6 +25,7 @@ import 'package:oriel_ui/src/session.dart';
 import 'package:oriel_ui/src/spoilers.dart';
 import 'package:oriel_ui/src/theme.dart';
 import 'package:oriel_ui/src/widgets/dialog.dart';
+import 'package:oriel_ui/src/widgets/row.dart';
 import 'package:oriel_ui/src/widgets/status.dart';
 
 class _ShowProvider extends Fake implements media.Provider {
@@ -633,6 +635,43 @@ void main() {
       await session.start();
       expect(session.phase, Phase.error);
       expect(session.error, 'no proxy');
+    });
+  });
+
+  group('Home (home.dart)', () {
+    testWidgets('mounts farther rows one per frame', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      resetHomeReady();
+      session.setProvider(_SessionProvider(
+        server: const media.ServerInfo(id: 'srv1', name: 'Home', address: 'http://127.0.0.1:8096', local: true),
+        onLibraries: () async => const [],
+        onHome: () async => [
+          for (var r = 0; r < 8; r++)
+            media.MediaRow(id: 'row$r', title: 'Row $r', type: media.Kind.movie, items: [
+              for (var i = 0; i < 3; i++) media.Item(id: '$r-$i', kind: media.Kind.movie, title: 'Movie $r-$i'),
+            ]),
+        ],
+      ));
+      addTearDown(() {
+        session.setProvider(null);
+        resetHomeReady();
+      });
+      await tester.pumpWidget(DefaultAssetBundle(bundle: _FakeBundle(), child: _wrap(const Home())));
+      final rows = find.byType(TileRow, skipOffstage: false);
+      var before = rows.evaluate().length;
+      final added = <int>[];
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final now = rows.evaluate().length;
+        added.add(now - before);
+        before = now;
+      }
+      expect(before, 8);
+      // The first two come together, to fill the screen.
+      expect(added.where((n) => n > 0), [2, 1, 1, 1, 1, 1, 1]);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 11));
     });
   });
 
