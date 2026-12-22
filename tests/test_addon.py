@@ -455,6 +455,8 @@ class AppLogicTest(unittest.TestCase):
         a.subtitle_asked_at = 0.0
         a.replaced_at = -1e9
         a.replacing = False
+        a.stop_why = None
+        a.stop_since = 0.0
         a.osd_open = False
         a.browse_mode = None
         a.show_by = None
@@ -507,6 +509,62 @@ class AppLogicTest(unittest.TestCase):
             a.on_ended("stopped")
             self.assertEqual(a.phase, "browse")
             self.assertEqual(a.player_state["ended"], "error")
+
+    def test_stop_playback_waits_for_kodi_before_announcing_idle(self):
+        stubs = self._load_app()
+        builtins = []
+        stubs["xbmc"].executebuiltin = lambda cmd: builtins.append(cmd)
+        with mock.patch.dict(sys.modules, stubs):
+            import app as app_mod
+
+            a = self._bare_app(app_mod)
+            a.phase = "osd"
+            a.osd_open = True
+            a.hide_timer = None
+            a.player.isPlaying.return_value = True
+            a.player.isPlayingVideo.return_value = True
+            a.player_state = app_mod.player_state("playing", 50, 600, "ep1")
+            a.close_osd = mock.Mock(side_effect=lambda: builtins.append("close_osd"))
+            t = [100.0]
+
+            with mock.patch.object(app_mod, "now", side_effect=lambda: t[0]):
+                a.cmd_stop()
+                self.addCleanup(a._cancel_hide)
+                # Window closes before Stop, and the app does not get idle until Kodi confirms.
+                self.assertEqual(builtins, ["close_osd", "PlayerControl(Stop)"])
+                self.assertEqual(a.phase, "stopping")
+                self.assertEqual(a.mode(), "video")
+                self.assertEqual(a.player_state["state"], "playing")
+
+                # Even if the file reaches its natural end while stopping, the explicit stop wins.
+                a.player.isPlayingVideo.return_value = False
+                a.on_ended("ended")
+                self.assertEqual(a.phase, "browse")
+                self.assertEqual(a.player_state["state"], "idle")
+                self.assertEqual(a.player_state["ended"], "stopped")
+
+                # If Kodi never sends a stop callback, polling finishes stopping after STOP_WAIT.
+                builtins.clear()
+                a.phase = "playing"
+                a.player_state = app_mod.player_state("playing", 50, 600, "ep2")
+                a.cmd_stop()
+                self.addCleanup(a._cancel_hide)
+                self.assertEqual(a.phase, "stopping")
+                t[0] += app_mod.STOP_WAIT - 0.1
+                a.poll()
+                self.assertEqual(a.phase, "stopping")
+                t[0] += 0.2
+                a.poll()
+                self.assertEqual(a.phase, "browse")
+                self.assertEqual(a.player_state["ended"], "stopped")
+
+                # When Kodi is not playing (e.g. startup timeout), stop finishes immediately.
+                a.phase = "loading"
+                a.player.isPlaying.return_value = False
+                a.player_state = app_mod.player_state("loading", 0, 600, "ep3")
+                a.stop_playback("did not start")
+                self.assertEqual(a.phase, "browse")
+                self.assertEqual(a.player_state["ended"], "error")
 
     def test_check_away_uses_elapsed_time_not_tick_bursts(self):
         stubs = self._load_app()

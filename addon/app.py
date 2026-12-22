@@ -7,8 +7,8 @@ the app's commands queue events; one controller thread owns the state and
 makes Kodi calls, so callbacks never block on it.
 
 Phases: starting until the app draws its first frame, then browse; loading,
-playing and osd while Kodi plays. In loading and playing the app is hidden
-over the video; osd shows it over the video with its controls.
+playing, osd and stopping while Kodi plays. In loading, playing and stopping
+the app is hidden over the video; osd shows it over the video with its controls.
 
 Commands: ready, exit, media-source, play, hidden, set-paused, stop, seek-to,
 audio, subtitle, osd-on, osd-off, fonts-install, fonts-remove and debug-log.
@@ -97,6 +97,7 @@ HIDE_FALLBACK = 0.5
 # Monotonic debounce/poll windows in seconds.
 AWAY_DELAY = 1.0
 IDLE_DELAY = 0.75
+STOP_WAIT = 3.0
 TRACK_POLL = 1.0
 SUBTITLE_ASKED_TTL = 5.0
 
@@ -258,6 +259,8 @@ class App:
         self.hide_timer = None
         self.media_source = False
         self.loading_since = 0.0
+        self.stop_why = None
+        self.stop_since = 0.0
         self.replaced_at = -1e9
         self.replacing = False
         self.played_url = None
@@ -291,7 +294,7 @@ class App:
 
     def mode(self):
         """Return browse, osd (the app over video) or video (the app hidden)."""
-        return {"osd": "osd", "loading": "video", "playing": "video"}.get(self.phase, "browse")
+        return {"osd": "osd", "loading": "video", "playing": "video", "stopping": "video"}.get(self.phase, "browse")
 
     def app_shown(self):
         return self.mode() != "video"
@@ -762,8 +765,19 @@ class App:
         self.show_osd()
 
     def stop_playback(self, why):
+        self.replacing = False
         # Close the playback window before stopping to prevent the Kodi GUI deadlock described above.
-        self.on_ended(why)
+        self.close_osd()
+        if why == "did not start" or not self.player.isPlaying():
+            self.on_ended(why)
+            xbmc.executebuiltin("PlayerControl(Stop)")
+            return
+        log("stopping playback:", why)
+        self.phase = "stopping"
+        self.stop_why = why
+        self.stop_since = now()
+        self.publish()
+        self.hide_later()
         xbmc.executebuiltin("PlayerControl(Stop)")
 
     def show_osd(self):
@@ -840,12 +854,15 @@ class App:
                 return
         self.replacing = False
         self.close_osd()
-        if self.phase in ("loading", "playing", "osd"):
-            log("back to browse:", why)
+        if self.phase in ("loading", "playing", "osd", "stopping"):
+            stopping = self.phase == "stopping"
+            reason = self.stop_why if stopping else why
+            self.stop_why = None
+            log("back to browse:", reason)
             # A stop before successful startup can mean Kodi failed to open the file.
-            if why in ("error", "did not start") or (why == "stopped" and self.phase == "loading"):
+            if reason in ("error", "did not start") or (not stopping and why == "stopped" and self.phase == "loading"):
                 ended = "error"
-            elif why == "ended" or (why == "no longer playing" and self.near_end()):
+            elif not stopping and (why == "ended" or (why == "no longer playing" and self.near_end())):
                 ended = "ended"
             else:
                 ended = "stopped"
@@ -905,6 +922,8 @@ class App:
             if t - self.tracks_at >= TRACK_POLL:
                 self.tracks_at = t
                 self.update_tracks()
+        elif self.phase == "stopping" and now() - self.stop_since >= STOP_WAIT:
+            self.on_ended("stopping timed out")
         elif self.phase == "loading" and now() - self.loading_since > 30:
             # Detect startup failures that Kodi did not report through a callback.
             self.stop_playback("did not start")
