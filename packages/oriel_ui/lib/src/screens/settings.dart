@@ -219,7 +219,7 @@ class _SettingsState extends State<Settings> {
         settings: [
           _ActionSetting(label: t('settings.version'), value: () => '${appConfig.product} ${appConfig.version}'.trim()),
           _ActionSetting(label: t('settings.server'), hint: session.serverAddress, value: () => session.serverName ?? ''),
-          _onOff(t('settings.debugLog'), t('settings.debugLogHint'), () => prefs.debugLog, prefs.setDebugLog),
+          _onOff(t('settings.debugLog'), '', () => prefs.debugLog, prefs.setDebugLog),
         ],
       ),
     ];
@@ -281,7 +281,7 @@ class _SettingsState extends State<Settings> {
       if (o != null) o.buildPanel(() => setState(() => open = null)),
       if (leaving)
         OrielDialog(
-          title: t('action.signOut'),
+          title: t('settings.signOutTitle'),
           choices: [
             DialogChoice(t('action.cancel'), () => setState(() => leaving = false)),
             DialogChoice(t('action.signOut'), session.signOut),

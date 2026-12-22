@@ -422,11 +422,13 @@ void main() {
       await tester.pump();
       expect(find.text(t('player.playing').toUpperCase()), findsOneWidget);
       expect(find.text(t('player.nextTag').toUpperCase()), findsOneWidget);
+      expect(find.text(t('player.position', {'n': 2, 'total': 7})), findsOneWidget);
 
       // 3. When playing entry is absent from the loaded window (playingAt == -1), index 0 must NOT get UP NEXT.
       player.setForTest(current: _playback('p99', items[0], entry: 'missing'), queue: queue, source: fakeProvider);
       await tester.pump();
       expect(find.text(t('player.nextTag').toUpperCase()), findsNothing);
+      expect(find.text(t('player.position', {'n': 1, 'total': 7})), findsNothing);
 
       // 4. Null queue must not throw.
       player.setForTest(current: _playback('p99', items[0], entry: 'missing'), queue: null, source: fakeProvider);

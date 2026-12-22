@@ -143,7 +143,7 @@ class _SearchState extends State<Search> {
     final ready = !searching && error == null && results != null && _request > 0;
     Widget? note;
     if (settled.isEmpty) {
-      note = _note(t('search.hint', {'server': server}));
+      note = KeyHint(t('search.hint', {'server': server}));
     } else if (error != null) {
       note = _note(t('search.failed'), Button(icon: 'restart', label: t('action.retry'), onSelect: _search));
     } else if (ready && results!.isEmpty) {
@@ -156,7 +156,7 @@ class _SearchState extends State<Search> {
         const Positioned.fill(child: ScreenBg()),
         Positioned(left: D.rootX, top: 72, child: PageHead(title: t('nav.search'))),
         Positioned(left: D.rootX, top: 200, width: keyboardWidth, child: _keyboard()),
-        ?note,
+        if (note != null) Positioned(left: 780, top: 200, width: 900, child: note),
         Positioned(
           top: 176,
           left: 756,
@@ -186,15 +186,10 @@ class _SearchState extends State<Search> {
     );
   }
 
-  Widget _note(String title, [Widget? action]) => Positioned(
-        left: 780,
-        top: 200,
-        width: 900,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          OrielText(title, style: inter(T.heading, weight: w650, height: 1.2)),
-          if (action != null) Padding(padding: const EdgeInsets.only(top: 32), child: action),
-        ]),
-      );
+  Widget _note(String title, [Widget? action]) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        OrielText(title, style: inter(T.heading, weight: w650, height: 1.2)),
+        if (action != null) Padding(padding: const EdgeInsets.only(top: 32), child: action),
+      ]);
 
   Widget _keyboard() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         KeyField(icon: 'search', text: query, placeholder: t('search.placeholder')),

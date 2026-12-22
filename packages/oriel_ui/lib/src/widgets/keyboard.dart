@@ -9,6 +9,7 @@ import 'icon.dart';
 import 'text.dart';
 
 const keyboardWidth = 520.0;
+const _fieldHeight = 72.0;
 const _gap = 10.0;
 const _unit = (keyboardWidth - 5 * _gap) / 6;
 
@@ -51,6 +52,18 @@ class KeyGrid extends StatelessWidget {
       ]);
 }
 
+/// The hint beside the keyboard lines up with its field.
+class KeyHint extends StatelessWidget {
+  const KeyHint(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: _fieldHeight),
+        child: Align(alignment: Alignment.centerLeft, heightFactor: 1, child: OrielText(text, style: inter(T.body, color: C.ink2, height: 1.35))),
+      );
+}
+
 /// A text field above the keys: an icon, the text or a placeholder, and a
 /// caret while it takes the keys. With [onSelect] it takes focus, so a
 /// screen with several fields can switch between them.
@@ -63,7 +76,7 @@ class KeyField extends StatelessWidget {
   Widget _box(BuildContext context, bool focused) {
     final a = AppTheme.of(context).accent;
     return Container(
-      height: 72,
+      height: _fieldHeight,
       padding: const EdgeInsets.symmetric(horizontal: 22),
       decoration: BoxDecoration(
         color: C.surface,

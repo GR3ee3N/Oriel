@@ -299,8 +299,10 @@ class _StripState extends State<Strip> {
     final q = player.queue;
     if (p == null || q == null) return const SizedBox.shrink();
     final playingAt = q.entries.indexWhere((e) => e.entry == p.entry);
-    final n = position(q, p.entry) ?? 1;
-    final count = t(q.shuffled ? 'player.shuffled' : 'player.position', {'n': n, 'total': q.total});
+    final n = position(q, p.entry);
+    final count = n == null
+        ? (q.shuffled ? t('player.shuffled') : null)
+        : t(q.shuffled ? 'player.shuffledAt' : 'player.position', {'n': n, 'total': q.total});
     // Load more of the queue as focus nears either end of the loaded window.
     void near(int i) {
       final cur = player.queue;
@@ -382,13 +384,15 @@ class _StripState extends State<Strip> {
     ]);
   }
 
-  Widget _layout(String count, List<Widget> cards) => Padding(
+  Widget _layout(String? count, List<Widget> cards) => Padding(
         padding: const EdgeInsets.only(top: 40),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
             OrielText(t(widget.page == StripPage.chapters ? 'player.chapters' : 'player.queue'), style: inter(T.fsMeta, weight: FontWeight.w700)),
-            const SizedBox(width: 10),
-            OrielText(count, style: inter(T.fsMeta, weight: FontWeight.w600, color: _alpha(0.6))),
+            if (count != null) ...[
+              const SizedBox(width: 10),
+              OrielText(count, style: inter(T.fsMeta, weight: FontWeight.w600, color: _alpha(0.6))),
+            ],
           ]),
           const SizedBox(height: 22),
           SizedBox(

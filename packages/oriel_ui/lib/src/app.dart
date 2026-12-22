@@ -252,7 +252,6 @@ class _OrielAppState extends State<OrielApp> {
               builder: (_, asked, _) => asked && browse
                   ? OrielDialog(
                       title: t('exit.title'),
-                      body: t('exit.body'),
                       choices: [DialogChoice(t('action.stay'), () => answerExit(false)), DialogChoice(t('action.exit'), () => answerExit(true))],
                       onCancel: () => answerExit(false),
                     )

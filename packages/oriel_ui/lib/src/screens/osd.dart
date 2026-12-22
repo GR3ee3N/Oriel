@@ -657,8 +657,7 @@ class _OsdState extends State<Osd> {
                 OrielIcon(icon, size: 26, strokeWidth: 2.2, color: fg),
                 const SizedBox(width: 14),
                 Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  OrielText(what.toUpperCase(),
-                      style: inter(14, weight: FontWeight.w700, letterSpacing: 1.4, height: 1.2, color: focused ? const Color(0x99000000) : _alpha(0.6))),
+                  OrielText(what, style: inter(T.label, weight: FontWeight.w600, height: 1.2, color: focused ? const Color(0x99000000) : _alpha(0.7))),
                   OrielText(which, style: inter(T.fsMeta, weight: FontWeight.w600, height: 1.2, color: fg)),
                 ]),
                 const SizedBox(width: 14 + 4),

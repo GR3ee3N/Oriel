@@ -406,6 +406,45 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
     });
 
+    testWidgets('a pending or failed Watchlist lookup does not mean the server has no titles', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final copies = Completer<Map<String, media.Item>>();
+      final wl = _StubWatchlist(
+        onItems: () async => [media.Item(id: '1', guid: 'movie-1', kind: media.Kind.movie, title: 'Dune')],
+        onCopies: (_) => copies.future,
+      );
+      final previous = session.serverName;
+      session.serverName = 'Home';
+      session.setProvider(_StubProvider(watchlist: wl));
+      addTearDown(() {
+        session.serverName = previous;
+        session.setProvider(null);
+      });
+
+      await tester.pumpWidget(_wrap(const WatchlistPage()));
+      await tester.pumpAndSettle();
+      final show = tester.widgetList<Chip>(find.byType(Chip)).singleWhere((c) => c.label == t('library.show'));
+      show.onSelect();
+      await tester.pumpAndSettle();
+      expect(find.text(t('watchlist.checking')), findsOneWidget);
+      expect(find.text(t('watchlist.emptyLocal')), findsNothing);
+
+      final button = find.text(t('watchlist.showAll'));
+      final position = tester.getCenter(button);
+      copies.completeError(const media.Offline('offline'));
+      await tester.pumpAndSettle();
+      expect(find.text(t('watchlist.checkFailed')), findsOneWidget);
+      expect(tester.getCenter(button), position);
+      expect(find.text(t('watchlist.emptyLocal')), findsNothing);
+      final all = tester.widgetList<Button>(find.byType(Button)).singleWhere((b) => b.label == t('watchlist.showAll'));
+      all.onSelect();
+      await tester.pumpAndSettle();
+      expect(find.text('Dune'), findsWidgets);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(milliseconds: 350));
+    });
+
     testWidgets('WatchlistPage updates Grid when copies arrive, shows Retry on failure, and Remote has no duplicate title', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1920, 1080));
       addTearDown(() => tester.binding.setSurfaceSize(null));

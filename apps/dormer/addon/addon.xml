@@ -9,7 +9,7 @@
     <provides>video</provides>
   </extension>
   <extension point="xbmc.addon.metadata">
-    <summary lang="en_GB">A Jellyfin client over Kodi; Kodi plays the media</summary>
+    <summary lang="en_GB">Jellyfin client that plays through Kodi</summary>
     <platform>linux-aarch64</platform>
     <license>GPL-3.0-or-later</license>
     <source>https://github.com/GR3ee3N/Oriel</source>

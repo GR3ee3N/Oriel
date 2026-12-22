@@ -112,7 +112,7 @@ enum _WatchlistSort { added, title }
 class _WatchlistState extends State<WatchlistPage> {
   final list = session.provider.watchlist!;
   List<Item>? items;
-  bool failed = false, loaded = false;
+  bool failed = false, loaded = false, matching = false;
   // guid → the server's copy, or null when no library has the title.
   final copies = <String, Item?>{};
   _WatchlistSort sort = _WatchlistSort.added;
@@ -143,34 +143,33 @@ class _WatchlistState extends State<WatchlistPage> {
     try {
       final got = await list.items();
       if (n != _request || !mounted) return;
+      final guids = [for (final item in got) ?item.guid];
       setState(() {
         items = got;
         copies.clear();
+        matching = guids.isNotEmpty;
         loaded = true;
         failed = false;
         _generation++;
       });
-      _match(got, n);
+      if (matching) _match(guids, n);
     } catch (e) {
       log('watchlist: $e');
       if (n != _request || !mounted) return;
       setState(() {
         loaded = true;
         failed = items == null;
+        matching = false;
       });
     }
   }
 
-  // Look up every title not yet matched.
-  Future<void> _match(List<Item> got, int request) async {
-    final guids = [
-      for (final m in got)
-        if (m.guid != null && !copies.containsKey(m.guid)) m.guid!,
-    ];
-    if (guids.isEmpty) return;
+  Future<void> _match(List<String> guids, int request) async {
     final found = await list.copies(guids).then<Map<String, Item>?>((v) => v).catchError((Object _) => null);
-    if (found == null || request != _request || !mounted) return;
+    if (request != _request || !mounted) return;
     setState(() {
+      matching = false;
+      if (found == null) return;
       for (final g in guids) {
         copies[g] = found[g];
       }
@@ -204,15 +203,20 @@ class _WatchlistState extends State<WatchlistPage> {
     final local = all.where((m) => copies[m.guid] != null).length;
     final server = session.serverName ?? '';
     final library = session.libraries.firstOrNull;
+    final total = t('count.titles', {'n': all.length});
+    final availability = matching ? 'watchlist.checking' : (known ? 'watchlist.emptyLocal' : 'watchlist.checkFailed');
+    final summary = switch (all.length) {
+      0 => null,
+      _ when !known || (localOnly && local == 0) => total,
+      _ when localOnly => t('count.of', {'shown': local, 'total': total}),
+      _ => t('watchlist.summary', {'local': local, 'total': all.length, 'server': server}),
+    };
     return Stack(children: [
       const Positioned.fill(child: ScreenBg()),
       Positioned(
         left: D.rootX,
         top: 72,
-        child: PageHead(
-          title: t('nav.watchlist'),
-          note: all.isNotEmpty && known ? t('watchlist.summary', {'total': t('count.titles', {'n': all.length}), 'local': local, 'server': server}) : null,
-        ),
+        child: PageHead(title: t('nav.watchlist'), note: summary),
       ),
       if (all.isEmpty && (loaded || failed))
         Positioned(
@@ -261,9 +265,9 @@ class _WatchlistState extends State<WatchlistPage> {
             empty: localOnly
                 ? Message(
                     icon: 'watchlist',
-                    title: t('details.notOnServer', {'server': server}),
-                    body: t('details.notOnServerHint', {'server': server}),
-                    children: [Button(label: t('library.all'), autofocus: true, onSelect: () => setState(() => localOnly = false))],
+                    showIcon: false,
+                    title: t(availability),
+                    children: [Button(label: t('watchlist.showAll'), autofocus: true, onSelect: () => setState(() => localOnly = false))],
                   )
                 : null,
           ),
@@ -345,7 +349,7 @@ class _RemoteState extends State<Remote> {
                 padding: const EdgeInsets.only(top: 18),
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 840),
-                  child: OrielText(t('details.notOnServerHint', {'server': session.serverName ?? ''}), style: inter(T.meta, color: C.ink2, height: 1.5)),
+                  child: OrielText(t('details.notOnServer', {'server': session.serverName ?? ''}), style: inter(T.meta, color: C.ink2, height: 1.5)),
                 ),
               ),
               Padding(
