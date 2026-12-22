@@ -397,7 +397,7 @@ void main() {
       expect(call, 2);
     });
 
-    test('Plex discovery.connect aborts slow losing probes once a higher-priority connection wins', () async {
+    test('Plex probes anonymously and aborts slower connections once a higher-priority address wins', () async {
       final fast = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       final slow = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
       final slowArrived = Completer<void>();
@@ -426,7 +426,9 @@ void main() {
         );
       });
 
+      String? probeToken;
       fast.listen((req) async {
+        probeToken = req.headers.value('X-Plex-Token');
         await slowArrived.future;
         req.response.write(jsonEncode({'MediaContainer': {'machineIdentifier': 'mid-1'}}));
         await req.response.close();
@@ -448,6 +450,8 @@ void main() {
       addTearDown(() => client.dispose(force: true));
       final connected = await plex_discovery.connect(client, resource, 'tok');
       expect(connected.uri, 'http://127.0.0.1:${fast.port}');
+      expect(connected.token, 'tok');
+      expect(probeToken, isNull);
       // The slow relay probe's TCP socket should close promptly instead of hanging for 10s.
       await slowClosed.future.timeout(const Duration(seconds: 2));
     });

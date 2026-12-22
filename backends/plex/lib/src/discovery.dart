@@ -66,7 +66,7 @@ List<ServerAddress> _addresses(Resource resource) {
 Future<Server> connect(ClientConfig client, Resource resource, String userToken) async {
   final token = resource.accessToken ?? userToken;
   final found = await bestAddress(resource.name, _addresses(resource), (a, cancel) async {
-    final r = await client.request('${a.url}/identity', token: token, timeout: Duration(seconds: a.rank == 4 ? 10 : 5), cancel: cancel);
+    final r = await client.request('${a.url}/identity', timeout: Duration(seconds: a.rank == 4 ? 10 : 5), cancel: cancel);
     return r?['MediaContainer']?['machineIdentifier'] == resource.clientIdentifier;
   }, debug: debug);
   return Server(resource.name, resource.clientIdentifier, found.url, token, found.local, client: client);
