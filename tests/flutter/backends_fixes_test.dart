@@ -67,6 +67,9 @@ void main() {
       expect(a, isNot(equals(b)));
       expect(a.cacheKey, isNot(equals(b.cacheKey)));
       expect(a.cacheKey, isNot(contains('secret-a')));
+      const blurred = UrlImage('https://srv/img.jpg', headers: {'X-Plex-Token': 'secret-a'}, blur: true);
+      expect(a, isNot(equals(blurred)));
+      expect(a.cacheKey, isNot(equals(blurred.cacheKey)));
     });
 
     test('isLocalHost and addressCandidates handle IPv6 loopback, link-local, ULA & bare literals', () {

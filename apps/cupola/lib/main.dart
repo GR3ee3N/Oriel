@@ -5,6 +5,6 @@ import 'package:oriel_ui/oriel_ui.dart';
 
 void main() => runOrielApp(AppConfig(
       product: 'Cupola',
-      serverKind: ServerKind.silo,
+      serverKind: siloServer,
       openAccount: (id, config) => siloAccount(clientId: id, productName: config.product, appVersion: config.version, text: t),
     ));

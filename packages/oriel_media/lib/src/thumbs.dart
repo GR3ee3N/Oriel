@@ -1,5 +1,5 @@
 // Shared trickplay sprite-sheet scrub previews for backends that serve JPEG
-// sheets of frames at fixed intervals (Jellyfin, Silo).
+// sheets of frames at fixed intervals.
 
 import 'provider.dart';
 

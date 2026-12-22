@@ -5,6 +5,6 @@ import 'package:oriel_ui/oriel_ui.dart';
 
 void main() => runOrielApp(AppConfig(
       product: 'Dormer',
-      serverKind: ServerKind.jellyfin,
+      serverKind: jellyfinServer,
       openAccount: (id, config) => jellyfinAccount(clientId: id, productName: config.product, appVersion: config.version, text: t),
     ));

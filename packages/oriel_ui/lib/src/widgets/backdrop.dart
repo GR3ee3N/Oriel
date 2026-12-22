@@ -48,19 +48,7 @@ final HttpClient _http = newHttpClient();
 
 Future<Uint8List?> _fetchBytes(UrlImage source) async {
   try {
-    return await runHttp(_http, 'GET', Uri.parse(source.url), const Duration(seconds: 15), (req) async {
-      source.headers?.forEach(req.headers.set);
-      final r = await req.close();
-      if (r.statusCode != 200) {
-        await r.drain<void>();
-        return null;
-      }
-      final bytes = BytesBuilder(copy: false);
-      await for (final chunk in r) {
-        bytes.add(chunk);
-      }
-      return bytes.takeBytes();
-    });
+    return await fetchBytes(_http, Uri.parse(source.url), headers: source.headers ?? const {}, timeout: const Duration(seconds: 15));
   } catch (_) {
     return null;
   }

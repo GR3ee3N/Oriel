@@ -10,11 +10,11 @@ Map<String, Object> get _strings => en;
 
 String? _configVar(String name) => switch (name) {
       'product' => appConfig.product,
-      'media' => appConfig.serverKind == ServerKind.plex ? 'Plex' : 'the server',
-      'mediaTitle' => appConfig.serverKind == ServerKind.plex ? 'Plex' : 'The server',
-      'serverKind' => switch (appConfig.serverKind) { ServerKind.plex => 'Plex', ServerKind.jellyfin => 'Jellyfin', ServerKind.silo => 'Silo' },
-      'serverPrefix' => appConfig.serverKind == ServerKind.plex ? 'Plex ' : '',
-      'defaultPort' => appConfig.serverKind == ServerKind.silo ? '8090' : '8096',
+      'media' => appConfig.serverKind.online ? appConfig.serverKind.name : 'the server',
+      'mediaTitle' => appConfig.serverKind.online ? appConfig.serverKind.name : 'The server',
+      'serverKind' => appConfig.serverKind.name,
+      'serverPrefix' => appConfig.serverKind.online ? '${appConfig.serverKind.name} ' : '',
+      'defaultPort' => appConfig.serverKind.port?.toString(),
       _ => null,
     };
 

@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oriel_jellyfin/oriel_jellyfin.dart' show jellyfinServer;
 import 'package:oriel_jellyfin/src/api.dart' as jf_api;
 import 'package:oriel_jellyfin/src/client.dart' as jf_client;
 import 'package:oriel_jellyfin/src/provider.dart' as jf_provider;
@@ -102,12 +103,12 @@ void main() {
       final prev = appConfig;
       addTearDown(() => configureApp(prev));
 
-      const next = AppConfig(product: 'Dormer', serverKind: ServerKind.jellyfin, version: '0.8.0');
+      const next = AppConfig(product: 'Dormer', serverKind: jellyfinServer, version: '0.8.0');
       configureApp(next);
       expect(appConfig, same(next));
       expect(appConfig.product, 'Dormer');
       expect(appConfig.version, '0.8.0');
-      expect(appConfig.serverKind, ServerKind.jellyfin);
+      expect(appConfig.serverKind, jellyfinServer);
     });
 
     test('Prefs setters skip redundant notifications/saves and isolate state per instance', () async {

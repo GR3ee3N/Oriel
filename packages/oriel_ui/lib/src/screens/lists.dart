@@ -224,7 +224,7 @@ class _WatchlistState extends State<WatchlistPage> {
           top: 330,
           child: Message(
             icon: failed ? 'warning' : 'watchlist',
-            title: failed ? t('watchlist.loadFailed') : t('watchlist.empty'),
+            title: failed ? t('watchlist.loadFailed', {'service': list.service}) : t('watchlist.empty'),
             children: [
               if (failed) Button(icon: 'restart', label: t('action.retry'), autofocus: true, onSelect: _load),
               if (!failed && library != null)
@@ -319,7 +319,7 @@ class _RemoteState extends State<Remote> {
       notice(t('watchlist.removed'));
       if (mounted) pop();
     }).catchError((Object _) {
-      notice(t('watchlist.failed'));
+      notice(t('watchlist.failed', {'service': list.service}));
       if (mounted) setState(() => busy = false);
     });
   }

@@ -264,7 +264,7 @@ def serve(port):
         def copy(self, r, upstream, path):
             """Forward the body and resume premature file responses with range requests.
 
-            A source can drop an active body, including during another Plex
+            A source can drop an active body, including during another
             playback. Kodi can treat a short read after a seek as EOF, so
             recover the remaining bytes before ending its response.
             """

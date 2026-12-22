@@ -25,6 +25,9 @@ class PlexWatchlist implements Watchlist {
   final String Function() token;
 
   @override
+  String get service => 'plex.tv';
+
+  @override
   final Signal<int> version = Signal(0);
   final _clock = Stopwatch()..start();
   ({Duration at, Future<List<Json>> items})? _cached;

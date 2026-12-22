@@ -1,7 +1,7 @@
 #!/bin/bash
-# Draft a GitHub release of all three apps, Oriel, Dormer and Cupola, at the
-# version in the workspace's pubspec.yaml. Kodi's repository add-on reads the
-# latest release's addons.xml, which lists all three. The description lists
+# Draft a GitHub release of every app in apps/ at the version in the
+# workspace's pubspec.yaml. Kodi's repository add-on reads the latest release's
+# addons.xml, which lists them all. The description lists
 # the commits since the last release, leaving out this release's own version
 # commit.
 #
@@ -58,11 +58,13 @@ WORK=$(mktemp -d "$REPO/.cache/release.XXXXXX")
 git archive "$COMMIT" | tar -xf - -C "$WORK"
 "$WORK/tools/engine.sh" >/dev/null
 "$WORK/tools/check.sh"
-for APP in oriel dormer cupola; do
+ADDONS=()
+for MANIFEST in "$WORK"/apps/*/addon/addon.xml; do
+    APP=$(basename "$(dirname "$(dirname "$MANIFEST")")")
     FONTS_URL="https://github.com/$GH_REPO/releases/download/$TAG" "$WORK/tools/build.sh" "$APP" release >/dev/null
+    ADDONS+=("$WORK/.cache/out/script.oriel.$APP")
 done
-python3 "$WORK/tools/package.py" "$WORK/.cache/release/files" "$VERSION" "$DISPLAY_VERSION" "$WORK/.cache/fonts" \
-    "$WORK/.cache/out/script.oriel.oriel" "$WORK/.cache/out/script.oriel.dormer" "$WORK/.cache/out/script.oriel.cupola"
+python3 "$WORK/tools/package.py" "$WORK/.cache/release/files" "$VERSION" "$DISPLAY_VERSION" "$WORK/.cache/fonts" "${ADDONS[@]}"
 printf '%s\n' "$COMMIT" > "$WORK/.cache/release/COMMIT"
 [[ $(git rev-parse HEAD) = "$COMMIT" && -z $(git status --porcelain) ]] \
     || { echo "the source changed during the release; commit and run again" >&2; exit 2; }

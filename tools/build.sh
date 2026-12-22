@@ -2,7 +2,9 @@
 # Build an app's Kodi add-on for the box in the build container
 # (tools/container.sh), on macOS or Linux.
 #
-#     tools/build.sh [oriel|dormer|cupola] [release|profile|debug]
+#     tools/build.sh [app] [release|profile|debug]
+#
+# The app is a folder in apps/, or oriel by default.
 #
 # With FONTS_URL set to the folder the font ZIP will be downloaded from, it
 # also builds the extra fonts (tools/fonts.py) into .cache/fonts/ and lets the
@@ -13,7 +15,7 @@
 # (tools/protocol.sh).
 #
 # The add-on's version is the one in the workspace's pubspec.yaml, shared by
-# all three apps.
+# every app.
 #
 # Output: .cache/out/<addon id>/, ready to copy to a box's addons folder. It
 # holds the embedder and engine in bin/, the app bundle in app/, and the
@@ -24,10 +26,8 @@ APP=${1:-oriel}
 MODE=${2:-release}
 # The oldest display add-on the apps run on; tools/release.sh reads it too.
 DISPLAY_VERSION=0.1.4
-case $APP in
-  oriel|dormer|cupola) ID=script.oriel.$APP ;;
-  *) echo "unknown app: $APP" >&2; exit 2 ;;
-esac
+[[ -f apps/$APP/addon/addon.xml ]] || { echo "unknown app: $APP; pass a folder in apps/" >&2; exit 2; }
+ID=script.oriel.$APP
 VERSION=$(sed -n 's/^version: *//p' pubspec.yaml)
 PACKAGE=$(sed -n 's/^name: *//p' "apps/$APP/pubspec.yaml")
 OUT=.cache/out/$ID

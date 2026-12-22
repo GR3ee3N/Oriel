@@ -76,6 +76,16 @@ class Session with ChangeNotifier {
   /// Sign-in also takes a user name and password.
   bool canUsePassword = false;
 
+  /// Online sign-in can switch to a direct server address.
+  bool get canChooseServer => _account?.address != null && _account!.address!.optional && !_account!.address!.known();
+
+  /// Direct server sign-in can go back to pick a different server or switch to
+  /// online sign-in.
+  bool get canChangeServer => _account?.address != null && _account!.address!.optional && _account!.address!.known() && !hasProvider && users.isEmpty;
+
+  /// The server address screen can return to online code sign-in.
+  bool get canReturnToSignIn => _account?.address?.optional == true;
+
   /// Last profile id, for initial focus in the picker.
   String? lastUser;
 
@@ -169,7 +179,7 @@ class Session with ChangeNotifier {
       _account = a;
       canAddUser = a.addsProfiles;
       canUsePassword = a.password != null;
-      if (a.address != null && !a.address!.known()) {
+      if (a.address != null && !a.address!.optional && !a.address!.known()) {
         phase = Phase.address;
         changed();
         return;
@@ -186,6 +196,8 @@ class Session with ChangeNotifier {
   }
 
   Future<void> _afterSignIn(Account a, int attempt) async {
+    canAddUser = a.addsProfiles;
+    canUsePassword = a.password != null;
     multiUser = false;
     final found = await a.profiles();
     if (attempt != _attempt) return;
@@ -211,6 +223,8 @@ class Session with ChangeNotifier {
     final cancel = _signin = Cancel();
     final attempt = ++_attempt;
     final a = _account!;
+    canAddUser = a.addsProfiles;
+    canUsePassword = a.password != null;
     try {
       await a.signIn((signInCode) {
         if (cancel.cancelled || attempt != _attempt) return;
@@ -222,6 +236,24 @@ class Session with ChangeNotifier {
     } catch (e) {
       if (!cancel.cancelled && attempt == _attempt) _fail(_unwrapError(e));
     }
+  }
+
+  /// Open the direct server address screen instead of online code sign-in.
+  void openAddress() {
+    _signin?.cancel();
+    _attempt++;
+    code = null;
+    error = null;
+    phase = Phase.address;
+    changed();
+  }
+
+  /// Clear any saved direct server and return to online code sign-in.
+  Future<void> useOnlineSignIn() async {
+    final addr = _account?.address;
+    if (addr == null || !addr.optional) return;
+    await addr.clear();
+    unawaited(signIn());
   }
 
   /// Keep the server the user typed, then sign in to it. Throws a sentence

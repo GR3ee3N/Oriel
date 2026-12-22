@@ -1,7 +1,6 @@
 // Requests to plex.tv and Plex servers. X-Plex-* identity and tokens go in
 // HTTP headers. Never log tokens: the output is app.log.
 
-import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -73,27 +72,7 @@ class ClientConfig {
   }
 
   /// Raw bytes of a server file, such as BIF scrub previews.
-  Future<Uint8List?> bytes(Uri url, {Map<String, String>? headers, Duration timeout = const Duration(seconds: 30)}) async {
-    try {
-      return await runHttp(http, 'GET', url, timeout, (req) async {
-        headers?.forEach(req.headers.set);
-        final r = await req.close();
-        if (r.statusCode != 200) {
-          await r.drain<void>();
-          return null;
-        }
-        final out = BytesBuilder(copy: false);
-        await for (final chunk in r) {
-          out.add(chunk);
-        }
-        return out.takeBytes();
-      });
-    } on IOException {
-      return null;
-    } on TimeoutException {
-      return null;
-    }
-  }
+  Future<Uint8List?> bytes(Uri url, {Map<String, String> headers = const {}}) => fetchBytes(http, url, headers: headers);
 
   Future<dynamic> plexTv(String path, {String method = 'GET', String? token, Params params = const {}, Cancel? cancel}) =>
       request(plexTvBase + path, method: method, token: token, params: params, cancel: cancel);

@@ -1,6 +1,5 @@
-// Client-side play queue orders for backends without server-managed queues
-// (Jellyfin, Silo). Keeps a bounded LRU map of orders so long sessions do not
-// grow unboundedly.
+// Client-side play queue orders for backends without server-managed queues.
+// Keeps a bounded LRU map of orders so long sessions do not grow unboundedly.
 
 import 'dart:collection';
 import 'dart:math';

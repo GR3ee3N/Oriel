@@ -3,4 +3,4 @@
 /// trickplay previews.
 library;
 
-export 'src/account.dart' show jellyfinAccount;
+export 'src/account.dart' show jellyfinAccount, jellyfinServer;

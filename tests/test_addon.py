@@ -123,11 +123,12 @@ class ProxyTest(unittest.TestCase):
 
 
 class EmbedderRedactionTest(unittest.TestCase):
-    def test_redacts_plex_jellyfin_and_silo_tokens(self):
+    def test_redacts_media_server_tokens(self):
         samples = [
             ("GET /x?X-Plex-Token=secret123&a=1", "secret123"),
             ("GET /x?X-Plex-Token%3Dsecret123&a=1", "secret123"),
             ('Authorization: MediaBrowser Client="Dormer", Token="jfsecret99"', "jfsecret99"),
+            ('Authorization: Emby Client="Lancet", Token="embysecret7"', "embysecret7"),
             ("GET /Items?api_key=jfkey42&Limit=10", "jfkey42"),
             ("Authorization: Bearer eyJhbGciOi.payload.sig", "eyJhbGciOi"),
             ("POST /api/v2/home/users/u1/switch?pin=4829", "4829"),

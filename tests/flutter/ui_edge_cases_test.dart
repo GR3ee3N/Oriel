@@ -105,6 +105,9 @@ class _StubWatchlist extends Fake implements media.Watchlist {
   final Future<media.Item?> Function(String guid)? onDetails;
 
   @override
+  String get service => 'the list service';
+
+  @override
   final version = media.Signal(0);
 
   @override
@@ -132,6 +135,12 @@ class _StubAddress extends Fake implements media.AddressStep {
 
   @override
   bool known() => false;
+
+  @override
+  bool get optional => false;
+
+  @override
+  Future<void> clear() async {}
 
   @override
   Stream<media.FoundServer> find() => _stream;

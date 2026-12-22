@@ -23,6 +23,10 @@ String _spaced(String code) {
   return digits.length == 8 ? '${digits.substring(0, 4)} ${digits.substring(4)}' : code;
 }
 
+const _port = 8090;
+
+const siloServer = ServerKind('Silo', port: _port);
+
 /// The Silo account; [text] gives the interface's sentences.
 Future<Account> siloAccount({required String clientId, required String productName, required String appVersion, required Text text, Store? settings, Future<String> Function() currentRun = runId}) async {
   final client = ClientConfig(deviceId: clientId, product: productName, version: appVersion);
@@ -335,8 +339,14 @@ class _Address implements AddressStep {
   bool known() => _a._server != null;
 
   @override
+  bool get optional => false;
+
+  @override
+  Future<void> clear() async {}
+
+  @override
   Future<void> set(String text) async {
-    if (!await _a._reach(addressCandidates(text, 8090))) throw SessionMessage(_a._t('address.notFound', {'address': text.trim()}));
+    if (!await _a._reach(addressCandidates(text, _port))) throw SessionMessage(_a._t('address.notFound', {'address': text.trim()}));
   }
 
   @override

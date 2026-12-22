@@ -3,4 +3,4 @@
 /// and the Watchlist.
 library;
 
-export 'src/account.dart' show plexAccount;
+export 'src/account.dart' show plexAccount, plexServer;

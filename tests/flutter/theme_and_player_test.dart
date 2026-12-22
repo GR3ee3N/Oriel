@@ -2,6 +2,8 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oriel_kodi/oriel_kodi.dart' show AppState, EndReason, PlayerState;
 import 'package:oriel_media/oriel_media.dart' show Item, Kind, Marker, MarkerKind, Queue, QueueEntry;
+import 'package:oriel_plex/oriel_plex.dart';
+import 'package:oriel_silo/oriel_silo.dart';
 import 'package:oriel_ui/src/config.dart';
 import 'package:oriel_ui/src/i18n.dart';
 import 'package:oriel_ui/src/player/playback.dart';
@@ -24,13 +26,13 @@ void main() {
     final prevConfig = appConfig;
     addTearDown(() => configureApp(prevConfig));
 
-    configureApp(const AppConfig(product: 'Oriel', serverKind: ServerKind.plex));
+    configureApp(const AppConfig(product: 'Oriel', serverKind: plexServer));
     expect(t('exit.title'), 'Exit Oriel?');
     expect(t('playlists.emptyHint'), 'Create a video playlist in Plex.');
-    expect(t('address.hint'), contains(':8096'));
+    expect(t('start.httpError', {'status': 500}), startsWith('Plex answered'));
     expect(t('start.noServer', {'user': 'Test'}), 'No Plex server is shared with Test.');
 
-    configureApp(const AppConfig(product: 'Cupola', serverKind: ServerKind.silo));
+    configureApp(const AppConfig(product: 'Cupola', serverKind: siloServer));
     expect(t('exit.title'), 'Exit Cupola?');
     expect(t('playlists.emptyHint'), 'Create a video playlist in Silo.');
     expect(t('address.hint'), contains(':8090'));

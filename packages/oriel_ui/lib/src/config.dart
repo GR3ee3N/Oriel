@@ -2,9 +2,6 @@
 
 import 'package:oriel_media/oriel_media.dart';
 
-/// The kind of media server the app plays from.
-enum ServerKind { plex, jellyfin, silo }
-
 /// The build's version from `-DORIEL_VERSION=...`, or `'dev'` for local builds.
 const defaultAppVersion = String.fromEnvironment('ORIEL_VERSION', defaultValue: 'dev');
 
@@ -29,7 +26,7 @@ class AppConfig {
   /// The app's version, shown in Settings and sent to the server.
   final String version;
 
-  /// The kind of media server the app plays from.
+  /// The kind of media server the app plays from, as its backend describes it.
   final ServerKind serverKind;
 
   /// Opens the app's account for a persistent installation id.
@@ -38,7 +35,7 @@ class AppConfig {
 
 AppConfig _appConfig = const AppConfig(
   product: 'Oriel',
-  serverKind: ServerKind.plex,
+  serverKind: ServerKind('media'),
 );
 
 /// The active app configuration, set by `runOrielApp` or [configureApp].

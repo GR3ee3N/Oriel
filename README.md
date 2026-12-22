@@ -3,6 +3,7 @@
 <img src="apps/oriel/addon/resources/icon.png" alt="Oriel" width="128">
 <img src="apps/dormer/addon/resources/icon.png" alt="Dormer" width="128">
 <img src="apps/cupola/addon/resources/icon.png" alt="Cupola" width="128">
+<img src="apps/lancet/addon/resources/icon.png" alt="Lancet" width="128">
 
 # Oriel
 
@@ -15,6 +16,7 @@
 | Oriel | Plex | `script.oriel.oriel` |
 | Dormer | Jellyfin 10.10 or later | `script.oriel.dormer` |
 | Cupola | Silo | `script.oriel.cupola` |
+| Lancet | Emby 4.10 or later | `script.oriel.lancet` |
 
 > [!WARNING]
 > The apps are experimental & come without support. CoreELEC or Kodi updates

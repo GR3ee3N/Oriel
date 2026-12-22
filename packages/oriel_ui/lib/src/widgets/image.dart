@@ -12,10 +12,79 @@ import 'package:oriel_media/oriel_media.dart';
 /// An [ImageProvider] for a server image: network URL (with optional headers)
 /// or raw RGBA pixels decoded locally.
 ImageProvider imageProvider(ImageSource source) => switch (source) {
+      UrlImage(blur: true) => _BlurredUrlImageProvider(source),
       UrlImage(:final url, :final headers) => NetworkImage(url, headers: headers),
       RgbaImage() => _RgbaImageProvider(source),
       LazyRgbaImage() => _LazyRgbaImageProvider(source),
     };
+
+class _BlurredUrlImageProvider extends ImageProvider<_BlurredUrlImageProvider> {
+  const _BlurredUrlImageProvider(this.source);
+  final UrlImage source;
+
+  static const _maxWidth = 160;
+  static const _sigma = 7.5;
+
+  @override
+  Future<_BlurredUrlImageProvider> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
+
+  @override
+  ImageStreamCompleter loadImage(_BlurredUrlImageProvider key, ImageDecoderCallback decode) =>
+      OneFrameImageStreamCompleter(_load(decode));
+
+  Future<ImageInfo> _load(ImageDecoderCallback decode) async {
+    final base = NetworkImage(source.url, headers: source.headers);
+    final baseKey = await base.obtainKey(ImageConfiguration.empty);
+    final completer = base.loadImage(baseKey, decode);
+    final got = Completer<ImageInfo>();
+    late final ImageStreamListener listener;
+    listener = ImageStreamListener(
+      (info, _) {
+        if (!got.isCompleted) {
+          got.complete(info);
+        } else {
+          info.dispose();
+        }
+      },
+      onError: (e, s) {
+        if (!got.isCompleted) got.completeError(e, s);
+      },
+    );
+    completer.addListener(listener);
+    final raw = await got.future.whenComplete(() => completer.removeListener(listener));
+    try {
+      final src = raw.image;
+      final scale = src.width > _maxWidth ? _maxWidth / src.width : 1.0;
+      final w = math.max(1, (src.width * scale).round());
+      final h = math.max(1, (src.height * scale).round());
+      final sigma = _sigma * (w / _maxWidth);
+      final recorder = ui.PictureRecorder();
+      final bounds = ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble());
+      final canvas = ui.Canvas(recorder, bounds);
+      final srcRect = ui.Rect.fromLTWH(0, 0, src.width.toDouble(), src.height.toDouble());
+      final paint = ui.Paint()
+        ..filterQuality = ui.FilterQuality.medium
+        ..imageFilter = ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma, tileMode: ui.TileMode.clamp);
+      canvas.clipRect(bounds);
+      canvas.drawImageRect(src, srcRect, bounds, paint);
+      final picture = recorder.endRecording();
+      try {
+        final blurred = await picture.toImage(w, h);
+        return ImageInfo(image: blurred);
+      } finally {
+        picture.dispose();
+      }
+    } finally {
+      raw.dispose();
+    }
+  }
+
+  @override
+  bool operator ==(Object other) => other is _BlurredUrlImageProvider && other.source == source;
+
+  @override
+  int get hashCode => source.hashCode;
+}
 
 /// A plain network image URL, e.g. for profile avatars and trickplay sheets.
 ImageProvider netImage(String url, {Map<String, String>? headers}) => NetworkImage(url, headers: headers);

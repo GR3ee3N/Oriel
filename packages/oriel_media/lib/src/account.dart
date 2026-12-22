@@ -5,6 +5,20 @@ import 'dart:async';
 
 import 'provider.dart' show Provider;
 
+/// The kind of media server a backend connects to, as the interface's
+/// sentences name it. Each backend describes its own.
+class ServerKind {
+  const ServerKind(this.name, {this.online = false, this.port});
+  final String name;
+
+  /// People sign in to an online service that lists their servers, so messages
+  /// name the service; without one they say "the server".
+  final bool online;
+
+  /// The usual port, for the example address where one is typed in.
+  final int? port;
+}
+
 /// A code the user enters on another device to sign in.
 class SignInCode {
   const SignInCode({required this.code, required this.title, required this.hint});
@@ -12,7 +26,7 @@ class SignInCode {
   /// Empty when the server takes no codes, leaving only the password.
   final String code;
 
-  /// The sign-in screen's heading, e.g. "Sign in to Plex".
+  /// The sign-in screen's heading.
   final String title;
 
   /// Where to enter the code, as a sentence.
@@ -83,10 +97,17 @@ class Cancel {
   }
 }
 
-/// For accounts that live on one server, which the user names first.
+/// For accounts that can connect directly to a server named by address.
 abstract interface class AddressStep {
   /// Whether a server is saved.
   bool known();
+
+  /// Whether sign-in can also start with an online account without naming a
+  /// server first.
+  bool get optional;
+
+  /// Forget the saved direct server so sign-in returns to the online account.
+  Future<void> clear();
 
   /// Check that [text] reaches a server and keep it; throws a sentence when
   /// it doesn't.

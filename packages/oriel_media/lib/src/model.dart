@@ -27,22 +27,25 @@ sealed class ImageSource {
 }
 
 class UrlImage extends ImageSource {
-  const UrlImage(this.url, {this.headers});
+  const UrlImage(this.url, {this.headers, this.blur = false});
   final String url;
   final Map<String, String>? headers;
+
+  /// Blur locally when the server cannot supply a blurred image or hash.
+  final bool blur;
 
   @override
   String get cacheKey {
     final h = headers;
-    if (h == null || h.isEmpty) return url;
-    return '$url#${_headersDigest(h)}';
+    final base = h == null || h.isEmpty ? url : '$url#${_headersDigest(h)}';
+    return blur ? '$base#blur' : base;
   }
 
   @override
-  bool operator ==(Object other) => other is UrlImage && other.url == url && _headersEqual(headers, other.headers);
+  bool operator ==(Object other) => other is UrlImage && other.url == url && other.blur == blur && _headersEqual(headers, other.headers);
 
   @override
-  int get hashCode => Object.hash(url, _headersHash(headers));
+  int get hashCode => Object.hash(url, blur, _headersHash(headers));
 }
 
 bool _headersEqual(Map<String, String>? a, Map<String, String>? b) {
@@ -313,7 +316,7 @@ class Item {
   final List<Person>? cast;
   final List<Tag>? collections;
 
-  /// Server-wide identity, e.g. 'plex://movie/5d77…', for the Plex Watchlist.
+  /// The title's identity beyond this server, by which its Watchlist knows it.
   final String? guid;
 
   /// Files of a movie or episode; detailed replies add their tracks.
@@ -634,8 +637,8 @@ class Paged<T> {
 class MediaRow {
   const MediaRow({required this.id, required this.title, required this.type, required this.items});
 
-  /// Plex hub identifiers, e.g. 'home.continue'; other servers use the same
-  /// ids for the same rows, so they share their translated titles.
+  /// Which row it is, e.g. 'home.continue'. Every backend uses the same ids
+  /// for the same rows, so they share their translated titles.
   final String id;
   final String title;
 

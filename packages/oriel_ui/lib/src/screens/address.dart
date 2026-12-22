@@ -123,7 +123,13 @@ class _AddressState extends State<Address> {
     final servers = _found.values.toList();
     return Stack(children: [
       const Positioned.fill(child: Backdrop()),
-      BackHandler(onBack: askExit),
+      BackHandler(onBack: () {
+        if (session.canReturnToSignIn) {
+          _attempt(session.useOnlineSignIn);
+        } else {
+          askExit();
+        }
+      }),
       Positioned(left: D.rootX, top: 72, child: PageHead(title: t('address.title'))),
       Positioned(
         left: D.rootX,
@@ -166,6 +172,11 @@ class _AddressState extends State<Address> {
             busy ? t('address.checking') : (error.isNotEmpty ? error : t(servers.isNotEmpty ? 'address.typeHint' : 'address.hint')),
             style: inter(T.heading, weight: w650, height: 1.2),
           ),
+          if (session.canReturnToSignIn)
+            Padding(
+              padding: const EdgeInsets.only(top: 32),
+              child: Button(icon: 'user', label: t('address.useCode'), onSelect: () => _attempt(session.useOnlineSignIn)),
+            ),
         ]),
       ),
     ]);

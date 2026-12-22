@@ -1,0 +1,17 @@
+name: oriel_lancet
+description: Lancet, the Emby app.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  oriel_ui:
+    path: ../../packages/oriel_ui
+  oriel_emby:
+    path: ../../backends/emby
+
+flutter:
+  assets:
+    - addon/resources/mark.png

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/widgets.dart';
@@ -211,6 +212,29 @@ void main() {
         sendHttp(client, 'GET', Uri.parse('http://127.0.0.1:$deadPort/'), onOffline: (m) => throw Offline(m)),
         throwsA(isA<Offline>()),
       );
+    });
+
+    test('sendHttp sends form fields encoded', () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      server.listen((req) async {
+        final body = await utf8.decoder.bind(req).join();
+        req.response.write(jsonEncode({'type': req.headers.contentType?.mimeType, 'fields': Uri.splitQueryString(body)}));
+        await req.response.close();
+      });
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final res = await sendHttp(
+        client,
+        'POST',
+        Uri.parse('http://127.0.0.1:${server.port}/'),
+        form: {'pin': '12 34', 'name': 'a&b=ü'},
+        onOffline: (m) => throw Offline(m),
+      );
+      expect(jsonDecode(res.body), {
+        'type': 'application/x-www-form-urlencoded',
+        'fields': {'pin': '12 34', 'name': 'a&b=ü'},
+      });
     });
 
     test('sendHttp logs errors in debug mode and routine 200s only in dev mode', () async {

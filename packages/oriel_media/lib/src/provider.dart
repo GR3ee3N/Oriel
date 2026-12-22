@@ -189,7 +189,7 @@ sealed class Frame {
   const Frame();
 }
 
-/// An encoded preview image already in memory (such as a Plex BIF frame).
+/// An encoded preview image already in memory (such as a BIF frame).
 class BytesFrame extends Frame {
   const BytesFrame(this.bytes);
   final Uint8List bytes;
@@ -235,8 +235,11 @@ abstract interface class PlaybackBackend {
   Future<bool> ensureWatched(Item item);
 }
 
-/// Titles the profile wants to watch, kept by the server's account service.
+/// Titles the profile wants to watch, kept by the server or account service.
 abstract interface class Watchlist {
+  /// Service name shown when the Watchlist cannot be reached.
+  String get service;
+
   /// Changes with the list.
   Signal<int> get version;
   Future<List<Item>> items();

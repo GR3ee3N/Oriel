@@ -3,4 +3,4 @@
 /// libraries, playback sessions and trickplay previews.
 library;
 
-export 'src/account.dart' show siloAccount;
+export 'src/account.dart' show siloAccount, siloServer;

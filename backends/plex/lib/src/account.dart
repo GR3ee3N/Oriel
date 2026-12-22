@@ -13,6 +13,8 @@ import 'provider.dart';
 
 const _fields = ['accountToken', 'userUuid', 'userToken', 'userRun', 'servers'];
 
+const plexServer = ServerKind('Plex', online: true);
+
 /// The Plex account; [text] gives the interface's sentences, such as the
 /// sign-in screen's title.
 Future<Account> plexAccount({required String clientId, required String productName, required String appVersion, required String Function(String key, [Map<String, Object> vars]) text, Future<String> Function() currentRun = runId}) async {
@@ -102,7 +104,7 @@ class _PlexAccount implements Account {
         return;
       }
       if (cancel.cancelled) return;
-      show(SignInCode(code: pin.code, title: _t('start.signIn'), hint: _t('start.signInHint', {'site': 'plex.tv/link'})));
+      show(SignInCode(code: pin.code, title: _t('start.signInTo', {'server': plexServer.name}), hint: _t('start.signInHint', {'site': 'plex.tv/link'})));
       while (!cancel.cancelled && pin.remaining > const Duration(seconds: 5)) {
         await cancel.wait(const Duration(seconds: 2));
         if (cancel.cancelled) return;

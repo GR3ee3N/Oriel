@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Exit an app on a box if it's running and open it again.
 #
-#     BOX=root@YOUR_BOX_ADDRESS tools/restart.sh [oriel|dormer|cupola]
+#     BOX=root@YOUR_BOX_ADDRESS tools/restart.sh [app]
+#
+# The app is a folder in apps/, or oriel by default.
 set -euo pipefail
+cd "$(dirname "$0")/.."
 BOX=${BOX:?set BOX to the SSH destination, e.g. root@YOUR_BOX_ADDRESS}
 APP=${1:-oriel}
-case $APP in
-  oriel|dormer|cupola) ID=script.oriel.$APP ;;
-  *) echo "unknown app: $APP" >&2; exit 2 ;;
-esac
+[[ -f apps/$APP/addon/addon.xml ]] || { echo "unknown app: $APP; pass a folder in apps/" >&2; exit 2; }
+ID=script.oriel.$APP
 # The add-on removes its socket once it has closed.
 ssh "$BOX" "python3 -c 'import os, socket, time
 path = \"/run/oriel-app/app.sock\"

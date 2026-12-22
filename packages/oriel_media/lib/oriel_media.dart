@@ -4,6 +4,8 @@
 library;
 
 export 'src/account.dart';
+export 'src/address.dart';
+export 'src/bif.dart';
 export 'src/cache.dart';
 export 'src/choices.dart';
 export 'src/codecs.dart';

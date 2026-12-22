@@ -4,8 +4,6 @@
 // advertised connections, remote connections and Plex relay. Verify the
 // machineIdentifier because a private address can reach a different server.
 
-import 'dart:async';
-
 import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart';
 
@@ -47,75 +45,29 @@ Future<List<Resource>> servers(ClientConfig client, String token) async {
   throw StateError('unreachable');
 }
 
-typedef _Candidate = ({String uri, int rank});
-
-List<_Candidate> _candidates(Resource resource) {
-  final out = <_Candidate>[];
+List<ServerAddress> _addresses(Resource resource) {
+  final out = <ServerAddress>[];
   for (final c in resource.connections) {
     final uri = c['uri'] as String;
     if (c['relay'] == true) {
-      out.add((uri: uri, rank: 4));
+      out.add((url: uri, rank: 4, local: false));
     } else if (c['local'] != true) {
-      out.add((uri: uri, rank: 3));
+      out.add((url: uri, rank: 3, local: false));
     } else {
-      if (!resource.httpsRequired && c['IPv6'] != true) out.add((uri: 'http://${c['address']}:${c['port']}', rank: 1));
-      out.add((uri: uri, rank: 2));
+      if (!resource.httpsRequired && c['IPv6'] != true) out.add((url: 'http://${c['address']}:${c['port']}', rank: 1, local: true));
+      out.add((url: uri, rank: 2, local: true));
     }
   }
   final seen = <String>{};
-  return out.where((c) => seen.add(c.uri)).toList()..sort((a, b) => a.rank - b.rank);
+  return out.where((a) => seen.add(a.url)).toList();
 }
 
 /// Resolve the preferred reachable connection, or fail with Unreachable.
-Future<Server> connect(ClientConfig client, Resource resource, String userToken) {
+Future<Server> connect(ClientConfig client, Resource resource, String userToken) async {
   final token = resource.accessToken ?? userToken;
-  final list = _candidates(resource);
-  final done = Completer<Server>();
-  final cancel = Cancel();
-  final sw = debugEnabled ? (Stopwatch()..start()) : null;
-  debug('discovery: probing ${list.length} candidate connections');
-  final answered = List<_Candidate?>.filled(list.length, null);
-  final settled = List<bool>.filled(list.length, false);
-  void decide() {
-    if (done.isCompleted) return;
-    // Wait only for higher-priority probes; equal ranks can resolve immediately.
-    var pending = 1 << 30;
-    for (var i = 0; i < list.length; i++) {
-      if (!settled[i] && list[i].rank < pending) pending = list[i].rank;
-    }
-    _Candidate? best;
-    for (final c in answered) {
-      if (c != null && (best == null || c.rank < best.rank)) best = c;
-    }
-    if (best != null && best.rank <= pending) {
-      debug('discovery: chose rank ${best.rank} ${best.uri} in ${sw?.elapsedMilliseconds ?? 0} ms');
-      done.complete(Server(resource.name, resource.clientIdentifier, best.uri, token, best.rank <= 2, client: client));
-      cancel.cancel();
-    } else if (pending == 1 << 30) {
-      debug('discovery: ${resource.name}: none of ${list.length} connections answered in ${sw?.elapsedMilliseconds ?? 0} ms');
-      done.completeError(Unreachable('${resource.name}: none of ${list.length} connections answered'));
-      cancel.cancel();
-    }
-  }
-
-  for (var i = 0; i < list.length; i++) {
-    final c = list[i];
-    client.request('${c.uri}/identity', token: token, timeout: Duration(seconds: c.rank == 4 ? 10 : 5), cancel: cancel).then((r) {
-      if (r?['MediaContainer']?['machineIdentifier'] == resource.clientIdentifier) {
-        answered[i] = c;
-        debug('discovery: probe rank ${c.rank} ${c.uri} matched (${sw?.elapsedMilliseconds ?? 0} ms)');
-      } else {
-        debug('discovery: probe rank ${c.rank} ${c.uri} mismatched server (${sw?.elapsedMilliseconds ?? 0} ms)');
-      }
-    }, onError: (Object e) {
-      if (e is! HttpCancelledException) {
-        debug('discovery: probe rank ${c.rank} ${c.uri} failed (${sw?.elapsedMilliseconds ?? 0} ms)');
-      }
-    }).whenComplete(() {
-      settled[i] = true;
-      decide();
-    });
-  }
-  if (list.isEmpty) decide();
-  return done.future;
+  final found = await bestAddress(resource.name, _addresses(resource), (a, cancel) async {
+    final r = await client.request('${a.url}/identity', token: token, timeout: Duration(seconds: a.rank == 4 ? 10 : 5), cancel: cancel);
+    return r?['MediaContainer']?['machineIdentifier'] == resource.clientIdentifier;
+  }, debug: debug);
+  return Server(resource.name, resource.clientIdentifier, found.url, token, found.local, client: client);
 }

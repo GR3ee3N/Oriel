@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" color="#a35aff">
+  <title>Lancet</title>
+  <defs>
+    <clipPath id="window">
+      <path d="M100 45Q55 78 55 133v50h90v-50Q145 78 100 45Z"/>
+    </clipPath>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="100" cy="116" r="105">
+      <stop stop-color="#d194ff"/>
+      <stop offset="1" stop-color="#6926d4"/>
+    </radialGradient>
+    <linearGradient id="distance" x2="0.9" y2="0.4">
+      <stop stop-color="#eca6ff"/>
+      <stop offset="1" stop-color="#6423bc"/>
+    </linearGradient>
+    <linearGradient id="foreground" x1="0.85" y1="0" x2="0.35" y2="1">
+      <stop stop-color="#b66aff"/>
+      <stop offset="1" stop-color="#4918a8"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#window)">
+    <rect width="200" height="200" fill="url(#sky)"/>
+    <path fill="#fffbed" d="M100 84A24 24 0 1 0 122 115 24 24 0 0 1 100 84Z"/>
+    <path fill="#fffbed" d="M114 79Q116 89 124 91Q116 93 114 103Q112 93 104 91Q112 89 114 79Z"/>
+    <path d="M0 120 C84 120 89 169 200 169 V200 H0Z" fill="url(#distance)"/>
+    <path d="M0 189 C98 180 106 113 200 113 V200 H0Z" fill="url(#foreground)"/>
+  </g>
+  <path d="M97 9Q24 55 24 133v50h20v-50Q44 70 100 31Q156 70 156 133v50h20v-50Q176 55 103 9Q100 7 97 9Z" fill="url(#sky)"/>
+</svg>

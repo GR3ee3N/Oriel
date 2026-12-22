@@ -28,6 +28,10 @@ _User _userOf(Map j) => (
     );
 String? _photoOf(String address, String id, Object? tag) => tag is String && tag.isNotEmpty ? '$address/Users/$id/Images/Primary?tag=$tag&maxHeight=240' : null;
 
+const _port = 8096;
+
+const jellyfinServer = ServerKind('Jellyfin', port: _port);
+
 /// The Jellyfin account; [text] gives the interface's sentences.
 Future<Account> jellyfinAccount({required String clientId, required String productName, required String appVersion, required Text text, Store? settings, Future<String> Function() currentRun = runId}) async {
   final client = ClientConfig(deviceId: clientId, product: productName, version: appVersion);
@@ -286,8 +290,14 @@ class _Address implements AddressStep {
   bool known() => _a._server != null;
 
   @override
+  bool get optional => false;
+
+  @override
+  Future<void> clear() async {}
+
+  @override
   Future<void> set(String text) async {
-    if (!await _a._reach(addressCandidates(text, 8096))) throw SessionMessage(_a._t('address.notFound', {'address': text.trim()}));
+    if (!await _a._reach(addressCandidates(text, _port))) throw SessionMessage(_a._t('address.notFound', {'address': text.trim()}));
   }
 
   @override

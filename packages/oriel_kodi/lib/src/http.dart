@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'log.dart';
 
@@ -118,18 +119,47 @@ Uri withQueryParams(String url, Map<String, Object?> params) {
   return u.replace(queryParameters: query.isEmpty ? null : query);
 }
 
+/// A file's bytes; null when the server doesn't return it or can't be reached.
+Future<Uint8List?> fetchBytes(
+  HttpClient client,
+  Uri url, {
+  Map<String, String> headers = const {},
+  Duration timeout = const Duration(seconds: 30),
+}) async {
+  try {
+    return await runHttp(client, 'GET', url, timeout, (req) async {
+      headers.forEach(req.headers.set);
+      final r = await req.close();
+      if (r.statusCode != 200) {
+        await r.drain<void>();
+        return null;
+      }
+      final out = BytesBuilder(copy: false);
+      await for (final chunk in r) {
+        out.add(chunk);
+      }
+      return out.takeBytes();
+    });
+  } on IOException {
+    return null;
+  } on TimeoutException {
+    return null;
+  }
+}
+
 /// Threshold at which an otherwise successful HTTP request is logged under
 /// Settings Debug logging.
 const _slowHttpMs = 2000;
 
-/// Send an HTTP request, encode optional [jsonBody], drain unread/error bodies,
-/// and map transport failures through [onOffline].
+/// Send an HTTP request with an optional [jsonBody] or [form] body, drain
+/// unread/error bodies, and map transport failures through [onOffline].
 Future<({int status, String body})> sendHttp(
   HttpClient client,
   String method,
   Uri url, {
   Map<String, String> headers = const {},
   Object? jsonBody,
+  Map<String, String>? form,
   bool readBody = true,
   bool readErrorBody = false,
   Duration timeout = const Duration(seconds: 15),
@@ -153,6 +183,9 @@ Future<({int status, String body})> sendHttp(
       if (jsonBody != null) {
         req.headers.contentType = ContentType.json;
         req.add(utf8.encode(jsonEncode(jsonBody)));
+      } else if (form != null) {
+        req.headers.contentType = ContentType('application', 'x-www-form-urlencoded', charset: 'utf-8');
+        req.add(utf8.encode(Uri(queryParameters: form).query));
       }
       final r = await req.close();
       final status = r.statusCode;

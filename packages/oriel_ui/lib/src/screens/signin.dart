@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:oriel_kodi/oriel_kodi.dart';
 import 'package:oriel_media/oriel_media.dart';
 
+import '../data.dart';
 import '../i18n.dart';
 import '../keys.dart';
 import '../nav.dart';
@@ -48,15 +49,28 @@ class _SignInState extends State<SignIn> {
           )
         else
           Positioned.fill(
-            child: _Code(
-              last: last,
-              error: error,
-              onError: (e) => setState(() => error = e),
-              onUser: (name) => setState(() {
-                error = '';
-                form = name;
+            child: Stack(children: [
+              BackHandler(onBack: () {
+                if (session.canChangeServer) {
+                  session.openAddress();
+                } else if (session.users.isNotEmpty) {
+                  session.changeUser();
+                } else {
+                  askExit();
+                }
               }),
-            ),
+              Positioned.fill(
+                child: _Code(
+                  last: last,
+                  error: error,
+                  onError: (e) => setState(() => error = e),
+                  onUser: (name) => setState(() {
+                    error = '';
+                    form = name;
+                  }),
+                ),
+              ),
+            ]),
           ),
       ]);
 }
@@ -136,6 +150,8 @@ class _CodeState extends State<_Code> {
                   ),
                 ),
               ],
+              if (session.canChooseServer && !session.canUsePassword && (code?.code.isNotEmpty ?? false))
+                Button(icon: 'server', label: t('start.useServer'), autofocus: true, onSelect: session.openAddress),
               if (session.canUsePassword && list != null) ...[
                 if (code?.code.isNotEmpty ?? false) OrielText(t('start.orPassword'), textAlign: TextAlign.center, style: inter(30, color: C.ink2, height: 1.35)),
                 const SizedBox(height: 32),

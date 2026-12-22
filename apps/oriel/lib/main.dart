@@ -5,6 +5,6 @@ import 'package:oriel_ui/oriel_ui.dart';
 
 void main() => runOrielApp(AppConfig(
       product: 'Oriel',
-      serverKind: ServerKind.plex,
+      serverKind: plexServer,
       openAccount: (id, config) => plexAccount(clientId: id, productName: config.product, appVersion: config.version, text: t),
     ));

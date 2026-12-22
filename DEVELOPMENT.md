@@ -18,7 +18,7 @@ One Dart workspace, resolved by `flutter pub get` at the top:
 - `embedder/`: the Rust program that loads Flutter's engine & renders into GBM buffers for the display add-on.
 - `addon/`: the add-on's Python code. `app.py` runs the add-on, `link.py` is the app's socket, `embedder.py` starts the embedder, `display.py` talks to the display add-on, `proxy.py` passes media to Kodi & `fonts.py` downloads the extra fonts.
 
-A backend keeps its server's endpoints, field names, error codes & sign-in to itself, and describes the server to the interface with a `ServerKind`. It imports neither another backend nor `oriel_ui`. Code in `packages/` & `addon/` names no server.
+A backend keeps its server's endpoints, field names, error codes & sign-in to itself, and describes the server to the interface with a `ServerKind`. It imports neither another backend nor `oriel_ui`. Code in `packages/` & `addon/` names no server. `tests/test_boundaries.py` checks both rules.
 
 ## Build
 

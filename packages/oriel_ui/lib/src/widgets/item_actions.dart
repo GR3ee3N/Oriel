@@ -193,7 +193,7 @@ class _WatchlistButtonState extends State<WatchlistButton> {
           if (mounted && identical(l, _list) && guid == widget.item.guid) setState(() => on = next);
         }).catchError((Object e) {
           log('watchlist: $e');
-          notice(t('watchlist.failed'));
+          notice(t('watchlist.failed', {'service': l.service}));
         }).whenComplete(() {
           if (mounted && identical(l, _list) && guid == widget.item.guid) setState(() => busy = false);
         });
