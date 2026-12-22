@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" color="#5269ff">
+  <title>Oriel</title>
+  <defs>
+    <clipPath id="window">
+      <path d="M16 148V101a84 84 0 0 1 168 0v47Z"/>
+    </clipPath>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="100" cy="114" r="105">
+      <stop stop-color="#ffdef7"/>
+      <stop offset="1" stop-color="#3a4cf5"/>
+    </radialGradient>
+    <linearGradient id="distance" x2="0.9" y2="0.4">
+      <stop stop-color="#89d5ff"/>
+      <stop offset="1" stop-color="#5331e4"/>
+    </linearGradient>
+    <linearGradient id="foreground" x1="0.85" y1="0" x2="0.35" y2="1">
+      <stop stop-color="#819fff"/>
+      <stop offset="1" stop-color="#3624c1"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#window)">
+    <rect width="200" height="200" fill="url(#sky)"/>
+    <circle cx="100" cy="95" r="37" fill="#fffbed"/>
+    <path d="M0 68C99 69 83 126 200 136 V210H0Z" fill="url(#distance)"/>
+    <path d="M0 155C96 160 125 81 200 81 V210H0Z" fill="url(#foreground)"/>
+  </g>
+  <path d="M19 159H181L137 184H63Z" fill="url(#foreground)"/>
+</svg>

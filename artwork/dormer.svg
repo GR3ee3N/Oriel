@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" color="#14ceb3">
+  <title>Dormer</title>
+  <defs>
+    <clipPath id="window">
+      <path d="M32 108 100 48l68 60v64q0 6-6 6H38q-6 0-6-6Z"/>
+    </clipPath>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="100" cy="116" r="105">
+      <stop stop-color="#e1ffc3"/>
+      <stop offset="1" stop-color="#00b8a1"/>
+    </radialGradient>
+    <linearGradient id="distance" x2="0.9" y2="0.4">
+      <stop stop-color="#6dfbe8"/>
+      <stop offset="1" stop-color="#006773"/>
+    </linearGradient>
+    <linearGradient id="foreground" x1="0.85" y1="0" x2="0.35" y2="1">
+      <stop stop-color="#2ae0c5"/>
+      <stop offset="1" stop-color="#00637a"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#window)">
+    <rect width="200" height="200" fill="url(#sky)"/>
+    <circle cx="100" cy="118" r="25" fill="#fffbed"/>
+    <path d="M0 137 61 95 165 174 200 172 V200 H0Z" fill="url(#distance)"/>
+    <path d="M0 193 141 98 200 140 V200 H0Z" fill="url(#foreground)"/>
+  </g>
+  <path d="M14 82 96 10q4-3.5 8 0l82 72v26L100 33l-86 75Z" fill="url(#sky)"/>
+</svg>

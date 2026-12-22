@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="1920" height="1080" color="#5269ff">
+  <defs>
+    <radialGradient id="light" gradientUnits="userSpaceOnUse" cx="1392" cy="650" r="980">
+      <stop stop-color="currentColor" stop-opacity=".46"/>
+      <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="haze" x2="0" y2="1">
+      <stop stop-color="currentColor" stop-opacity=".2"/>
+      <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="shade">
+      <stop stop-color="#080a10"/>
+      <stop offset=".69" stop-color="#080a10" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1920" height="1080" fill="#090b13"/>
+  <rect width="1920" height="1080" fill="url(#light)"/>
+  <path d="M0 368 C780 368 982 940 1920 940 V1080 H0Z" fill="url(#haze)"/>
+  <path d="M0 480 C640 480 960 960 1920 980 V1080 H0Z" fill="#090b13" opacity=".38"/>
+  <path d="M0 1080 C1270 1080 1280 790 1920 690 V1080Z" fill="#090b13" opacity=".54"/>
+  <path d="M0 1080 C1050 1080 1600 935 1920 820 V1080Z" fill="#090b13" opacity=".65"/>
+  <rect width="1920" height="1080" fill="url(#shade)"/>
+  <image x="1132" y="222" width="520" height="520" opacity=".68" xlink:href="oriel.svg"/>
+</svg>

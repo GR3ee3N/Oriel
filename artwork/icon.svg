@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="512" height="512" color="#5269ff">
+  <defs>
+    <radialGradient id="light" cy="42%" r="62%">
+      <stop stop-color="currentColor" stop-opacity=".24"/>
+      <stop offset="1" stop-color="currentColor" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="#0b0d16"/>
+  <rect width="512" height="512" fill="url(#light)"/>
+  <image x="56" y="56" width="400" height="400" xlink:href="oriel.svg"/>
+</svg>

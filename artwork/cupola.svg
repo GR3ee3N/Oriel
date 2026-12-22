@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" color="#ff752f">
+  <title>Cupola</title>
+  <defs>
+    <clipPath id="window">
+      <path d="M10 116a90 90 0 0 1 180 0v9q0 3-3 3H13q-3 0-3-3Z"/>
+    </clipPath>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="100" cy="116" r="105">
+      <stop stop-color="#ffdc57"/>
+      <stop offset="1" stop-color="#ff612f"/>
+    </radialGradient>
+    <linearGradient id="distance" x2="0.9" y2="0.4">
+      <stop stop-color="#ffb031"/>
+      <stop offset="1" stop-color="#f85b23"/>
+    </linearGradient>
+    <linearGradient id="foreground" x1="0.85" y1="0" x2="0.35" y2="1">
+      <stop stop-color="#ff7036"/>
+      <stop offset="1" stop-color="#ce2931"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#window)">
+    <rect width="200" height="200" fill="url(#sky)"/>
+    <circle cx="100" cy="100" r="37" fill="#fffbed"/>
+    <path d="M0 99 H200 V200 H0Z" fill="url(#distance)"/>
+    <path d="M63 99H137L108 128H92Z" fill="#ffe487" opacity=".8"/>
+    <path d="M0 114 Q108 129 200 100 V200 H0Z" fill="url(#foreground)"/>
+  </g>
+  <path d="M19 138h162l-19 17H38ZM50 165h100l-16 14H66Z" fill="url(#foreground)"/>
+</svg>
