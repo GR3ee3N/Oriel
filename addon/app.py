@@ -203,17 +203,6 @@ def failure(code, message):
     return {"error": message, "code": code}
 
 
-class Monitor(xbmc.Monitor):
-    def __init__(self, events):
-        super().__init__()
-        self.events = events
-
-    def onNotification(self, sender, method, data):
-        # Accept Other.System.OnSleep as a manually sent sleep event for tests.
-        if method in ("System.OnSleep", "Other.System.OnSleep"):
-            self.events.put(("sleep",))
-
-
 class App:
     def __init__(self):
         addon = xbmcaddon.Addon()
@@ -325,7 +314,7 @@ class App:
         self.embedder.start(SOCKET, self.data_dir, self.env)
 
     def tick(self):
-        monitor = Monitor(self.events)
+        monitor = xbmc.Monitor()
         # This thread keeps the Kodi script interpreter alive.
         while not self.exiting and not monitor.waitForAbort(0.25):
             if not self.tick_pending.is_set():
@@ -378,8 +367,6 @@ class App:
             self.publish()
         elif kind == "embedder-exit":
             self.on_embedder_exit(*args)
-        elif kind == "sleep":
-            self.close()
         elif kind == "display-window":
             self.on_display_window(*args)
         elif kind == "display-gone":
@@ -843,6 +830,11 @@ class App:
             self.subtitle_asked_at = now()
 
     def on_started(self):
+        if self.phase == "browse" and self.player.isPlaying() and self.is_ours(self.player.getPlayingFile()):
+            # Kodi restarts the file it stopped for sleep, but the app has ended that playback.
+            log("stopping the playback Kodi restarted")
+            xbmc.executebuiltin("PlayerControl(Stop)")
+            return
         if self.phase != "loading":
             return
         self.replacing = False

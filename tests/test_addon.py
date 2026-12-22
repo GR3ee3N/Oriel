@@ -512,6 +512,24 @@ class AppLogicTest(unittest.TestCase):
             self.assertEqual(a.phase, "browse")
             self.assertEqual(a.player_state["ended"], "error")
 
+    def test_playback_kodi_restarts_after_sleep_is_stopped(self):
+        stubs = self._load_app()
+        with mock.patch.dict(sys.modules, stubs):
+            import app as app_mod
+
+            for file, commands in (("http://media/file", ["PlayerControl(Stop)"]), ("/other.mkv", [])):
+                with self.subTest(file=file):
+                    a = self._bare_app(app_mod)
+                    a.proxy = mock.Mock(url=None)
+                    a.played_url = "http://media/file"
+                    a.player.isPlaying.return_value = True
+                    a.player.getPlayingFile.return_value = file
+                    executed = []
+                    with mock.patch.object(app_mod.xbmc, "executebuiltin", executed.append, create=True):
+                        a.handle("started", ())
+                    self.assertEqual(executed, commands)
+                    self.assertEqual(a.phase, "browse")
+
     def test_stop_playback_waits_for_kodi_before_announcing_idle(self):
         stubs = self._load_app()
         builtins = []
