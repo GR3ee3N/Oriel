@@ -105,8 +105,11 @@ TRACK_PROPERTIES = ["audiostreams", "subtitles", "currentaudiostream", "currents
 # Preserve the requested subtitle selection across audio switches in select_tracks.
 KEEP = "keep"
 
-# Treat Back immediately after the controls close as their input, not a playback stop.
+# Treat Back immediately after the controls close as their input, not a playback stop:
+# the viewer may have meant to close controls that just hid by themselves.
 BACK_GRACE = 1.0
+# After Back closed them, ignore only a held key's repeats.
+BACK_REPEAT = 0.3
 # Kodi setting value for restoring the browse display mode after playback:
 # "Adjust display refresh rate: On start / stop".
 REFRESH_ON_START_STOP = 2
@@ -267,6 +270,7 @@ class App:
         # Track whether the display add-on's playback window is open.
         self.osd_open = False
         self.osd_off_at = 0.0
+        self.osd_off_by_back = False
         self.player = Player(self.events)
         self.idle_since = None
         self.tracks_at = 0.0
@@ -462,8 +466,12 @@ class App:
             if key != "stop" and self.phase == "playing":
                 self.show_osd()
         elif self.phase in ("loading", "playing") and key == "back" or self.phase == "loading" and key == "stop":
-            if self.phase == "loading" or sent - self.osd_off_at > BACK_GRACE:
+            grace = BACK_REPEAT if self.osd_off_by_back else BACK_GRACE
+            if self.phase == "loading" or sent - self.osd_off_at > grace:
                 self.stop_playback(f"{key} during playback")
+            elif self.osd_off_by_back:
+                # Wait again after each repeat, until the key is let go.
+                self.osd_off_at = sent
         elif self.phase == "playing":
             self.show_osd()
         else:
@@ -710,12 +718,15 @@ class App:
             self.display.draw(False)
 
     @command("osd-off")
-    def cmd_osd_off(self):
+    def cmd_osd_off(self, back=False):
+        if not isinstance(back, bool):
+            raise invalid("back", "true or false")
         if self.phase == "playing":
             return
         self.require("osd")
         self.phase = "playing"
         self.osd_off_at = now()
+        self.osd_off_by_back = back
         self.publish()
         self.hide_later()
 

@@ -458,6 +458,8 @@ class AppLogicTest(unittest.TestCase):
         a.stop_why = None
         a.stop_since = 0.0
         a.osd_open = False
+        a.osd_off_at = 0.0
+        a.osd_off_by_back = False
         a.browse_mode = None
         a.show_by = None
         a.away_since = None
@@ -605,7 +607,6 @@ class AppLogicTest(unittest.TestCase):
 
             a = self._bare_app(app_mod)
             a.phase = "osd"
-            a.osd_off_at = 0.0
             a.hide_timer = None
             a.stop_playback = mock.Mock()
             t = [100.0]
@@ -628,6 +629,39 @@ class AppLogicTest(unittest.TestCase):
                 t[0] += app_mod.BACK_GRACE + 0.1
                 a.on_action(92, t[0], False)
                 a.stop_playback.assert_called_once_with("back during playback")
+
+    def test_back_after_the_controls_close_waits_longer_when_they_hid_by_themselves(self):
+        stubs = self._load_app()
+        with mock.patch.dict(sys.modules, stubs):
+            import app as app_mod
+
+            # Whether Back closed the controls, when Back is pressed after that, and which press stops playback.
+            for back, presses, stops in (
+                (False, [0.9, 1.1], 1),
+                (False, [0.5], None),
+                (True, [0.35], 0),
+                (True, [0.2, 0.6], 1),
+                # A held key's repeats never stop playback; a press after letting go does.
+                (True, [0.2, 0.4, 0.6, 0.8, 1.2], 4),
+            ):
+                with self.subTest(back=back, presses=presses):
+                    a = self._bare_app(app_mod)
+                    a.phase = "osd"
+                    a.hide_timer = None
+                    a.stop_playback = mock.Mock()
+                    with mock.patch.object(app_mod, "now", return_value=100.0):
+                        a.cmd_osd_off(back=back)
+                    a._cancel_hide()
+                    stopped = None
+                    for i, at in enumerate(presses):
+                        a.on_action(92, 100.0 + at, False)
+                        if stopped is None and a.stop_playback.called:
+                            stopped = i
+                    self.assertEqual(stopped, stops)
+                    a.link.send.assert_not_called()
+
+            with self.assertRaises(app_mod.CommandError):
+                self._bare_app(app_mod).cmd_osd_off(back="yes")
 
     def test_dev_only_events_and_commands_stay_out_of_default_and_debug_logs(self):
         stubs = self._load_app()

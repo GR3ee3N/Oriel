@@ -44,7 +44,7 @@ const _steps = [10, 10, 10, 30, 30, 60, 60, 120];
 /// Hide the controls and dismiss any prompt, including Up next autoplay.
 void osdBack() {
   if (player.prompt.value != null) player.dismissPrompt();
-  bridge.send('osd-off');
+  bridge.send('osd-off', {'back': true});
 }
 
 const _white = Color(0xffffffff);
