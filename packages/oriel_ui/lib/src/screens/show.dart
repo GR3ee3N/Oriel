@@ -256,7 +256,7 @@ class _ShowPageState extends State<ShowPage> {
                   if (n != null) starter.start(n);
                 },
               ),
-            WatchlistButton(item: item),
+            if (canWatchlist(item)) WatchlistButton(item: item),
             WatchedButton(item: item),
             if ((item.summary ?? '').isNotEmpty) Button(icon: 'more', group: 'actions', onSelect: () => setState(() => moreOpen = true)),
           ]),

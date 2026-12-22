@@ -545,7 +545,7 @@ class _SeasonState extends State<Season> {
       ),
       if ((e.position ?? 0) > 0)
         Button(quiet: true, labelOnFocus: true, icon: 'restart', label: t('action.fromStart'), group: 'ep-actions', onSelect: () => starter.start(e, true)),
-      if (showItem != null) WatchlistButton(item: showItem, group: 'ep-actions', quiet: true),
+      if (showItem != null && canWatchlist(showItem)) WatchlistButton(item: showItem, group: 'ep-actions', quiet: true),
       WatchedButton(item: e, group: 'ep-actions', quiet: true),
       if (hasMore)
         Button(

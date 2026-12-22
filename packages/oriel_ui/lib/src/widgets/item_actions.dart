@@ -110,6 +110,10 @@ class _WatchedButtonState extends State<WatchedButton> {
   }
 }
 
+/// Whether the Watchlist takes [item]. A row leaves [WatchlistButton] out when
+/// it doesn't, as an empty button would still get spacing on both sides.
+bool canWatchlist(Item item) => session.hasProvider && (session.provider.watchlist?.accepts(item.guid) ?? false);
+
 /// Add to or remove from the profile's Watchlist.
 class WatchlistButton extends StatefulWidget {
   const WatchlistButton({super.key, required this.item, this.group = 'actions', this.small = false, this.quiet = false});

@@ -20,11 +20,13 @@ import 'package:oriel_ui/src/screens/home.dart';
 import 'package:oriel_ui/src/screens/osd.dart';
 import 'package:oriel_ui/src/screens/osd_strip.dart';
 import 'package:oriel_ui/src/screens/screensaver.dart';
+import 'package:oriel_ui/src/screens/season.dart';
 import 'package:oriel_ui/src/screens/show.dart';
 import 'package:oriel_ui/src/screens/splash.dart';
 import 'package:oriel_ui/src/session.dart';
 import 'package:oriel_ui/src/spoilers.dart';
 import 'package:oriel_ui/src/theme.dart';
+import 'package:oriel_ui/src/widgets/controls.dart';
 import 'package:oriel_ui/src/widgets/dialog.dart';
 import 'package:oriel_ui/src/widgets/row.dart';
 import 'package:oriel_ui/src/widgets/status.dart';
@@ -344,6 +346,28 @@ void main() {
 
       expect(fake.childrenCalls['s2'], 1);
       expect(find.textContaining('Next'), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('Season buttons are evenly spaced without a Watchlist', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      final ep = media.Item(id: 'ep1', kind: media.Kind.episode, title: 'Pilot', summary: 'How it starts.', number: 1);
+      session.setProvider(_ShowProvider(
+        showItem: media.Item(id: 'show1', kind: media.Kind.show, title: 'Show'),
+        seasonsList: [media.Item(id: 's1', kind: media.Kind.season, title: 'Season 1', number: 1)],
+        episodesBySeason: {'s1': [ep]},
+      ));
+      addTearDown(() => session.setProvider(null));
+
+      await tester.pumpWidget(_wrap(const Season(show: 'show1', season: 's1')));
+      await tester.pumpAndSettle();
+
+      Rect button(String icon) => tester.getRect(find.byWidgetPredicate((w) => w is Button && w.icon == icon));
+      final play = button('play'), check = button('check'), more = button('more');
+      expect(check.left - play.right, more.left - check.right);
 
       await tester.pumpWidget(const SizedBox());
     });

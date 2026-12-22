@@ -155,7 +155,7 @@ class _MovieState extends State<Movie> {
               onSelect: () => starter.start(item),
             ),
             if (position) Button(icon: 'restart', label: t('action.fromStart'), group: 'actions', onSelect: () => starter.start(item, true)),
-            WatchlistButton(item: item),
+            if (canWatchlist(item)) WatchlistButton(item: item),
             WatchedButton(item: item),
             if (hasMore) Button(icon: 'more', group: 'actions', onSelect: () => setState(() => moreOpen = true)),
           ]),
