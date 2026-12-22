@@ -589,13 +589,14 @@ class App:
 
     # Playback.
 
-    def media_url(self, path):
-        """Resolve the app's media and subtitle paths to Kodi playback URLs."""
+    def media_url(self, path, playback=False):
+        """Resolve the app's media and subtitle paths to Kodi URLs. A playback
+        gets its own, so the proxy can tell the stream it replaces."""
         if urlsplit(path).scheme:
             return path
         if not self.media_source or not self.proxy.url:
             raise CommandError("no media source")
-        return self.proxy.url + path
+        return self.proxy.stream_url(path) if playback else self.proxy.url + path
 
     def is_ours(self, file):
         """Return True for the app's playback, which stops when the app closes."""
@@ -640,7 +641,7 @@ class App:
     def cmd_play(self, path, title=None, session=None, position=None, streamOffset=None, duration=None,
                  audio=None, subtitle=None, subtitleFile=None, meta=None):
         self.require("browse", "loading", "playing", "osd")
-        url = self.media_url(text("path", path))
+        url = self.media_url(text("path", path), playback=True)
         title = text("title", title, optional=True) or ""
         text("session", session, optional=True)
         position = number("position", position, optional=True) or 0.0
@@ -691,6 +692,13 @@ class App:
             item.setProperty("StartOffset", f"{start:.3f}")
         self.played_url = url
         self.player.play(url, item)
+        if self.replacing:
+            # Kodi finishes reading from the old stream before it opens the new one,
+            # and a stream the server has dropped can keep it waiting for long.
+            try:
+                self.proxy.end_replaced()
+            except (RuntimeError, ValueError) as e:
+                log("cannot end the replaced stream:", e)
 
     @command("hidden")
     def cmd_hidden(self):

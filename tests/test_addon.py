@@ -1,6 +1,6 @@
 """Unit tests for the Kodi add-on Python modules (proxy, link, embedder, display, fonts, app)."""
 import http.client
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, HTTPServer, ThreadingHTTPServer
 import json
 from pathlib import Path
 import shutil
@@ -11,6 +11,7 @@ import threading
 import time
 import types
 import unittest
+from urllib.request import urlopen
 from unittest import mock
 
 ADDON = Path(__file__).resolve().parent.parent / "addon"
@@ -24,7 +25,7 @@ import proxy  # noqa: E402
 
 class ProxyTest(unittest.TestCase):
     def test_parse_source_rejects_non_string_base_with_value_error(self):
-        for bad in ('{"base": 123}', '{"base": []}', '[]', '{"base": null}'):
+        for bad in ({"base": 123}, {"base": []}, [], {"base": None}):
             with self.subTest(bad=bad):
                 with self.assertRaises(ValueError):
                     proxy.parse_source(bad)
@@ -120,6 +121,155 @@ class ProxyTest(unittest.TestCase):
         conn.close()
         self.assertTrue(done.wait(2), f"expected proxy trace in {logs}")
         self.assertFalse(any("secret123" in line for line in logs))
+
+    def test_replaced_stream_ends_and_the_new_one_plays(self):
+        asked = []
+        stuck = threading.Event()
+        release = threading.Event()
+
+        class UpstreamHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                asked.append(self.path)
+                if self.path == "/slow/headers":
+                    stuck.set()
+                    release.wait(20)
+                self.send_response(200)
+                self.send_header("Content-Length", "10")
+                self.end_headers()
+                self.wfile.write(b"hello")
+                self.wfile.flush()
+                if self.path == "/slow/body":
+                    stuck.set()
+                    release.wait(20)
+                self.wfile.write(b"world")
+
+            def log_message(self, *args):
+                pass
+
+        upstream = ThreadingHTTPServer(("127.0.0.1", 0), UpstreamHandler)
+        upstream.daemon_threads = True
+        upstream.handle_error = lambda *a: None  # The proxy hangs up on the old stream.
+        threading.Thread(target=upstream.serve_forever, daemon=True).start()
+        self.addCleanup(upstream.server_close)
+        self.addCleanup(upstream.shutdown)
+        self.addCleanup(release.set)
+
+        logs = []
+        proc = proxy.ProxyProcess(lambda *a: logs.append(" ".join(map(str, a))))
+        self.addCleanup(proc.stop)
+        proc.set_source(f"http://127.0.0.1:{upstream.server_address[1]}", {})
+
+        def fetch(url, method="GET", headers=None):
+            conn = http.client.HTTPConnection("127.0.0.1", proc.port, timeout=10)
+            self.addCleanup(conn.close)
+            conn.request(method, url.removeprefix(proc.url), headers=headers or {})
+            res = conn.getresponse()
+            try:
+                return res.status, res.read()
+            except http.client.IncompleteRead as e:
+                return res.status, e.partial
+
+        for slow, answer in (("/slow/body", (200, b"hello")), ("/slow/headers", (200, proxy.UNREADABLE))):
+            with self.subTest(slow=slow):
+                stuck.clear()
+                old = proc.stream_url(slow)
+                got = []
+                reader = threading.Thread(target=lambda: got.append(fetch(old)))
+                reader.start()
+                self.assertTrue(stuck.wait(5))
+                new = proc.stream_url("/film?x=1")
+                started = time.monotonic()
+                proc.end_replaced()
+                reader.join(5)
+                # Without waiting for the source or trying to resume.
+                self.assertLess(time.monotonic() - started, 1)
+                self.assertEqual(got, [answer])
+
+                # The old stream's next segment never reaches the source; the new stream does.
+                asked.clear()
+                self.assertEqual(fetch(old.replace(slow, "/next"), headers={"Range": "bytes=0-"}), (200, proxy.UNREADABLE))
+                self.assertEqual(fetch(old, headers={"Range": "bytes=5-"})[0], 410)
+                self.assertEqual(fetch(old, "HEAD")[0], 410)
+                self.assertEqual(asked, [])
+                self.assertEqual(fetch(new), (200, b"helloworld"))
+                self.assertEqual(fetch(proc.url + "/subtitles"), (200, b"helloworld"))
+                self.assertEqual(asked, ["/film?x=1", "/subtitles"])
+        self.assertEqual(logs[1:], [])
+
+    def test_playlist_links_stay_with_their_stream(self):
+        playlist = (b'#EXTM3U\r\n#EXT-X-MAP:URI="/hls/init.mp4?st=1"\r\n#EXTINF:2,/not a link\r\n'
+                    b'/hls/1.m4s\r\n2.m4s\r\nhttp://cdn/3.m4s\r\n//cdn/4.m4s\r\n')
+        requests = []
+        marked = (playlist.replace(b'URI="/hls', b'URI="/@1/hls').replace(b"\n/hls", b"\n/@1/hls"))
+
+        class UpstreamHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                requests.append(self.headers.get("Range"))
+                if self.path == "/redirect":
+                    self.send_response(302)
+                    self.send_header("Location", "/hls/main.m3u8")
+                    self.end_headers()
+                    return
+                start = 0
+                if "Range" in self.headers:
+                    start = int(self.headers["Range"][6:].split("-")[0])
+                    self.send_response(206)
+                    self.send_header("Content-Range", f"bytes {start}-{len(playlist)-1}/{len(playlist)}")
+                else:
+                    self.send_response(200)
+                self.send_header("Accept-Ranges", "bytes")
+                generic = self.path.startswith("/generic")
+                self.send_header("Content-Type", "application/octet-stream" if generic else "application/vnd.apple.mpegurl")
+                self.send_header("Content-Length", str(len(playlist) - start))
+                self.end_headers()
+                if self.command == "GET":
+                    cut = self.path == "/cut.m3u8" and start == 0
+                    self.wfile.write(playlist[start:11] if cut else playlist[start:])
+
+            do_HEAD = do_GET
+
+            def log_message(self, *args):
+                pass
+
+        upstream = ThreadingHTTPServer(("127.0.0.1", 0), UpstreamHandler)
+        threading.Thread(target=upstream.serve_forever, daemon=True).start()
+        self.addCleanup(upstream.server_close)
+        self.addCleanup(upstream.shutdown)
+        proc = proxy.ProxyProcess(lambda *a: None)
+        self.addCleanup(proc.stop)
+        proc.set_source(f"http://127.0.0.1:{upstream.server_address[1]}", {})
+
+        def fetch(url, method="GET", headers=None):
+            conn = http.client.HTTPConnection("127.0.0.1", proc.port, timeout=10)
+            self.addCleanup(conn.close)
+            conn.request(method, url.removeprefix(proc.url), headers=headers or {})
+            res = conn.getresponse()
+            if headers:
+                self.assertEqual(res.status, 200)
+                self.assertIsNone(res.getheader("Content-Range"))
+                self.assertIsNone(res.getheader("Accept-Ranges"))
+            return res.getheader("Content-Length"), res.read()
+
+        url = proc.stream_url("/hls/main.m3u8")
+        self.assertEqual(fetch(url), (str(len(marked)), marked))
+        for start in (0, 12):
+            with self.subTest(start=start):
+                requests.clear()
+                self.assertEqual(fetch(url, headers={"Range": f"bytes={start}-"}), (str(len(marked)), marked))
+                self.assertEqual(requests, ["bytes=0-"] if start == 0 else ["bytes=12-", None])
+        self.assertEqual(fetch(url, "HEAD"), (None, b""))
+        requests.clear()
+        self.assertEqual(fetch(url, "HEAD", {"Range": "bytes=0-"}), (None, b""))
+        self.assertEqual(requests, ["bytes=0-"])
+        self.assertEqual(fetch(proc.url + "/hls/main.m3u8"), (str(len(playlist)), playlist))
+
+        for path in ("/cut.m3u8", "/generic.m3u8?x=1", "/redirect"):
+            with self.subTest(path=path):
+                requests.clear()
+                with urlopen(f"{proc.url}/@1{path}", timeout=5) as response:
+                    self.assertEqual(response.read(), marked)
+                if path == "/cut.m3u8":
+                    self.assertEqual(requests, [None, f"bytes=11-{len(playlist) - 1}"])
 
 
 class EmbedderRedactionTest(unittest.TestCase):
