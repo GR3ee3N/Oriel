@@ -4,9 +4,9 @@
 <img src="apps/dormer/addon/resources/icon.png" alt="Dormer" width="128">
 <img src="apps/cupola/addon/resources/icon.png" alt="Cupola" width="128">
 
-# Oriel, Dormer & Cupola
+# Oriel
 
-**Plex, Jellyfin & Silo clients for CoreELEC 22 on Amlogic devices.**
+**Media server clients for CoreELEC 22 on Amlogic devices.**
 
 </div>
 
@@ -16,23 +16,19 @@
 | Dormer | Jellyfin 10.10 or later | `script.oriel.dormer` |
 | Cupola | Silo | `script.oriel.cupola` |
 
-## Status
-
 > [!WARNING]
-> **Experimental software.** CoreELEC or Kodi updates can break it.
+> The apps are experimental & come without support. CoreELEC or Kodi updates
+> can break them.
 
-No support is provided. These third-party clients have no affiliation with
-Plex, Jellyfin or Silo.
+They're third-party clients, not affiliated with the makers of these servers.
 
 ## Hardware
 
-Requires an Amlogic device with a Mali GPU running CoreELEC 22
-(Kodi 22, 64-bit). Tested on:
+An Amlogic device with a Mali GPU running CoreELEC 22 (Kodi 22, 64-bit).
+Tested on:
 
 - Ugoos AM9 Pro (S905X5M, Mali-G310)
 - Ugoos AM6B+ (S922X, Mali-G52)
-
-Other devices and CoreELEC versions have not been tested.
 
 ## Installation
 
@@ -42,33 +38,30 @@ Other devices and CoreELEC versions have not been tested.
 3. Go to **Add-ons → Install from zip file → Oriel** and select
    `repository.oriel.zip`.
 4. Go to **Add-ons → Install from repository → Oriel repository → Video add-ons**,
-   select **Oriel**, **Dormer** or **Cupola**, then **Install**. Kodi also
-   installs the Oriel display add-on.
-5. Open the app from your video add-ons.
+   pick an app and select **Install**. Kodi also installs the Oriel display
+   add-on.
+
+The app is then in your video add-ons.
 
 ## Building from source
 
-On macOS or Linux with Docker running, run these commands from the
-repository root.
+On macOS or Linux with Docker running:
 
 ```sh
 tools/engine.sh
 tools/build.sh oriel release
 ```
 
-The build goes to `.cache/out/script.oriel.oriel/`. Pass `dormer` to build
-Dormer or `cupola` to build Cupola. Use the same app name when deploying
-and restarting.
+The build goes to `.cache/out/script.oriel.oriel/`. For another app, replace
+`oriel` with its folder name in `apps/`.
 
-With the Oriel display add-on installed, replace `YOUR_BOX_ADDRESS` with
-your device’s hostname or IP address to try the build.
+To try the build on a device that has the Oriel display add-on, replace
+`YOUR_BOX_ADDRESS` with its hostname or IP address:
 
 ```sh
 BOX=root@YOUR_BOX_ADDRESS tools/deploy.sh oriel
 BOX=root@YOUR_BOX_ADDRESS tools/restart.sh oriel
 ```
 
-Install ShellCheck and run `tools/check.sh` to run the project checks.
-
-See [DEVELOPMENT.md](DEVELOPMENT.md) for the code's layout, releases, logs
-and measuring on a device.
+[DEVELOPMENT.md](DEVELOPMENT.md) covers the code's layout, checks, releases,
+logs & benchmarks.
