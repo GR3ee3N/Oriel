@@ -498,6 +498,72 @@ void main() {
       expect(completed.withVersionProgress(0).position, 10000);
     });
 
+    for (final outcome in ['failure', 'reuse', 'replace', 'overlap']) {
+      test('stream replacement keeps progress and closes only retired sessions ($outcome)', () async {
+        final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+        addTearDown(() => http.close(force: true));
+        final base = 'http://127.0.0.1:${http.port}';
+        final progress = <String>[], deleted = <String>[];
+        final pending = Completer<void>(), release = Completer<void>(), retired = Completer<void>();
+        var requests = 0;
+        http.listen((req) async {
+          await req.drain<void>();
+          final path = req.uri.path;
+          if (path == '/api/v1/stream/file/info') {
+            final n = ++requests;
+            if (n == 2 && outcome == 'overlap') {
+              pending.complete();
+              await release.future;
+            }
+            if (n == 2 && outcome == 'failure') {
+              req.response.statusCode = 503;
+            } else {
+              final id = outcome == 'reuse' ? 'a' : 'abc'[n - 1];
+              req.response.write(jsonEncode({'stream_url': '/play/$id', 'session_id': id, 'session_token': 'token'}));
+            }
+          } else {
+            if (path.endsWith('/progress')) progress.add(req.uri.pathSegments[4]);
+            if (req.method == 'DELETE') {
+              deleted.add(req.uri.pathSegments.last);
+              if (deleted.length == (outcome == 'overlap' ? 2 : 1)) retired.complete();
+            }
+            req.response.statusCode = 204;
+          }
+          await req.response.close();
+        });
+        final client = tofa_client.ClientConfig(cloudUrl: base);
+        addTearDown(() => client.dispose(force: true));
+        final cloud = tofa_client.CloudSession('cloud', 'refresh', (_) async {}, client: client);
+        final session = tofa_client.ServerSession('one', 'access', 'refresh', cloud, (_) async {});
+        final server = tofa_client.Server(base, 'one', 'Home', session, local: true);
+        final playback = tofa_provider.TofaProvider(server, t).playback;
+        final item = media.Item(id: 'movie', title: 'Movie', kind: media.Kind.movie, versions: [tofa_convert.fileVersion({'id': 'file'})]);
+        Future<media.MediaStream> seek(int at) => playback.stream(
+          item: item, version: 0, session: 'play', at: at, direct: false, quality: media.qualities[1], audio: 0, subtitle: 0,
+        );
+        await seek(0);
+        if (outcome == 'failure') {
+          await expectLater(seek(90000), throwsA(isA<media.ServerError>()));
+        } else if (outcome == 'overlap') {
+          final firstSeek = seek(50000);
+          await pending.future;
+          await seek(90000);
+          release.complete();
+          await firstSeek;
+        } else {
+          await seek(90000);
+        }
+        await playback.report(item: item, session: 'play', state: media.PlayState.playing, time: 91000, duration: 120000);
+        final active = switch (outcome) { 'replace' => 'b', 'overlap' => 'c', _ => 'a' };
+        expect(progress, [active]);
+        if (active != 'a') await retired.future.timeout(const Duration(seconds: 3));
+        expect(deleted, isNot(contains(active)));
+        await playback.stopStream('play');
+        expect(progress, [active, active]);
+        expect(deleted, unorderedEquals(['a', if (active != 'a') 'b', if (active == 'c') 'c']));
+      });
+    }
+
     test('asks for progress again after the request fails', () async {
       var asked = 0;
       final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);

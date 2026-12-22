@@ -69,6 +69,7 @@ class EmbyPlayback implements PlaybackBackend {
   final Server server;
   final TrackChoices choices;
   final _queues = LocalQueue<String>();
+  final _requests = StreamRequests();
   final _playing = <String, _Playing>{};
 
   Params get _user => {'UserId': server.userId};
@@ -155,6 +156,7 @@ class EmbyPlayback implements PlaybackBackend {
   }) async {
     final v = _sourceOf(item, version);
     if (direct) {
+      _requests.cancel(session);
       _playing[session] = _Playing(item.id, v.id, 'DirectPlay', audio, subtitle);
       return MediaStream(path: '${v.file!.path}&PlaySessionId=$session', burnt: false, note: '');
     }
@@ -166,7 +168,7 @@ class EmbyPlayback implements PlaybackBackend {
     final inside = side == null ? subtitle : 0;
     final video = decoders != null ? hardwareCodecs.where(decoders.contains).toList() : hardwareCodecs;
     final bitrate = quality.kbps == original ? _unlimited : quality.kbps * 1000;
-    final info = (await server.send('POST', '/Items/${item.id}/PlaybackInfo', body: {
+    final (:value, :latest) = await _requests.resolve(session, server.send('POST', '/Items/${item.id}/PlaybackInfo', body: {
       'DeviceProfile': _deviceProfile(video),
       'EnableDirectPlay': false,
       'EnableDirectStream': false,
@@ -181,7 +183,8 @@ class EmbyPlayback implements PlaybackBackend {
       'SubtitleStreamIndex': inside == 0 ? -1 : inside - 1,
       'MaxStreamingBitrate': bitrate,
       'StartTimeTicks': start,
-    })) as Map;
+    }));
+    final info = value as Map;
     final sources = jsonList(info['MediaSources']);
     final s = sources.where((m) => m['Id'] == v.id).firstOrNull ?? sources.firstOrNull;
     final transcoding = s?['TranscodingUrl'] as String?;
@@ -198,7 +201,7 @@ class EmbyPlayback implements PlaybackBackend {
       query['MaxWidth'] = size[0];
       query['MaxHeight'] = size[1];
     }
-    _playing[session] = _Playing(item.id, v.id, 'Transcode', audio, subtitle);
+    if (latest) _playing[session] = _Playing(item.id, v.id, 'Transcode', audio, subtitle);
     return MediaStream(
       path: Uri(path: url.path, queryParameters: query).toString(),
       burnt: inside != 0 && query['SubtitleMethod'] == 'Encode',
@@ -212,6 +215,7 @@ class EmbyPlayback implements PlaybackBackend {
 
   @override
   Future<void> stopStream(String session) async {
+    _requests.cancel(session);
     try {
       await server.send('DELETE', '/Videos/ActiveEncodings', params: {'DeviceId': server.deviceId, 'PlaySessionId': session});
     } catch (e) {
@@ -243,6 +247,7 @@ class EmbyPlayback implements PlaybackBackend {
       'SubtitleStreamIndex': p.subtitle == 0 ? -1 : p.subtitle - 1,
     };
     if (state == PlayState.stopped) {
+      _requests.cancel(session);
       _playing.remove(session);
       await server.send('POST', '/Sessions/Playing/Stopped', body: body);
       return;

@@ -18,10 +18,9 @@ const _directAudio = 'truehd,dts,dtshd,eac3,ac3,aac,flac,pcm,opus,mp3,mp2';
 const _directContainers = 'mkv,mp4,m2ts,ts,avi,mov,webm';
 
 class _ActiveStream {
-  _ActiveStream(this.sid, this.token, this.fileId, this.lastPositionMs);
+  _ActiveStream(this.sid, this.token, this.lastPositionMs);
   final String sid;
   final String token;
-  final String fileId;
   int lastPositionMs;
 }
 
@@ -32,7 +31,8 @@ class TofaPlayback implements PlaybackBackend {
   final TrackChoices choices;
   final _queues = LocalQueue<Item>();
   final _active = <String, _ActiveStream>{};
-  final _retiring = <_ActiveStream>[];
+  final _requests = StreamRequests();
+  final _retiring = <String, _ActiveStream>{};
   Timer? _retireTimer;
 
   Future<List<Item>> _showEpisodes(String showId) async {
@@ -134,7 +134,8 @@ class TofaPlayback implements PlaybackBackend {
   /// Defer session teardown so Kodi can finish closing the old HTTP/HLS stream
   /// cleanly before Tofa starts returning 410 Gone for its segments.
   void _retire(_ActiveStream active, {Duration delay = const Duration(seconds: 3)}) {
-    _retiring.add(active);
+    if (_active.values.any((s) => s.sid == active.sid)) return;
+    _retiring[active.sid] = active;
     _retireTimer?.cancel();
     _retireTimer = Timer(delay, () {
       _flushRetiring();
@@ -145,26 +146,22 @@ class TofaPlayback implements PlaybackBackend {
     _retireTimer?.cancel();
     _retireTimer = null;
     if (_retiring.isEmpty) return;
-    final list = _retiring.toList();
+    final list = _retiring.values.toList();
     _retiring.clear();
     await [for (final s in list) _teardown(s)].wait;
   }
 
-  Future<void> _stop(String session, [int? positionMs]) async {
-    final active = _active.remove(session);
-    if (active != null) {
-      final pos = positionMs ?? active.lastPositionMs;
-      try {
-        await server.send(
-          'POST',
-          '/stream/s/${active.sid}/progress',
-          params: {'st': active.token},
-          body: {'position_ticks': pos * convert.ticksPerMs, 'is_paused': false, 'ended': true},
-        );
-      } catch (_) {}
-      await _teardown(active);
+  Future<void> _finalProgress(_ActiveStream active) async {
+    try {
+      await server.send(
+        'POST',
+        '/stream/s/${active.sid}/progress',
+        params: {'st': active.token},
+        body: {'position_ticks': active.lastPositionMs * convert.ticksPerMs, 'is_paused': false, 'ended': true},
+      );
+    } catch (e) {
+      debug('tofa: final progress: $e');
     }
-    await _flushRetiring();
   }
 
   @override
@@ -180,7 +177,6 @@ class TofaPlayback implements PlaybackBackend {
     required int subtitle,
   }) async {
     final fileId = _fileOf(item, version);
-    final previous = _active.remove(session);
     final videoCodecs = decoders != null ? _directVideo.where((c) => !hardwareCodecs.contains(c) || decoders.contains(c)).toList() : _directVideo;
     final transcodeCodecs = decoders != null ? _transcodeVideo.where(decoders.contains).toList() : _transcodeVideo;
     final params = <String, Object?>{
@@ -215,16 +211,12 @@ class TofaPlayback implements PlaybackBackend {
       if (isBitmap) params['burn_subtitle_index'] = subIdx;
     }
 
-    final info = (await server.get('/stream/$fileId/info', params)) as Map;
+    final (:value, :latest) = await _requests.resolve(session, server.get('/stream/$fileId/info', params));
+    final info = value as Map;
     final streamUrl = info['stream_url'] as String? ?? '';
     final sid = info['session_id'] as String? ?? '';
     final st = info['session_token'] as String? ?? '';
-    if (streamUrl.isEmpty || sid.isEmpty) {
-      if (previous != null) _active[session] = previous;
-      throw Exception('The server returned no playable stream');
-    }
-    _active[session] = _ActiveStream(sid, st, fileId, at);
-    if (previous != null) _retire(previous);
+    if (streamUrl.isEmpty || sid.isEmpty) throw Exception('The server returned no playable stream');
 
     final playMethod = info['play_method'] as String? ?? '';
     final generation = info['generation'] as Map?;
@@ -251,13 +243,25 @@ class TofaPlayback implements PlaybackBackend {
 
     final reasons = [for (final r in (info['transcode_reasons'] as List? ?? const [])) if (r is String && r.isNotEmpty) r];
     final note = [if (playMethod.isNotEmpty) playMethod, ...reasons].join(': ');
-    return MediaStream(
+    final result = MediaStream(
       path: server.proxyPath(streamUrl),
       offset: offsetMs,
       burnt: burnt,
       subtitleFile: subtitleFile,
       note: direct && playMethod == 'DirectPlay' ? '' : note,
     );
+    // Kodi keeps the previous stream if negotiation fails. A new generation
+    // can also keep its server session, including after a change of quality.
+    final next = _ActiveStream(sid, st, at);
+    if (latest) {
+      final previous = _active[session];
+      _active[session] = next;
+      _retiring.remove(sid);
+      if (previous != null && previous.sid != sid) _retire(previous);
+    } else {
+      _retire(next);
+    }
+    return result;
   }
 
   @override
@@ -268,7 +272,15 @@ class TofaPlayback implements PlaybackBackend {
   }
 
   @override
-  Future<void> stopStream(String session) => _stop(session);
+  Future<void> stopStream(String session) async {
+    _requests.cancel(session);
+    final active = _active.remove(session);
+    if (active != null) {
+      await _finalProgress(active);
+      await _teardown(active);
+    }
+    await _flushRetiring();
+  }
 
   @override
   Future<void> report({
@@ -279,20 +291,14 @@ class TofaPlayback implements PlaybackBackend {
     required int time,
     required int duration,
   }) async {
+    if (state == PlayState.stopped) _requests.cancel(session);
     final posMs = duration > 0 ? min(time, duration) : time;
     final active = _active[session];
     if (active == null) return;
     active.lastPositionMs = posMs;
     if (state == PlayState.stopped) {
       _active.remove(session);
-      try {
-        await server.send(
-          'POST',
-          '/stream/s/${active.sid}/progress',
-          params: {'st': active.token},
-          body: {'position_ticks': posMs * convert.ticksPerMs, 'is_paused': false, 'ended': true},
-        );
-      } catch (_) {}
+      await _finalProgress(active);
       _retire(active, delay: const Duration(seconds: 2));
       return;
     }

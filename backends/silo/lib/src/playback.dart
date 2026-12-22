@@ -115,6 +115,7 @@ class SiloPlayback implements PlaybackBackend {
   final Server server;
   final TrackChoices choices;
   final _queues = LocalQueue<Item>();
+  final _requests = StreamRequests();
   final _playing = <String, _Playing>{};
   Future<({String id, List<String> features})>? _installation;
 
@@ -187,17 +188,21 @@ class SiloPlayback implements PlaybackBackend {
   }
 
   /// End a Silo session; the server keeps the position it last heard.
-  Future<void> _stop(String session, [double? position, bool paused = false]) async {
+  Future<void> _stop(String session, [double? position]) async {
+    _requests.cancel(session);
     final p = _playing.remove(session);
-    if (p == null) return;
+    if (p != null) await _end(p, position ?? p.position);
+  }
+
+  Future<void> _end(_Playing p, double position) async {
     try {
       final install = await _install();
       await server.call('/playback/${p.sid}', method: 'DELETE', body: {
         'installation_id': install.id,
         'stop_id': _uuid(),
         'sequence': ++p.sequence,
-        'position': position ?? p.position,
-        'is_paused': paused,
+        'position': position,
+        'is_paused': false,
       });
     } catch (e) {
       debug('playback: stop stream: $e');
@@ -217,7 +222,6 @@ class SiloPlayback implements PlaybackBackend {
     required int subtitle,
   }) async {
     final file = _fileOf(item, version);
-    await _stop(session, at / 1000);
     final install = await _install();
     final body = <String, Object?>{
       'protocol_version': 3,
@@ -237,19 +241,19 @@ class SiloPlayback implements PlaybackBackend {
       if (!direct && subtitle != 0) ...{'subtitle_track_id': 'file:$file:subtitle:${subtitle - 1}', 'subtitle_track_index': subtitle - 1},
       if (!direct && quality.kbps != original) 'bandwidth_cap_kbps': quality.kbps,
     };
-    final d = (await server.send('POST', '/playback/start', body: body)) as Map;
+    final (:value, :latest) = await _requests.resolve(session, server.send('POST', '/playback/start', body: body));
+    final d = value as Map;
     final plan = d['playback_plan'] as Json?;
     final sid = d['session_id'] as String?;
     if (d['outcome'] != 'playable' || plan == null || sid == null) {
       final reason = (d['terminal'] as Map?)?['reason'];
       throw Exception('The server can’t play this item${reason != null ? ' ($reason)' : ''}');
     }
-    _playing[session] = _Playing(sid, plan, at / 1000);
     final sub = plan['subtitle'] as Json?;
     final burnt = sub?['mode'] == 'burn_in';
     final offset = ((plan['timeline'] as Map?)?['timeline_offset_seconds'] as num?) ?? 0;
     final warnings = (plan['degradation_warnings'] as List?) ?? const [];
-    return MediaStream(
+    final result = MediaStream(
       path: (plan['stream'] as Map)['url'] as String,
       offset: (offset * 1000).round(),
       burnt: burnt,
@@ -257,6 +261,21 @@ class SiloPlayback implements PlaybackBackend {
       // A direct play needs a note only when it loses something.
       note: direct ? warnings.map((w) => w is String ? w : jsonEncode(w)).join('; ') : (plan['decision_reason'] as String? ?? ''),
     );
+    final previous = _playing[session];
+    final next = _Playing(sid, plan, at / 1000);
+    if (latest) {
+      _playing[session] = next;
+      if (previous != null) {
+        if (previous.sid == sid) {
+          next.sequence = previous.sequence;
+        } else {
+          await _end(previous, next.position);
+        }
+      }
+    } else if (previous?.sid != sid) {
+      await _end(next, previous?.position ?? next.position);
+    }
+    return result;
   }
 
   /// A file beside the video is served within the session that plays it.

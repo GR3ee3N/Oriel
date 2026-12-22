@@ -67,6 +67,7 @@ class JellyfinPlayback implements PlaybackBackend {
   final Server server;
   final TrackChoices choices;
   final _queues = LocalQueue<String>();
+  final _requests = StreamRequests();
   final _playing = <String, _Playing>{};
 
   Params get _user => {'userId': server.userId};
@@ -153,12 +154,13 @@ class JellyfinPlayback implements PlaybackBackend {
   }) async {
     final v = _sourceOf(item, version);
     if (direct) {
+      _requests.cancel(session);
       _playing[session] = _Playing(v.id, 'DirectPlay', audio, subtitle);
       return MediaStream(path: '${v.file!.path}&PlaySessionId=$session', burnt: false, note: '');
     }
     final video = decoders != null ? hardwareCodecs.where(decoders.contains).toList() : hardwareCodecs;
     final bitrate = quality.kbps == original ? _unlimited : quality.kbps * 1000;
-    final info = (await server.send('POST', '/Items/${item.id}/PlaybackInfo', body: {
+    final (:value, :latest) = await _requests.resolve(session, server.send('POST', '/Items/${item.id}/PlaybackInfo', body: {
       'DeviceProfile': _deviceProfile(video),
       'EnableDirectPlay': false,
       'EnableDirectStream': true,
@@ -173,7 +175,8 @@ class JellyfinPlayback implements PlaybackBackend {
       'SubtitleStreamIndex': subtitle == 0 ? -1 : subtitle - 1,
       'MaxStreamingBitrate': bitrate,
       'StartTimeTicks': at * _ticks,
-    })) as Map;
+    }));
+    final info = value as Map;
     final sources = jsonList(info['MediaSources']);
     final s = sources.where((m) => m['Id'] == v.id).firstOrNull ?? sources.firstOrNull;
     final transcoding = s?['TranscodingUrl'] as String?;
@@ -197,7 +200,7 @@ class JellyfinPlayback implements PlaybackBackend {
       path = path.substring(prefix.length);
       if (path.isEmpty || !path.startsWith('/')) path = '/$path';
     }
-    _playing[session] = _Playing(v.id, 'Transcode', audio, subtitle);
+    if (latest) _playing[session] = _Playing(v.id, 'Transcode', audio, subtitle);
     return MediaStream(
       path: path,
       burnt: subtitle != 0 && query['SubtitleMethod'] == 'Encode',
@@ -210,6 +213,7 @@ class JellyfinPlayback implements PlaybackBackend {
 
   @override
   Future<void> stopStream(String session) async {
+    _requests.cancel(session);
     try {
       await server.send('DELETE', '/Videos/ActiveEncodings', params: {'DeviceId': server.deviceId, 'PlaySessionId': session});
     } catch (e) {
@@ -233,6 +237,7 @@ class JellyfinPlayback implements PlaybackBackend {
       'SubtitleStreamIndex': p.subtitle == 0 ? -1 : p.subtitle - 1,
     };
     if (state == PlayState.stopped) {
+      _requests.cancel(session);
       _playing.remove(session);
       await server.send('POST', '/Sessions/Playing/Stopped', body: body);
       return;

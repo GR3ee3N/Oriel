@@ -219,6 +219,24 @@ abstract interface class Thumbs {
 
 enum PlayState { playing, paused, stopped }
 
+/// Seeks and track changes can finish out of order. Only the latest reply
+/// for a player session may change which stream receives progress reports.
+class StreamRequests {
+  final _pending = <String, Future<Object?>>{};
+
+  Future<({T value, bool latest})> resolve<T>(String session, Future<T> request) async {
+    _pending[session] = request;
+    try {
+      final value = await request;
+      return (value: value, latest: identical(_pending[session], request));
+    } finally {
+      if (identical(_pending[session], request)) _pending.remove(session);
+    }
+  }
+
+  void cancel(String session) => _pending.remove(session);
+}
+
 /// How the player talks to the server. Times are milliseconds; `session`
 /// names one playback, and `version` indexes `item.versions`.
 abstract interface class PlaybackBackend {

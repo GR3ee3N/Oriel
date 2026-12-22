@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oriel_emby/src/client.dart' as emby_client;
+import 'package:oriel_emby/src/playback.dart' as emby_playback;
 import 'package:oriel_jellyfin/oriel_jellyfin.dart' show jellyfinAccount;
 import 'package:oriel_jellyfin/src/api.dart' as jf_api;
 import 'package:oriel_jellyfin/src/blurhash.dart' as jf_blurhash;
@@ -81,6 +83,93 @@ void main() {
       expect(signedIn, isTrue);
     });
   }
+
+  final movie = Item(id: 'm', kind: Kind.movie, title: 'Movie', versions: const [
+    Version(id: 'v', thumbs: false, file: FileRef('f', '/file')),
+  ]);
+  Future<MediaStream> seek(PlaybackBackend pb, int audio) => pb.stream(
+    item: movie, version: 0, session: 'sess', at: audio * 10000, direct: false, quality: qualities.last, audio: audio, subtitle: 0,
+  );
+  Future<void> progress(PlaybackBackend pb) => pb.report(item: movie, session: 'sess', state: PlayState.playing, time: 31000, duration: 600000);
+
+  for (final backend in ['Jellyfin', 'Emby', 'Silo']) {
+    test('$backend reports the latest stream when an earlier request finishes last', () async {
+      final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => http.close(force: true));
+      final waiting = Completer<void>();
+      final release = Completer<void>();
+      final reports = <int>[];
+      final closed = <String>[];
+      var requests = 0;
+      http.listen((req) async {
+        final path = req.uri.path;
+        final r = req.response;
+        if (path.endsWith('/capabilities')) {
+          r.write('{"installation_id":"app"}');
+        } else if (path.endsWith('/PlaybackInfo') || path.endsWith('/start')) {
+          final id = ++requests;
+          if (id == 2) {
+            waiting.complete();
+            await release.future;
+          }
+          if (backend == 'Silo') {
+            r.write('{"outcome":"playable","session_id":"$id","playback_plan":{"stream":{"url":"/play"}}}');
+          } else {
+            r.write('{"MediaSources":[{"Id":"v","TranscodingUrl":"/video?mode=convert"}]}');
+          }
+        } else {
+          if (req.method == 'DELETE') {
+            closed.add(path.split('/').last);
+          } else if (path.endsWith('/progress')) {
+            reports.add(int.parse(req.uri.pathSegments[3]));
+          } else {
+            final body = jsonDecode(await utf8.decodeStream(req)) as Map;
+            reports.add((body['AudioStreamIndex'] as int) + 1);
+          }
+          r.write('{}');
+        }
+        await r.close();
+      });
+      final address = 'http://127.0.0.1:${http.port}';
+      final PlaybackBackend pb = switch (backend) {
+        'Jellyfin' => jf_playback.JellyfinPlayback(jf_client.Server(address, 'srv', 'Home', 'u', 'tok')),
+        'Emby' => emby_playback.EmbyPlayback(emby_client.Server(address, 'srv', 'Home', 'u', 'tok')),
+        _ => silo_playback.SiloPlayback(silo_client.Server(address, 'srv', 'Home', silo_client.Login('acc', 'ref', (_) async {}))),
+      };
+      await seek(pb, 1);
+      final slow = seek(pb, 2);
+      await waiting.future.timeout(const Duration(seconds: 2));
+      await seek(pb, 3);
+      release.complete();
+      await slow;
+      await progress(pb);
+      expect(reports, [3]);
+      if (backend == 'Silo') expect(closed, unorderedEquals(['1', '2']));
+    });
+  }
+
+  test('Silo keeps reporting the playing session when a seek fails', () async {
+    final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => http.close(force: true));
+    final calls = <String>[];
+    http.listen((req) async {
+      final path = req.uri.path;
+      if (path.endsWith('/capabilities')) {
+        req.response.write('{"installation_id":"app"}');
+      } else if (path.endsWith('/start') && calls.isNotEmpty) {
+        req.response.statusCode = 503;
+      } else {
+        calls.add('${req.method} $path');
+        req.response.write('{"outcome":"playable","session_id":"first","playback_plan":{"stream":{"url":"/play"}}}');
+      }
+      await req.response.close();
+    });
+    final pb = silo_playback.SiloPlayback(silo_client.Server('http://127.0.0.1:${http.port}', 'srv', 'Home', silo_client.Login('acc', 'ref', (_) async {})));
+    await seek(pb, 1);
+    await expectLater(seek(pb, 2), throwsA(isA<ServerError>()));
+    await progress(pb);
+    expect(calls, ['POST /api/v2/playback/start', 'POST /api/v2/playback/first/progress']);
+  });
 
   group('oriel_media & oriel_kodi shared helpers', () {
     test('ReplyCache promotes hits (true LRU)', () async {
