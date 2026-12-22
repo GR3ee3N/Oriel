@@ -249,7 +249,7 @@ class JellyfinPlayback implements PlaybackBackend {
   Future<Thumbs?> thumbs(Item item, int version) => _loadTrickplay(server, item.id, _sourceOf(item, version).id);
 
   @override
-  Future<bool> ensureWatched(Item item) async {
+  Future<bool> ensureWatched(Item item, [int version = 0]) async {
     final j = (await server.get('/Items/${item.id}', {..._user, 'Fields': 'Id'})) as Map;
     if ((j['UserData'] as Map?)?['Played'] == true) return false;
     await server.send('POST', '/UserPlayedItems/${item.id}', params: _user);

@@ -37,7 +37,7 @@ final _sorts = [
 ];
 
 class _Field {
-  const _Field(this.id, this.label, {this.values, this.movieOnly = false, this.hdr = false});
+  const _Field(this.id, this.label, {this.values, this.movieOnly = false, this.hdr = false, this.contentRating = false});
   final FilterField id;
   final String label;
 
@@ -47,6 +47,9 @@ class _Field {
 
   /// Shown only on servers that filter by HDR.
   final bool hdr;
+
+  /// Shown only on servers that filter by content rating.
+  final bool contentRating;
 }
 
 final _fields = [
@@ -54,7 +57,7 @@ final _fields = [
   _Field(FilterField.year, t('filter.year')),
   _Field(FilterField.resolution, t('filter.resolution'), movieOnly: true),
   _Field(FilterField.hdr, t('filter.hdr'), values: [Choice('on', t('filter.hdrOnly'))], movieOnly: true, hdr: true),
-  _Field(FilterField.contentRating, t('filter.contentRating')),
+  _Field(FilterField.contentRating, t('filter.contentRating'), contentRating: true),
 ];
 
 String _queryKey(TitleQuery q) {
@@ -499,7 +502,12 @@ class _FilterPanelState extends State<_FilterPanel> {
   String? _titlesFor;
   List<Choice>? values;
 
-  List<_Field> get fields => _fields.where((f) => (!f.movieOnly || widget.type == LibraryKind.movie) && (!f.hdr || session.provider.features.hdrFilter)).toList();
+  List<_Field> get fields => _fields
+      .where((f) =>
+          (!f.movieOnly || widget.type == LibraryKind.movie) &&
+          (!f.hdr || session.provider.features.hdrFilter) &&
+          (!f.contentRating || session.provider.features.contentRatingFilter))
+      .toList();
 
   @override
   void initState() {

@@ -391,7 +391,7 @@ class PlayerController extends ChangeNotifier {
     int request, {
     bool transcoded = false,
   }) async {
-    final item = await server.item(itemId);
+    final item = (await server.item(itemId))?.withVersionProgress(version);
     if (request != _requests) {
       log('playback: a newer playback replaced $itemId');
       return null;
@@ -664,7 +664,7 @@ class PlayerController extends ChangeNotifier {
 
   /// After the final report, mark the item watched only if the server didn't count it.
   Future<void> _ensureWatched(Provider s, Playback p) async {
-    if (!await s.playback.ensureWatched(p.item)) return;
+    if (!await s.playback.ensureWatched(p.item, p.version)) return;
     log('playback: the server did not count ${p.heading}; marked it watched');
     // The reload after the stop report came before this change.
     refresh();

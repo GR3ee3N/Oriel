@@ -56,7 +56,12 @@ class MediaSource {
 /// What a server supports beyond the Provider's calls. Screens leave out
 /// what it lacks.
 class Features {
-  const Features({required this.hdrFilter, required this.savedTracks, this.collections = false});
+  const Features({
+    required this.hdrFilter,
+    required this.savedTracks,
+    this.collections = false,
+    this.contentRatingFilter = true,
+  });
 
   /// Titles can be filtered by HDR.
   final bool hdrFilter;
@@ -66,6 +71,9 @@ class Features {
 
   /// Libraries list their own collections (false when collections span libraries).
   final bool collections;
+
+  /// Titles can be filtered by content rating.
+  final bool contentRatingFilter;
 }
 
 abstract interface class Provider {
@@ -232,7 +240,7 @@ abstract interface class PlaybackBackend {
   Future<void> report({required Item item, required String session, String? entry, required PlayState state, required int time, required int duration});
   Future<void> saveTrack(Item item, int version, TrackKind kind, int id);
   Future<Thumbs?> thumbs(Item item, int version);
-  Future<bool> ensureWatched(Item item);
+  Future<bool> ensureWatched(Item item, [int version = 0]);
 }
 
 /// Titles the profile wants to watch, kept by the server or account service.

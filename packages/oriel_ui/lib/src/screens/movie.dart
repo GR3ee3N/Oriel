@@ -43,13 +43,14 @@ class _MovieState extends State<Movie> {
   @override
   void initState() {
     super.initState();
-    for (final l in [meta, more, starter]) {
+    for (final l in [meta, more, starter, versions]) {
       l.addListener(_changed);
     }
   }
 
   @override
   void dispose() {
+    versions.removeListener(_changed);
     meta.dispose();
     more.dispose();
     starter.dispose();
@@ -84,7 +85,7 @@ class _MovieState extends State<Movie> {
       else if (m == null)
         const DetailSkeleton()
       else ...[
-        Positioned(left: D.detailX, top: 104, width: 1400, child: DetailInfo(scroll: _scroll, lead: detailLead, child: _info(m.item, m.logo))),
+        Positioned(left: D.detailX, top: 104, width: 1400, child: DetailInfo(scroll: _scroll, lead: detailLead, child: _info(chosenProgress(m.item), m.logo))),
         Positioned(
           top: 160,
           left: 96,

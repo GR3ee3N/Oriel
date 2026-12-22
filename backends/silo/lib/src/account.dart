@@ -70,6 +70,9 @@ class _SiloAccount implements Account {
   late final PasswordStep password = _Password(this);
 
   @override
+  ServerProfilesStep? get serverProfiles => null;
+
+  @override
   bool get addsProfiles => false;
 
   Future<void> _keepTokens(Login login) async {
@@ -103,7 +106,7 @@ class _SiloAccount implements Account {
 
   Future<Profile> _use(Profile profile, [String? token]) async {
     if (_current?.id != profile.id) {
-      _login?.mediaServer = null;
+      _login?.updateMedia = null;
       _provider?.invalidate();
       _choices.clear();
     }
@@ -117,7 +120,7 @@ class _SiloAccount implements Account {
   }
 
   Future<void> _setLogin(Login? login, {String? profile, String? token}) async {
-    _login?.mediaServer = null;
+    _login?.updateMedia = null;
     _provider?.invalidate();
     _provider = null;
     _choices.clear();

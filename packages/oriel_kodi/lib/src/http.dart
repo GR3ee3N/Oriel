@@ -153,7 +153,7 @@ const _slowHttpMs = 2000;
 
 /// Send an HTTP request with an optional [jsonBody] or [form] body, drain
 /// unread/error bodies, and map transport failures through [onOffline].
-Future<({int status, String body})> sendHttp(
+Future<({int status, String body, HttpHeaders headers})> sendHttp(
   HttpClient client,
   String method,
   Uri url, {
@@ -193,11 +193,11 @@ Future<({int status, String body})> sendHttp(
       if (!wantBody) {
         await r.drain<void>();
         logResponse(status);
-        return (status: status, body: '');
+        return (status: status, body: '', headers: r.headers);
       }
       final body = await r.transform(utf8.decoder).join();
       logResponse(status);
-      return (status: status, body: body);
+      return (status: status, body: body, headers: r.headers);
     }, cancel: cancel);
   } on TimeoutException {
     if (sw != null) debug('http: $method ${url.path} -> timeout (${sw.elapsedMilliseconds} ms)');

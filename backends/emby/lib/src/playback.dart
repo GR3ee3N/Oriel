@@ -271,7 +271,7 @@ class EmbyPlayback implements PlaybackBackend {
   Future<Thumbs?> thumbs(Item item, int version) async => Bif.parse(await server.bytes('/Videos/${_sourceOf(item, version).file!.id}/index.bif', {'Width': 320}));
 
   @override
-  Future<bool> ensureWatched(Item item) async {
+  Future<bool> ensureWatched(Item item, [int version = 0]) async {
     final j = (await server.get('${server.user}/Items/${item.id}')) as Map;
     if ((j['UserData'] as Map?)?['Played'] == true) return false;
     await server.send('POST', '${server.user}/PlayedItems/${item.id}');

@@ -55,6 +55,9 @@ class _DisposableAccount implements media.Account {
   media.PasswordStep? get password => null;
 
   @override
+  media.ServerProfilesStep? get serverProfiles => null;
+
+  @override
   Future<bool> restore() async => false;
 
   @override

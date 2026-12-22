@@ -206,6 +206,9 @@ class _EmbyAccount implements Account {
   PasswordStep? get password => _server != null ? _passwordStep : null;
 
   @override
+  ServerProfilesStep? get serverProfiles => null;
+
+  @override
   bool get addsProfiles => _server != null;
 
   @override

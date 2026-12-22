@@ -163,6 +163,9 @@ class _StubAccount extends Fake implements media.Account {
   @override
   final media.PasswordStep? password;
 
+  @override
+  media.ServerProfilesStep? get serverProfiles => null;
+
   final Future<media.Profile> Function(media.Profile user, String? pin)? onPick;
   final List<media.Profile> profilesList;
 

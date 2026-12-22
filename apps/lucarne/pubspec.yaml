@@ -1,0 +1,17 @@
+name: oriel_lucarne
+description: Lucarne, the Tofa app.
+publish_to: none
+resolution: workspace
+environment:
+  sdk: ^3.14.0
+dependencies:
+  flutter:
+    sdk: flutter
+  oriel_ui:
+    path: ../../packages/oriel_ui
+  oriel_tofa:
+    path: ../../backends/tofa
+
+flutter:
+  assets:
+    - addon/resources/mark.png

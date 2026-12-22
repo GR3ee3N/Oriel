@@ -134,6 +134,7 @@ class EmbedderRedactionTest(unittest.TestCase):
             ("POST /api/v2/home/users/u1/switch?pin=4829", "4829"),
             ("GET /auth?password=hunter2&pw=secretpw", "hunter2"),
             ("GET /auth?password=hunter2&pw=secretpw", "secretpw"),
+            ("GET /api/v1/stream/s/1/seg.m4s?st=tofastreamsecret", "tofastreamsecret"),
         ]
         for line, secret in samples:
             with self.subTest(line=line):

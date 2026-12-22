@@ -151,6 +151,9 @@ class _JellyfinAccount implements Account {
   late final PasswordStep password = _Password(this);
 
   @override
+  ServerProfilesStep? get serverProfiles => null;
+
+  @override
   bool get addsProfiles => true;
 
   @override

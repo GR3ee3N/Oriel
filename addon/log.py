@@ -9,7 +9,7 @@ MAX_BYTES = 2 * 1024 * 1024
 TOKEN = re.compile(
     r"([\w-]*(?:token|api[_-]?key)(?:=|%3D)[\"']?)[^&\s\"'#,;]+"
     r"|(Bearer\s+)[^\s\"',;]+"
-    r"|([?&](?:pin|pw|password)(?:=|%3D))[^&\s\"'#,;]+",
+    r"|([?&](?:pin|pw|password|st)(?:=|%3D))[^&\s\"'#,;]+",
     re.IGNORECASE,
 )
 

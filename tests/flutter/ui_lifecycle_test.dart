@@ -159,6 +159,9 @@ class _SessionAccount extends Fake implements media.Account {
   media.PasswordStep? get password => null;
 
   @override
+  media.ServerProfilesStep? get serverProfiles => null;
+
+  @override
   Future<bool> restore() async => true;
 
   @override

@@ -2,8 +2,7 @@
 # app per Kodi add-on. `flutter pub get` here resolves all of them together.
 name: oriel_workspace
 publish_to: none
-# Oriel, Dormer, Cupola & Lancet's version: every add-on carries it, and every
-# release holds all four.
+# The apps' version: every add-on carries it, and every release holds them all.
 version: 0.8.2
 environment:
   sdk: ^3.14.0
@@ -15,10 +14,12 @@ workspace:
   - backends/jellyfin
   - backends/silo
   - backends/emby
+  - backends/tofa
   - apps/oriel
   - apps/dormer
   - apps/cupola
   - apps/lancet
+  - apps/lucarne
 dev_dependencies:
   flutter_test:
     sdk: flutter

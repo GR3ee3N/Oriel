@@ -4,6 +4,7 @@
 <img src="apps/dormer/addon/resources/icon.png" alt="Dormer" width="128">
 <img src="apps/cupola/addon/resources/icon.png" alt="Cupola" width="128">
 <img src="apps/lancet/addon/resources/icon.png" alt="Lancet" width="128">
+<img src="apps/lucarne/addon/resources/icon.png" alt="Lucarne" width="128">
 
 # Oriel
 
@@ -17,6 +18,7 @@
 | Dormer | Jellyfin 10.10 or later | `script.oriel.dormer` |
 | Cupola | Silo | `script.oriel.cupola` |
 | Lancet | Emby 4.10 or later | `script.oriel.lancet` |
+| Lucarne | Tofa | `script.oriel.lucarne` |
 
 > [!WARNING]
 > The apps are experimental & come without support. CoreELEC or Kodi updates

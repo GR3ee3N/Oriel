@@ -49,6 +49,9 @@ class _PlexAccount implements Account {
   PasswordStep? get password => null;
 
   @override
+  ServerProfilesStep? get serverProfiles => null;
+
+  @override
   bool get addsProfiles => false;
 
   String? _s(String key) => _saved[key] as String?;

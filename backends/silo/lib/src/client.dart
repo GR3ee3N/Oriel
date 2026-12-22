@@ -102,52 +102,25 @@ class ClientConfig {
 const _refreshable = ['invalid_token', 'session_expired', 'token_refresh_required'];
 
 /// The account's tokens are shared by account requests and the selected profile.
-class Login {
-  Login(this.access, this.refresh, this._save, {ClientConfig? client}) : client = client ?? ClientConfig();
+class Login extends RenewableTokens {
+  Login(super.access, super.refresh, this._save, {ClientConfig? client}) : client = client ?? ClientConfig();
 
-  String access, refresh;
   final Future<void> Function(Login) _save;
   final ClientConfig client;
-  Future<void>? _refreshing;
-  Server? mediaServer;
-  bool _mediaChanged = false;
 
-  Future<void> renew(String address, String failed) async {
-    final running = _refreshing;
-    if (running != null) return running;
-    if (access != failed) return;
-    try {
-      await (_refreshing = _rotate(address));
-    } finally {
-      _refreshing = null;
-    }
-  }
+  @override
+  Future<void> save() => _save(this);
 
-  Future<void> _rotate(String address) async {
-    debug('silo: refreshing access token');
-    try {
-      final pair = await client.request(address, '/auth/refresh', method: 'POST', body: {'refresh_token': refresh}) as Map;
-      access = pair['access_token'] as String;
-      refresh = pair['refresh_token'] as String;
-      _mediaChanged = true;
-      await _save(this);
-      await _syncMedia();
-    } catch (e) {
-      debug('silo: token refresh failed: $e');
-      rethrow;
-    }
-  }
-
-  Future<void> ready() => _refreshing ?? _syncMedia();
-
-  // A failed proxy update is retried on the next API request, before playback.
-  Future<void> _syncMedia() async {
-    if (!_mediaChanged) return;
-    final server = mediaServer;
-    final token = access;
-    if (server != null) await server.media.updateHeaders(server.client.headers(server.auth)..remove('Accept'));
-    if (token == access) _mediaChanged = false;
-  }
+  Future<void> renew(String address, String failed) => renewWith(failed, () async {
+        debug('silo: refreshing access token');
+        try {
+          final pair = await client.request(address, '/auth/refresh', method: 'POST', body: {'refresh_token': refresh}) as Map;
+          return (access: pair['access_token'] as String, refresh: pair['refresh_token'] as String);
+        } catch (e) {
+          debug('silo: token refresh failed: $e');
+          rethrow;
+        }
+      });
 }
 
 /// A Silo server with a signed-in account.
@@ -163,7 +136,9 @@ class Server {
   final ReplyCache cache;
   Credentials get auth => Credentials(access: login.access, profile: profile, profileToken: profileToken);
 
-  late final media = MediaSource(address, client.headers(auth)..remove('Accept'));
+  Map<String, String> get mediaHeaders => client.headers(auth)..remove('Accept');
+
+  late final media = MediaSource(address, mediaHeaders);
 
   /// Selects the local or remote playback quality preference.
   bool get local => isLocalHost(Uri.parse(address).host);

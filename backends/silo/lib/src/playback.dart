@@ -288,7 +288,7 @@ class SiloPlayback implements PlaybackBackend {
   Future<Thumbs?> thumbs(Item item, int version) => _loadTrickplay(server, item.id, _fileOf(item, version));
 
   @override
-  Future<bool> ensureWatched(Item item) async {
+  Future<bool> ensureWatched(Item item, [int version = 0]) async {
     if (seasonOf(item.id) != null) return false;
     final j = (await server.get('/catalog/items/${item.id}')) as Map;
     if ((j['user_state'] as Map?)?['played'] == true || (j['user_data'] as Map?)?['played'] == true) return false;

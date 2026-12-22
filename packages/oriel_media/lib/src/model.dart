@@ -330,9 +330,23 @@ class Item {
   /// The episode to watch next, for shows.
   final Item? next;
 
+  /// Use the selected file's progress when the server tracks files separately.
+  Item withVersionProgress(int index) {
+    final file = versions?.elementAtOrNull(index);
+    if (file == null || file.progress == null) return this;
+    return copyWith(duration: file.duration, progress: file.progress);
+  }
+
   /// This item with what a backend learns after converting it: chosen
-  /// tracks, markers and the next episode.
-  Item copyWith({List<Version>? versions, List<Marker>? markers, Item? next}) => Item(
+  /// tracks, markers, chapters and the next episode.
+  Item copyWith({
+    List<Version>? versions,
+    List<Marker>? markers,
+    List<Chapter>? chapters,
+    Item? next,
+    int? duration,
+    ({int? position, int plays})? progress,
+  }) => Item(
         id: id,
         kind: kind,
         title: title,
@@ -348,9 +362,9 @@ class Item {
         studio: studio,
         ageRating: ageRating,
         audienceRating: audienceRating,
-        duration: duration,
-        position: position,
-        plays: plays,
+        duration: duration ?? this.duration,
+        position: progress == null ? position : progress.position,
+        plays: progress?.plays ?? plays,
         episodes: episodes,
         count: count,
         library: library,
@@ -361,7 +375,7 @@ class Item {
         guid: guid,
         versions: versions ?? this.versions,
         markers: markers ?? this.markers,
-        chapters: chapters,
+        chapters: chapters ?? this.chapters,
         extras: extras,
         next: next ?? this.next,
       );
@@ -507,6 +521,7 @@ class Version {
     this.videoCodec,
     this.size,
     this.duration,
+    this.progress,
     this.file,
     this.sound,
     this.video,
@@ -527,6 +542,9 @@ class Version {
   /// Bytes.
   final int? size;
   final int? duration;
+
+  /// Per-file progress, or null when progress belongs to the whole item.
+  final ({int? position, int plays})? progress;
 
   /// Seek previews are available.
   final bool thumbs;
@@ -549,6 +567,7 @@ class Version {
         videoCodec: videoCodec,
         size: size,
         duration: duration,
+        progress: progress,
         file: file,
         sound: sound,
         video: video,

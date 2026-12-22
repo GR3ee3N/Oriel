@@ -130,12 +130,33 @@ abstract interface class PasswordStep {
   Future<void> signIn(String name, String password);
 }
 
+/// For accounts whose profiles live on each server, so a server is reached
+/// before listing or picking its profiles.
+abstract interface class ServerProfilesStep {
+  /// Find an address where server [id] answers; throws [Unreachable] when none
+  /// does. Several servers can be tried at once, so this leaves the selected
+  /// server alone.
+  Future<void> reach(String id);
+
+  /// Make `profiles()`, `useAccount()`, `resume()` and `pick()` act on server
+  /// [id], which [reach] found.
+  void select(String id);
+
+  /// Restore the server backing the active provider when the user backs out of
+  /// picking a profile on another server.
+  void revert();
+}
+
 abstract interface class Account {
   /// The server's address, for accounts that live on one server.
   AddressStep? get address;
 
   /// Sign-in by name and password beside the code.
   PasswordStep? get password;
+
+  /// Server selection before profile selection, for accounts whose profiles
+  /// live on each server.
+  ServerProfilesStep? get serverProfiles;
 
   /// [signIn] adds a profile beside the saved ones, so the picker offers it.
   bool get addsProfiles;

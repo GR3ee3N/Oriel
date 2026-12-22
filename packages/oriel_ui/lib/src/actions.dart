@@ -98,6 +98,9 @@ String _versionKey(String id) => '${session.provider.server.id}|$id';
 /// Index in item.versions of the version Play starts.
 int chosenVersion(String id) => versions.value[_versionKey(id)] ?? 0;
 
+Item chosenProgress(Item item) =>
+    session.hasProvider && (item.versions?.length ?? 0) > 1 ? item.withVersionProgress(chosenVersion(item.id)) : item;
+
 void chooseVersion(String id, int index) => versions.value = {...versions.value, _versionKey(id): index};
 
 /// Start playback, showing "Starting…" on the button until Kodi has the

@@ -65,7 +65,7 @@ class SiloProvider implements Provider {
   // Silo names media by paths from the server's root; the proxy adds the session's headers.
   @override
   MediaSource mediaSource() {
-    _server.login.mediaServer = _server;
+    _server.login.updateMedia = () => _server.media.updateHeaders(_server.mediaHeaders);
     return _server.media;
   }
 

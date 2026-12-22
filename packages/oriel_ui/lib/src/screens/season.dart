@@ -97,7 +97,7 @@ class _SeasonState extends State<Season> {
   @override
   void initState() {
     super.initState();
-    for (final l in [show, seasons, starter, revealed]) {
+    for (final l in [show, seasons, starter, revealed, versions]) {
       l.addListener(_changed);
     }
     seasons.addListener(_showActiveTab);
@@ -117,6 +117,7 @@ class _SeasonState extends State<Season> {
     _settleTimer?.cancel();
     _col.dispose();
     _tabsScroll.dispose();
+    versions.removeListener(_changed);
     revealed.removeListener(_changed);
     nav.current.removeListener(_focusMoved);
     player.lastPlayed.removeListener(_played);
@@ -289,7 +290,8 @@ class _SeasonState extends State<Season> {
     final top = _tabbed ? 150.0 : 96.0;
     final scrolled = zone == _Zone.cast;
     final shift = scrolled ? top + _strip - _scrolledTop : 0.0;
-    final shown = _shown;
+    final episode = _shown;
+    final shown = episode == null ? null : chosenProgress(episode);
     final failed = s == null && show.error != null;
     final move = AppTheme.of(context).move;
     return Stack(clipBehavior: Clip.none, children: [

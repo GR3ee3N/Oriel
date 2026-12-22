@@ -111,6 +111,9 @@ class Session with ChangeNotifier {
   /// Profile retained for server switching, including during connection.
   Profile? _who;
 
+  /// Server selected ahead of profile picking when profiles live per server.
+  ({String id, bool save, List<Profile> users, String? lastUser, bool multiUser})? _pendingServer;
+
   /// Retry action for the failed sign-in or connection step.
   Future<void> Function()? _again;
   Cancel? _signin;
@@ -198,23 +201,60 @@ class Session with ChangeNotifier {
   Future<void> _afterSignIn(Account a, int attempt) async {
     canAddUser = a.addsProfiles;
     canUsePassword = a.password != null;
-    multiUser = false;
+    if (a.serverProfiles != null) return _selectServer(a, attempt);
+    return _pickProfile(a, attempt);
+  }
+
+  Future<void> _pickProfile(Account a, int attempt, {String? selectedServer, bool saveServer = false}) async {
     final found = await a.profiles();
     if (attempt != _attempt) return;
     if (found.isEmpty) {
+      multiUser = false;
       final accountUser = await a.useAccount();
       if (attempt != _attempt) return;
-      return _useProfile(accountUser);
+      return _useProfile(accountUser, want: selectedServer, save: saveServer);
     }
-    multiUser = found.length > 1;
-    lastUser = a.lastProfile();
+
     // Automatic sign-in reuses the last profile without asking for a PIN.
     final resumed = await a.resume(found.length == 1 || prefs.autoSignIn);
     if (attempt != _attempt) return;
-    if (resumed != null) return _useProfile(resumed);
+    if (selectedServer != null && resumed == null) {
+      _pendingServer = (id: selectedServer, save: saveServer, users: users, lastUser: lastUser, multiUser: multiUser);
+    }
+    multiUser = found.length > 1;
+    lastUser = a.lastProfile();
+    if (resumed != null) return _useProfile(resumed, want: selectedServer, save: saveServer);
     phase = Phase.users;
     users = found;
     changed();
+  }
+
+  Future<void> _selectServer(Account a, int attempt, [String? want]) async {
+    final step = a.serverProfiles!;
+    _again = () => _selectServer(a, ++_attempt, want);
+    resetHomeReady();
+    phase = Phase.connecting;
+    error = null;
+    connectingTo = null;
+    changed();
+    try {
+      if (want == null || servers.isEmpty) {
+        final list = await a.servers();
+        if (attempt != _attempt) return;
+        servers = list;
+      }
+      if (servers.isEmpty) throw SessionMessage(t('start.noServerAccount'));
+      final order = _serversToTry(want, a.savedServer());
+      final selected = await _openFirst(order, (id) async {
+        await step.reach(id);
+        return id;
+      }, attempt);
+      if (attempt != _attempt) return;
+      step.select(selected);
+      await _pickProfile(a, attempt, selectedServer: selected, saveServer: want != null || (a.savedServer() == null && selected == order.first.id));
+    } catch (e) {
+      if (attempt == _attempt) _fail(_unwrapError(e));
+    }
   }
 
   /// Wait for the user to enter a sign-in code, renewing expired codes.
@@ -301,7 +341,10 @@ class Session with ChangeNotifier {
     picks += 1;
     // Return to Home because library access differs between profiles.
     tab(const HomeRoute());
-    await _useProfile(picked);
+    final pending = _pendingServer;
+    _pendingServer = null;
+    final target = _account?.serverProfiles != null ? (pending?.id ?? serverId) : null;
+    await _useProfile(picked, want: target, save: pending?.save ?? false);
   }
 
   Future<void> changeUser() async {
@@ -310,6 +353,7 @@ class Session with ChangeNotifier {
     try {
       final found = await _account!.profiles();
       if (attempt != _attempt) return;
+      _pendingServer = null;
       users = found;
       phase = Phase.users;
       changed();
@@ -326,6 +370,7 @@ class Session with ChangeNotifier {
     _mediaSource = null;
     _provider = null;
     _who = null;
+    _pendingServer = null;
     lastSeason.clear();
     versions.value = const {};
     revealed.value = null;
@@ -354,6 +399,13 @@ class Session with ChangeNotifier {
   /// Return from the profile picker to the existing library session.
   bool keepUser() {
     if (_provider == null || phase != Phase.users) return false;
+    if (_pendingServer case final previous?) {
+      _account?.serverProfiles?.revert();
+      users = previous.users;
+      lastUser = previous.lastUser;
+      multiUser = previous.multiUser;
+      _pendingServer = null;
+    }
     phase = Phase.ready;
     changed();
     return true;
@@ -364,20 +416,28 @@ class Session with ChangeNotifier {
 
   /// Switch servers and save the choice for this profile after connection succeeds.
   Future<void> chooseServer(String id) async {
+    final a = _account;
+    if (a == null || (id == serverId && phase == Phase.ready)) return;
+    if (a.serverProfiles != null) {
+      tab(const HomeRoute());
+      await _selectServer(a, ++_attempt, id);
+      return;
+    }
     final who = _who;
-    if (who == null || (id == serverId && phase == Phase.ready)) return;
+    if (who == null) return;
     tab(const HomeRoute());
-    await _useProfile(who, id);
+    await _useProfile(who, want: id, save: true);
   }
 
-  /// An explicit [want] disables fallback to other servers.
-  Future<void> _useProfile(Profile profile, [String? want]) async {
+  /// An explicit [want] disables fallback to other servers. Set [save] only
+  /// when the user chose the server directly, not on automatic fallback.
+  Future<void> _useProfile(Profile profile, {String? want, bool save = false}) async {
     final attempt = ++_attempt;
     final a = _account!;
     final sameUser = _who?.id == profile.id;
     if (!sameUser || (want != null && want != serverId)) lastSeason.clear();
     _who = profile;
-    _again = () => _useProfile(profile, want);
+    _again = () => _useProfile(profile, want: want, save: save);
     resetHomeReady();
     phase = Phase.connecting;
     error = null;
@@ -385,15 +445,18 @@ class Session with ChangeNotifier {
     user = profile;
     changed();
     try {
-      if (want == null || servers.isEmpty || !sameUser) {
+      if (want == null || servers.isEmpty || (!sameUser && a.serverProfiles == null)) {
         final list = await a.servers();
         if (attempt != _attempt) return;
         servers = list;
       }
       if (servers.isEmpty) throw SessionMessage(t('start.noServer', {'user': profile.name}));
-      final server = want != null ? await _connectTo(a, want, attempt) : await _connectFirst(a, a.savedServer(), attempt);
+      final order = _serversToTry(want, a.savedServer());
+      serverId = order.first.id;
+      final server = await _openFirst(order, a.connect, attempt);
       if (attempt != _attempt) return;
-      if (want != null) {
+      serverId = server.server.id;
+      if (save) {
         await a.saveServer(server.server.id);
         if (attempt != _attempt) return;
       }
@@ -433,51 +496,44 @@ class Session with ChangeNotifier {
   List<({String label, String value})> serverOptions() =>
       [for (final s in servers) (label: s.owner != null ? '${s.name} · ${s.owner}' : s.name, value: s.id)];
 
-  Future<Provider> _connectTo(Account a, String id, int attempt) async {
-    final choice = servers.where((s) => s.id == id).firstOrNull;
-    if (choice == null) throw SessionMessage(t('start.serverGone'));
-    if (attempt == _attempt) {
-      serverId = id;
-      connectingTo = choice.name;
-      changed();
-    }
-    try {
-      return await a.connect(id);
-    } on Unreachable {
-      throw SessionMessage(t('start.notAnswering', {'server': choice.name}));
-    }
+  /// The servers to try: [want] alone, or every one with [saved] first, then
+  /// the account's own, then the account service's order.
+  List<ServerChoice> _serversToTry(String? want, String? saved) {
+    if (want != null) return [servers.where((s) => s.id == want).firstOrNull ?? (throw SessionMessage(t('start.serverGone')))];
+    int rank(ServerChoice s) => s.id == saved ? 0 : (s.owner == null ? 1 : 2);
+    final ranked = servers.indexed.toList()..sort((x, y) => rank(x.$2) != rank(y.$2) ? rank(x.$2) - rank(y.$2) : x.$1 - y.$1);
+    return [for (final (_, s) in ranked) s];
   }
 
-  /// Try the saved server, then the account's own servers, then the account
-  /// service's order. If the first fails, probe the rest in parallel and take
-  /// the highest-priority success.
-  Future<Provider> _connectFirst(Account a, String? chosen, int attempt) async {
-    int rank(ServerChoice s) => s.id == chosen ? 0 : (s.owner == null ? 1 : 2);
-    final indexed = servers.indexed.toList()..sort((x, y) => rank(x.$2) - rank(y.$2) != 0 ? rank(x.$2) - rank(y.$2) : x.$1 - y.$1);
-    final order = indexed.map((x) => x.$2).toList();
+  /// [open] the first of [order]. If that fails, open the rest at once and take
+  /// the earliest in the order that succeeds. The others can finish later, so
+  /// nothing [open] changes may depend on which was last.
+  Future<T> _openFirst<T extends Object>(List<ServerChoice> order, Future<T> Function(String id) open, int attempt) async {
     final first = order.first, rest = order.sublist(1);
+    connectingTo = first.name;
+    changed();
     try {
-      return await _connectTo(a, first.id, attempt);
+      return await open(first.id);
     } catch (e) {
-      if (attempt != _attempt || rest.isEmpty) rethrow;
-      log('session: $e; trying the others');
+      final failure = e is Unreachable ? SessionMessage(t('start.notAnswering', {'server': first.name})) : e;
+      if (attempt != _attempt || rest.isEmpty) throw failure;
+      log('session: $failure; trying the others');
     }
     connectingTo = null;
     changed();
     final attempts = [
       for (final s in rest)
-        a.connect(s.id).then<Provider?>((p) => p, onError: (Object e) {
+        open(s.id).then<T?>((v) => v, onError: (Object e) {
           debug('session: ${s.name}: $e');
           return null;
         }),
     ];
-    for (final probe in attempts) {
-      final found = await probe;
+    for (final (i, pending) in attempts.indexed) {
+      final opened = await pending;
       if (attempt != _attempt) throw StateError('superseded');
-      if (found != null) {
-        serverId = found.server.id;
-        notice(t('start.fellBack', {'server': first.name, 'other': found.server.name}));
-        return found;
+      if (opened != null) {
+        notice(t('start.fellBack', {'server': first.name, 'other': rest[i].name}));
+        return opened;
       }
     }
     throw SessionMessage(t('start.noneAnswering', {'servers': order.map((s) => s.name).join(', ')}));

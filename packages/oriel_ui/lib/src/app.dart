@@ -41,7 +41,7 @@ class _OrielHttpOverrides extends HttpOverrides {
     ..userAgent = httpUserAgent;
 }
 
-/// Configure and start an Oriel, Dormer, Cupola or Lancet app.
+/// Configure and start one of the apps.
 void runOrielApp(AppConfig config) {
   configureApp(config);
   httpUserAgent = config.product;

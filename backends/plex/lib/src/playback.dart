@@ -206,7 +206,7 @@ class PlexPlayback implements PlaybackBackend {
   }
 
   @override
-  Future<bool> ensureWatched(Item item) async {
+  Future<bool> ensureWatched(Item item, [int version = 0]) async {
     // Plex counts a play shortly after the stop report.
     await Future<void>.delayed(const Duration(milliseconds: 1500));
     final mc = await server.get('/library/metadata/${item.id}');

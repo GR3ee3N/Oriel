@@ -252,6 +252,7 @@ const Map<String, Object> en = {
   'start.failed': 'Something went wrong',
   'start.chooseServer': 'Choose a server',
   'start.noServer': 'No {serverPrefix}server is shared with {user}.',
+  'start.noServerAccount': 'No {serverPrefix}server is available on this account.',
   'start.serverGone': 'That server is no longer shared with you.',
   'start.notAnswering': '{server} isn\'t answering.',
   'start.fellBack': '{server} isn\'t answering. Showing {other}.',

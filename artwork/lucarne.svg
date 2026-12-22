@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="200" height="200" viewBox="0 0 200 200" color="#f42a6c">
+  <title>Lucarne</title>
+  <defs>
+    <clipPath id="window">
+      <circle cx="100" cy="100" r="60"/>
+    </clipPath>
+    <clipPath id="frame">
+      <rect width="200" height="95"/>
+      <rect y="105" width="200" height="95"/>
+    </clipPath>
+    <radialGradient id="sky" gradientUnits="userSpaceOnUse" cx="100" cy="116" r="105">
+      <stop stop-color="#ffd099"/>
+      <stop offset="1" stop-color="#f42a6c"/>
+    </radialGradient>
+    <linearGradient id="distance" x2="0.9" y2="0.4">
+      <stop stop-color="#ff7b82"/>
+      <stop offset="1" stop-color="#dc0e55"/>
+    </linearGradient>
+    <linearGradient id="foreground" x1="0.85" y1="0" x2="0.35" y2="1">
+      <stop stop-color="#ff4a83"/>
+      <stop offset="1" stop-color="#b70957"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#window)">
+    <rect width="200" height="200" fill="url(#sky)"/>
+    <circle cx="100" cy="86" r="23" fill="#fffbed"/>
+    <path d="M0 94 C90 94 101 163 200 163 V200 H0Z" fill="url(#distance)"/>
+    <path d="M0 175 C123 165 99 103 200 103 V200 H0Z" fill="url(#foreground)"/>
+  </g>
+  <circle cx="100" cy="100" r="80" fill="none" stroke="url(#sky)" stroke-width="16" clip-path="url(#frame)"/>
+</svg>
