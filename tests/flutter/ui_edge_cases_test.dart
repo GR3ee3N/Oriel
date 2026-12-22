@@ -317,6 +317,38 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
     });
 
+    testWidgets('the PIN pad shows the lockout message from the account', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      const user = media.Profile(id: 'u1', name: 'Test', protected: true);
+      final locked = t('start.pinLocked', {'user': user.name});
+      final previous = session.openAccount;
+      session.openAccount = (_) async => _StubAccount(
+            profilesList: const [user],
+            onPick: (_, _) => Future.error(media.SessionMessage(locked)),
+          );
+      addTearDown(() {
+        session
+          ..openAccount = previous
+          ..users = []
+          ..lastUser = null;
+      });
+
+      await session.start();
+      await tester.pumpWidget(_wrap(const Users()));
+      await tester.pump();
+      nav.setScope('main', fresh: true);
+      for (var i = 0; i < 4; i++) {
+        nav.select();
+        await tester.pump();
+      }
+      await tester.pump();
+      expect(find.text(locked), findsOneWidget);
+      expect(find.text(t('start.pinFailed')), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 11));
+    });
+
     testWidgets('Users rebuilds on session changes and cancelling PinPad ignores in-flight pickUser', (tester) async {
       await tester.binding.setSurfaceSize(const Size(1920, 1080));
       addTearDown(() => tester.binding.setSurfaceSize(null));

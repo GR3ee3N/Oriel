@@ -37,6 +37,51 @@ class _MemStore implements Store {
 }
 
 void main() {
+  for (final (open, failed) in [
+    (jellyfinAccount, '/QuickConnect/Enabled'),
+    (jellyfinAccount, '/QuickConnect/Initiate'),
+    (siloAccount, '/api/v2/auth/device/start'),
+  ]) {
+    test('a 503 on $failed still lets Test sign in by password', () async {
+      final http = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => http.close(force: true));
+      var signedIn = false;
+      http.listen((req) async {
+        final r = req.response;
+        if (req.uri.path == failed) {
+          r.statusCode = 503;
+        } else if (req.uri.path == '/QuickConnect/Enabled') {
+          r.write('true');
+        } else if (req.uri.path == '/Users/AuthenticateByName') {
+          signedIn = true;
+          r.write('{"User":{"Id":"u","Name":"Test"},"AccessToken":"tok"}');
+        } else if (req.uri.path == '/api/v2/auth/login') {
+          signedIn = true;
+          r.write('{"access_token":"tok","refresh_token":"ref"}');
+        } else {
+          r.statusCode = 404;
+        }
+        await r.close();
+      });
+      final account = await open(
+        clientId: 'cid', productName: 'App', appVersion: '1.0',
+        text: (k, [v = const {}]) => k,
+        settings: _MemStore({'server': {'address': 'http://127.0.0.1:${http.port}', 'id': 'srv', 'name': 'Home'}}),
+        currentRun: () async => 'run',
+      );
+      final cancel = Cancel();
+      SignInCode? shown;
+      addTearDown(account.dispose);
+      await account.signIn((c) {
+        shown = c;
+        cancel.cancel();
+      }, cancel);
+      expect(shown?.code, '');
+      await account.password!.signIn('Test', 'pw');
+      expect(signedIn, isTrue);
+    });
+  }
+
   group('oriel_media & oriel_kodi shared helpers', () {
     test('ReplyCache promotes hits (true LRU)', () async {
       final cache = ReplyCache();

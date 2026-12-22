@@ -186,17 +186,21 @@ class _SiloAccount implements Account {
   @override
   Future<void> signIn(void Function(SignInCode code) show, Cancel cancel) async {
     final at = _server!;
+    final title = _t('start.signInTo', {'server': at.name});
     while (!cancel.cancelled) {
       Map start;
       try {
         start = await _client.request(at.address, '/auth/device/start', method: 'POST', body: {'device_name': '${_client.product} on Kodi', 'device_platform': 'kodi'}, cancel: cancel) as Map;
       } on HttpCancelledException {
         return;
+      } on SiloError {
+        if (!cancel.cancelled) show(SignInCode(code: '', title: title, hint: ''));
+        return cancel.whenCancelled;
       }
       if (cancel.cancelled) return;
       show(SignInCode(
         code: _spaced(start['user_code'] as String),
-        title: _t('start.signInTo', {'server': at.name}),
+        title: title,
         hint: _t('start.deviceCodeHint', {'url': start['verification_uri'] as String}),
       ));
       final ttl = Duration(seconds: (start['expires_in'] as num).toInt());

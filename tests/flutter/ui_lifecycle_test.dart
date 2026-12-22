@@ -21,6 +21,7 @@ import 'package:oriel_ui/src/screens/osd.dart';
 import 'package:oriel_ui/src/screens/osd_strip.dart';
 import 'package:oriel_ui/src/screens/screensaver.dart';
 import 'package:oriel_ui/src/screens/show.dart';
+import 'package:oriel_ui/src/screens/splash.dart';
 import 'package:oriel_ui/src/session.dart';
 import 'package:oriel_ui/src/spoilers.dart';
 import 'package:oriel_ui/src/theme.dart';
@@ -200,6 +201,25 @@ class _SessionAccount extends Fake implements media.Account {
   @override
   Future<media.Provider> connect(String id) => onConnect(id);
 
+  @override
+  void dispose() {}
+}
+
+class _OfflineAccount extends Fake implements media.Account, media.AddressStep {
+  @override
+  media.AddressStep get address => this;
+  @override
+  bool get optional => true;
+  @override
+  bool known() => false;
+  @override
+  bool get addsProfiles => false;
+  @override
+  media.PasswordStep? get password => null;
+  @override
+  Future<bool> restore() async => false;
+  @override
+  Future<void> signIn(void Function(media.SignInCode) show, media.Cancel cancel) async => throw const media.ServerError(503, 'unavailable');
   @override
   void dispose() {}
 }
@@ -524,6 +544,38 @@ void main() {
   });
 
   group('Session (session.dart)', () {
+    test('startup keeps unexpected exception details out of the error message', () async {
+      final previous = store;
+      store = _MemStore({'clientId': 'test-client'});
+      addTearDown(() => store = previous);
+      final failed = Session(openAccount: (_) async => throw StateError('internal detail'));
+      await failed.start();
+      expect(failed.error, t('start.failed'));
+    });
+
+    testWidgets('a failed sign-in code request still offers direct setup', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final previous = store;
+      store = _MemStore({'clientId': 'test-client'});
+      session.openAccount = (_) async => _OfflineAccount();
+      addTearDown(() {
+        store = previous;
+        session.openAccount = null;
+      });
+      await session.start();
+      expect(session.phase, Phase.error);
+      await tester.pumpWidget(DefaultAssetBundle(bundle: _FakeBundle(), child: _wrap(const Splash(child: SizedBox()))));
+      expect(find.text(t('start.httpError', {'status': 503})), findsOneWidget);
+      expect(find.text(t('start.failed')), findsNothing);
+      final buttons = tester.widgetList<Focusable>(find.byType(Focusable));
+      final direct = buttons.singleWhere((button) => button.options.label == t('start.useServer'));
+      direct.options.onSelect!();
+      expect(session.phase, Phase.address);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 11));
+    });
+
     test('unwraps ParallelWaitError AsyncError, guards superseded attempts, and clears state synchronously on signOut', () async {
       final prevStore = store;
       store = _MemStore({'clientId': 'test-client'});

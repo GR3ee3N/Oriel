@@ -9,7 +9,6 @@ import 'package:flutter/widgets.dart';
 import '../config.dart';
 import '../data.dart';
 import '../i18n.dart';
-import '../nav.dart';
 import '../router.dart';
 import '../session.dart';
 import '../theme.dart';
@@ -21,29 +20,6 @@ import '../widgets/text.dart';
 
 // Reveal Home after this timeout even if artwork or server responses are delayed.
 const _waitForHome = Duration(seconds: 5);
-
-/// The splash's button style, plainer than the pill buttons elsewhere.
-class _SplashButton extends StatelessWidget {
-  const _SplashButton({required this.label, required this.onSelect, this.autofocus = false});
-  final String label;
-  final void Function() onSelect;
-  final bool autofocus;
-
-  @override
-  Widget build(BuildContext context) => Focusable(
-        options: FocusOptions(autofocus: autofocus, label: label, onSelect: onSelect),
-        builder: (context, focused) => Lift(
-          on: focused,
-          child: Container(
-            height: 64,
-            padding: const EdgeInsets.symmetric(horizontal: 32),
-            decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : C.bgRaise2, borderRadius: BorderRadius.circular(8)),
-            alignment: Alignment.center,
-            child: OrielText(label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
-          ),
-        ),
-      );
-}
 
 class Splash extends StatefulWidget {
   const Splash({super.key, required this.child});
@@ -163,7 +139,7 @@ class _SplashState extends State<Splash> {
                   ),
                 ),
                 if (error) ...[
-                  Padding(padding: const EdgeInsets.only(top: 48), child: OrielText(t('start.failed'), style: inter(40, weight: FontWeight.w700, height: 1.15))),
+                  Padding(padding: const EdgeInsets.only(top: 48), child: OrielText(t('start.errorTitle'), style: inter(40, weight: FontWeight.w700, height: 1.15))),
                   Padding(
                     padding: const EdgeInsets.only(top: 16),
                     child: ConstrainedBox(
@@ -174,10 +150,14 @@ class _SplashState extends State<Splash> {
                   Padding(
                     padding: const EdgeInsets.only(top: 40),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      _SplashButton(label: t('action.retry'), autofocus: true, onSelect: session.retry),
+                      Button(label: t('action.retry'), autofocus: true, onSelect: session.retry),
+                      if (session.canChooseServer && !session.hasProvider) ...[
+                        const SizedBox(width: 20),
+                        Button(label: t('start.useServer'), onSelect: session.openAddress),
+                      ],
                       if (session.servers.length > 1) ...[
                         const SizedBox(width: 20),
-                        _SplashButton(label: t('start.chooseServer'), onSelect: () => setState(() => choosing = true)),
+                        Button(label: t('start.chooseServer'), onSelect: () => setState(() => choosing = true)),
                       ],
                     ]),
                   ),

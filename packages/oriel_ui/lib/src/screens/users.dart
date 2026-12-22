@@ -82,7 +82,13 @@ class _UsersState extends State<Users> {
     } catch (e) {
       log('users: $e');
       if (mounted && attempt == _attempt) {
-        setState(() => error = e is ServerError && (e.status == 401 || e.status == 403) ? t('start.pinWrong') : t('start.pinFailed'));
+        setState(() {
+          error = switch (e) {
+            SessionMessage(:final message) => message,
+            ServerError(status: 401 || 403) when pin != null => t('start.pinWrong'),
+            _ => t(pin == null ? 'start.signInFailed' : 'start.pinFailed'),
+          };
+        });
       }
     } finally {
       if (mounted && attempt == _attempt) setState(() => busy = false);

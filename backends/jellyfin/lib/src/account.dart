@@ -169,17 +169,21 @@ class _JellyfinAccount implements Account {
     final at = _server!;
     final title = _t('start.signInTo', {'server': at.name});
     // Without Quick Connect the sign-in screen offers only the password.
+    Future<void> passwordOnly() {
+      if (!cancel.cancelled) show(SignInCode(code: '', title: title, hint: ''));
+      return cancel.whenCancelled;
+    }
+
     Object? enabled;
     try {
       enabled = await _client.request(at.address, '/QuickConnect/Enabled', cancel: cancel);
     } on HttpCancelledException {
       return;
+    } on JellyfinError {
+      return passwordOnly();
     }
     if (cancel.cancelled) return;
-    if (enabled != true) {
-      show(SignInCode(code: '', title: title, hint: ''));
-      return cancel.whenCancelled;
-    }
+    if (enabled != true) return passwordOnly();
     while (!cancel.cancelled) {
       final clock = Stopwatch()..start();
       Map qc;
@@ -187,6 +191,8 @@ class _JellyfinAccount implements Account {
         qc = await _client.request(at.address, '/QuickConnect/Initiate', method: 'POST', cancel: cancel) as Map;
       } on HttpCancelledException {
         return;
+      } on JellyfinError {
+        return passwordOnly();
       }
       if (cancel.cancelled) return;
       show(SignInCode(code: qc['Code'] as String, title: title, hint: _t('start.quickConnectHint', {'server': at.name})));

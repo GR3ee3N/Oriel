@@ -92,7 +92,7 @@ class _AddressState extends State<Address> {
     } catch (e) {
       log('address: $e');
       if (mounted) {
-        setState(() => error = e is SessionMessage ? e.message : '$e');
+        setState(() => error = e is SessionMessage ? e.message : t('address.failed'));
       }
     } finally {
       if (mounted) setState(() => busy = false);
@@ -136,7 +136,7 @@ class _AddressState extends State<Address> {
         top: 200,
         width: keyboardWidth,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          KeyField(icon: 'search', text: text, placeholder: t('address.placeholder')),
+          KeyField(icon: 'server', text: text, placeholder: t('address.placeholder')),
           const SizedBox(height: 20),
           KeyGrid(keys: [
             for (final k in _keys.split(''))
@@ -166,12 +166,12 @@ class _AddressState extends State<Address> {
                   onSelect: () => _attempt(() => session.setFoundServer(server)),
                 ),
               ),
-            const SizedBox(height: 44),
           ],
-          OrielText(
-            busy ? t('address.checking') : (error.isNotEmpty ? error : t(servers.isNotEmpty ? 'address.typeHint' : 'address.hint')),
-            style: inter(T.heading, weight: w650, height: 1.2),
-          ),
+          if (busy || error.isNotEmpty) ...[
+            if (servers.isNotEmpty) const SizedBox(height: 32),
+            OrielText(busy ? t('address.checking') : error, style: inter(T.heading, weight: w650, height: 1.2)),
+          ] else if (servers.isEmpty)
+            KeyHint(t('address.hint')),
           if (session.canReturnToSignIn)
             Padding(
               padding: const EdgeInsets.only(top: 32),

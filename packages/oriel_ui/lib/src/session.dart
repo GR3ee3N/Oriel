@@ -148,7 +148,7 @@ class Session with ChangeNotifier {
       SessionMessage(:final message) => message,
       ServerError(:final status) => t('start.httpError', {'status': status}),
       Offline() => t('start.offline'),
-      _ => '$e',
+      _ => t('start.failed'),
     };
     changed();
   }

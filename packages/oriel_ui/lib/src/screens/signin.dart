@@ -75,7 +75,7 @@ class _SignInState extends State<SignIn> {
       ]);
 }
 
-String _failure(Object e) => e is ServerError && e.status == 401 ? t('start.passwordWrong') : t('start.passwordFailed');
+String _failure(Object e) => e is ServerError && e.status == 401 ? t('start.passwordWrong') : t('start.signInFailed');
 
 /// The sign-in code, with the server's users below when it takes passwords.
 class _Code extends StatefulWidget {
