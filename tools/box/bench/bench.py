@@ -44,7 +44,6 @@ import platform
 import re
 import shutil
 import signal
-import socket
 import statistics
 import sys
 import threading
@@ -52,22 +51,15 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-import kodirpc  # noqa: E402
+from boxapp import (  # noqa: E402
+    ADDON_DATA, BENCH_LOCK, EMBEDDER, KODI_HOME, BoxError, Kodi, app_running, close_app, processes, read)
 
 SCHEMA = "oriel-bench/1"
 HERE = Path(__file__).resolve().parent
-KODI_HOME = 10000
-ADDON_DATA = Path("/storage/.kodi/userdata/addon_data")
-RUN = Path("/run/oriel-app-bench")
-LOCK = RUN / "lock"
+RUN = BENCH_LOCK.parent
+LOCK = BENCH_LOCK
 RESULTS = Path("/storage/oriel-app/bench")
-SOCKET = "/run/oriel-app/app.sock"
-EMBEDDER = "oriel-app"
 DISPLAY = "vfs.oriel.display"
-KEYS = {
-    "up": "Input.Up", "down": "Input.Down", "left": "Input.Left", "right": "Input.Right",
-    "select": "Input.Select", "back": "Input.Back", "info": "Input.Info", "menu": "Input.ContextMenu",
-}
 # A gap this long ends a burst of frames: the screen has settled.
 QUIET = 0.5
 # Frames closer together than this belong to one animation when counting late frames.
@@ -109,7 +101,7 @@ TABLES = [
 HEADLINE = [("startup", "settled_ms"), ("end", "app_pss_mb")]
 
 
-class BenchError(Exception):
+class BenchError(BoxError):
     pass
 
 
@@ -119,66 +111,6 @@ def log(*args):
         print(*args, file=sys.stderr, flush=True)
     except OSError:
         pass
-
-
-def read(path, default=None):
-    try:
-        return Path(path).read_text().strip()
-    except OSError:
-        return default
-
-
-# ---------------------------------------------------------------- Kodi & the app
-
-
-class Kodi(kodirpc.Kodi):
-    def key(self, name):
-        """Send a remote key and return the CLOCK_MONOTONIC time it left."""
-        t = time.monotonic()
-        self.call(KEYS[name])
-        return t
-
-    def window(self):
-        return self.call("GUI.GetProperties", {"properties": ["currentwindow"]})["currentwindow"]["id"]
-
-    def version(self, addon):
-        try:
-            details = self.call("Addons.GetAddonDetails", {"addonid": addon, "properties": ["version"]})
-        except RuntimeError:
-            return None
-        return details["addon"]["version"]
-
-
-def processes():
-    """Map pid to command name for every process."""
-    found = {}
-    for path in Path("/proc").glob("[0-9]*"):
-        name = read(path / "comm")
-        if name:
-            found[int(path.name)] = name
-    return found
-
-
-def app_running():
-    return os.path.exists(SOCKET) or EMBEDDER in processes().values()
-
-
-def close_app(timeout=20):
-    """Exit the running app through its socket; the display add-on serves one app at a time."""
-    if not app_running():
-        return
-    log("closing the running app")
-    try:
-        with socket.socket(socket.AF_UNIX) as s:
-            s.connect(SOCKET)
-            s.sendall(b'{"cmd": "exit"}\n')
-    except OSError:
-        pass
-    deadline = time.monotonic() + timeout
-    while app_running():
-        if time.monotonic() > deadline:
-            raise BenchError("the app did not close; exit it and run again")
-        time.sleep(0.25)
 
 
 # ---------------------------------------------------------------- box
@@ -542,7 +474,9 @@ class Session:
     def preflight(self):
         if self.kodi.call("Player.GetActivePlayers"):
             raise BenchError("Kodi is playing media; stop playback and run again")
-        close_app()
+        if app_running():
+            log("closing the running app")
+            close_app()
         if self.kodi.window() != KODI_HOME:
             self.kodi.call("GUI.ActivateWindow", {"window": "home"})
             time.sleep(1)
@@ -986,7 +920,7 @@ def main():
                 print(args.out, flush=True)
             except OSError:
                 pass
-    except (BenchError, RuntimeError, OSError) as e:
+    except (RuntimeError, OSError) as e:
         log(f"bench: {e}")
         sys.exit(1)
     except KeyboardInterrupt:

@@ -13,6 +13,11 @@ BOX=${BOX:?set BOX to the SSH destination, e.g. root@YOUR_BOX_ADDRESS}
 APP=${1:-oriel}
 [[ -f apps/$APP/addon/addon.xml ]] || { echo "unknown app: $APP; pass a folder in apps/" >&2; exit 2; }
 ID=script.oriel.$APP
+# A copy through tools/box.sh's mount would land in its temporary build.
+if ssh "$BOX" "grep -q ' /storage/.kodi/addons/$ID ' /proc/mounts"; then
+  echo "a test build of $APP is in place on the box; run tools/box.sh done first" >&2
+  exit 1
+fi
 rsync -rlc --delete ".cache/out/$ID/" "$BOX:/storage/.kodi/addons/$ID/"
 ssh "$BOX" "mkdir -p /storage/oriel-app/tools"
 rsync -rlc --exclude __pycache__ tools/box/ "$BOX:/storage/oriel-app/tools/"

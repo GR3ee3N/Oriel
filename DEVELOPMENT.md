@@ -70,6 +70,23 @@ BOX=root@YOUR_BOX_ADDRESS tools/restart.sh oriel
 
 `deploy.sh` copies & enables the add-on, and installs the tools in `tools/box/` to `/storage/oriel-app/tools/`. One of them, `kodirpc.py`, calls Kodi's JSON-RPC: `python3 /storage/oriel-app/tools/kodirpc.py Input.Down` presses a remote key. A running app keeps its old build until `restart.sh` closes & reopens it.
 
+### Try a build & drive the app
+
+`tools/box.sh` opens an app on the box, presses remote keys, reads its log & takes screenshots. It needs the add-on installed once with `deploy.sh`, and a profile it may use:
+
+```sh
+export BOX=root@YOUR_BOX_ADDRESS PROFILE="YOUR_PROFILE"
+tools/box.sh try oriel + keys down select + shot details
+tools/box.sh wait playing + seek end-20 + log
+tools/box.sh done
+```
+
+`try` mounts the build in `.cache/out/` over the installed add-on; `start` opens the installed one. Both turn on `ORIEL_DEV_LOG` & close the app if it's signed in as anyone but `YOUR_PROFILE`. `done` closes the app & removes the mounts. A restart of the box removes them too, and so do 30 minutes without a command while nothing is playing.
+
+Steps joined by `+` run over one SSH connection, and the first one that fails ends the run. Each key waits for the app to handle it, then prints the label that has the focus. `tools/box.sh help` lists the steps. Screenshots land in `.cache/box/`.
+
+For anything the steps don't cover, `tools/box.sh run FILE` runs a Python file on the box with the driver as `box`: `box.press("down")` returns the focused label, `box.kodi.call(METHOD, PARAMS)` calls Kodi's JSON-RPC & `box.log` follows the app's log.
+
 ### Logs
 
 Each app logs to `app.log` in its add-on data folder, `/storage/.kodi/userdata/addon_data/script.oriel.<app>/`, & rotates it to `app.old.log` on start & at 2 MiB. Lines start with `addon:` (commands, playback, proxy), `oriel-app:` (embedder) or `dart:` (app). Tokens, passwords & PINs are redacted.
