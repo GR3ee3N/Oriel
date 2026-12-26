@@ -126,13 +126,13 @@ class _ScreensaverState extends State<Screensaver> with SingleTickerProviderStat
       child: Stack(children: [
         if (prev != null)
           Positioned.fill(
-            child: Image(image: imageProvider(prev), key: ValueKey(prev.cacheKey), fit: BoxFit.cover, gaplessPlayback: true),
+            child: Image(image: imageProvider(prev), key: ValueKey(prev), fit: BoxFit.cover, gaplessPlayback: true),
           ),
         if (curr != null)
           Positioned.fill(
             child: Image(
               image: imageProvider(curr),
-              key: ValueKey(curr.cacheKey),
+              key: ValueKey(curr),
               fit: BoxFit.cover,
               opacity: _fade.isCompleted ? null : _fade,
               gaplessPlayback: true,

@@ -14,7 +14,6 @@ import 'package:oriel_media/oriel_media.dart';
 ImageProvider imageProvider(ImageSource source) => switch (source) {
       UrlImage(blur: true) => _BlurredUrlImageProvider(source),
       UrlImage(:final url, :final headers) => NetworkImage(url, headers: headers),
-      RgbaImage() => _RgbaImageProvider(source),
       LazyRgbaImage() => _LazyRgbaImageProvider(source),
     };
 
@@ -104,24 +103,6 @@ Future<ImageInfo> _decodeRgba(Uint8List rgba, int width, int height) async {
     descriptor.dispose();
     buffer.dispose();
   }
-}
-
-class _RgbaImageProvider extends ImageProvider<_RgbaImageProvider> {
-  const _RgbaImageProvider(this.source);
-  final RgbaImage source;
-
-  @override
-  Future<_RgbaImageProvider> obtainKey(ImageConfiguration configuration) => SynchronousFuture(this);
-
-  @override
-  ImageStreamCompleter loadImage(_RgbaImageProvider key, ImageDecoderCallback decode) =>
-      OneFrameImageStreamCompleter(_decodeRgba(source.rgba, source.width, source.height));
-
-  @override
-  bool operator ==(Object other) => other is _RgbaImageProvider && other.source == source;
-
-  @override
-  int get hashCode => source.hashCode;
 }
 
 class _LazyRgbaImageProvider extends ImageProvider<_LazyRgbaImageProvider> {

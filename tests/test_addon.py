@@ -288,7 +288,7 @@ class EmbedderRedactionTest(unittest.TestCase):
         ]
         for line, secret in samples:
             with self.subTest(line=line):
-                redacted = embedder.redact(line)
+                redacted = addon_log.redact(line)
                 self.assertNotIn(secret, redacted)
 
 

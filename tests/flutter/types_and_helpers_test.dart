@@ -23,10 +23,7 @@ Widget _wrap(Widget child) => Directionality(
 
 void main() {
   group('AppRoute equality & tab deduplication', () {
-    test('structural == and hashCode match identity fields across route types', () {
-      expect(const HomeRoute(), equals(const HomeRoute()));
-      expect(const HomeRoute().hashCode, const HomeRoute().hashCode);
-
+    test('a library route equals another for the same library', () {
       expect(
         const LibraryRoute('1', 'Movies', LibraryKind.movie),
         equals(const LibraryRoute('1', 'Movies', LibraryKind.movie)),
@@ -39,11 +36,6 @@ void main() {
         const LibraryRoute('1', 'Movies', LibraryKind.movie),
         isNot(equals(const LibraryRoute('2', 'Shows', LibraryKind.show))),
       );
-
-      expect(const SeasonRoute('s1', 'e1', 'ep1'), equals(const SeasonRoute('s1', 'e1', 'ep1')));
-      expect(const SeasonRoute('s1', 'e1', 'ep1'), isNot(equals(const SeasonRoute('s1', 'e1', 'ep2'))));
-      expect(const TitlesRoute('1', 'Action', person: 'p1'), equals(const TitlesRoute('1', 'Action', person: 'p1')));
-      expect(const TitlesRoute('1', 'Action', person: 'p1'), isNot(equals(const TitlesRoute('1', 'Action', person: 'p2'))));
     });
 
     test('tab() keeps existing entry when switching to an equal root route', () {

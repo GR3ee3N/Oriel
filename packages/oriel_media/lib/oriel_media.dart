@@ -17,4 +17,5 @@ export 'src/quality.dart';
 export 'src/queue.dart';
 export 'src/thumbs.dart';
 export 'src/tokens.dart';
+export 'src/uuid.dart';
 export 'src/json.dart';

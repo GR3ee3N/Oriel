@@ -59,14 +59,11 @@ void runOrielApp(AppConfig config) {
   PaintingBinding.instance.imageCache
     ..maximumSize = 500
     ..maximumSizeBytes = 128 << 20;
-  session.configure((id) => config.openAccount(id, config));
-  runApp(OrielApp(config: config));
+  runApp(const OrielApp());
 }
 
 class OrielApp extends StatefulWidget {
-  const OrielApp({super.key, this.config});
-
-  final AppConfig? config;
+  const OrielApp({super.key});
 
   @override
   State<OrielApp> createState() => _OrielAppState();
@@ -83,11 +80,6 @@ class _OrielAppState extends State<OrielApp> {
   @override
   void initState() {
     super.initState();
-    final config = widget.config;
-    if (config != null) {
-      configureApp(config);
-      session.configure((id) => config.openAccount(id, config));
-    }
     _stopState = watchState();
     _watched.addListener(_adopt);
     _watched.addListener(_saverFollows);

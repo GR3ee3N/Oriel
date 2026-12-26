@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 
 abstract final class C {
   static const bg = Color(0xff0b0d12);
-  static const bgRaise = Color(0xff161a24);
   static const bgRaise2 = Color(0xff222839);
   // Keep profile avatars distinct from focused cards using bgRaise2.
   static const bgRaise3 = Color(0xff3a4260);

@@ -180,40 +180,8 @@ class Tile extends StatelessWidget {
           child: Center(child: OrielText(tileTitle(item), textAlign: TextAlign.center, style: inter(T.meta, weight: FontWeight.w600, color: C.ink2))),
         ),
       ),
-      if (p > 0)
-        Positioned(
-          left: 12,
-          right: 12,
-          bottom: 12,
-          child: DecoratedBox(
-            decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(3)),
-            child: SizedBox(
-              height: 6,
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: FractionallySizedBox(
-                  widthFactor: p,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(color: accentColor, borderRadius: BorderRadius.circular(3)),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      if (isWatched(item))
-        Positioned(
-          top: 10,
-          right: 10,
-          child: Container(
-            width: 36,
-            height: 36,
-            decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
-            alignment: Alignment.center,
-            child: OrielIcon('check', size: 22, color: accentColor, strokeWidth: 3),
-          ),
-        ),
+      if (p > 0) ProgressMark(p),
+      if (isWatched(item)) const WatchedMark(),
       if (n > 0)
         Positioned(
           top: 0,
@@ -257,4 +225,51 @@ class Tile extends StatelessWidget {
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [bar(big, 0.7, 1.3), const SizedBox(height: 2), bar(T.caption, 0.45, 1.35)]);
   }
+}
+
+/// The watched tick in artwork's top right corner.
+class WatchedMark extends StatelessWidget {
+  const WatchedMark({super.key});
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+        top: 10,
+        right: 10,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
+          alignment: Alignment.center,
+          child: OrielIcon('check', size: 22, color: AppTheme.of(context).accent, strokeWidth: 3),
+        ),
+      );
+}
+
+/// How far a title was watched, from 0 to 1, along the bottom of its artwork.
+class ProgressMark extends StatelessWidget {
+  const ProgressMark(this.progress, {super.key});
+  final double progress;
+
+  @override
+  Widget build(BuildContext context) => Positioned(
+        left: 12,
+        right: 12,
+        bottom: 12,
+        child: DecoratedBox(
+          decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(3)),
+          child: SizedBox(
+            height: 6,
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: FractionallySizedBox(
+                widthFactor: progress,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(color: AppTheme.of(context).accent, borderRadius: BorderRadius.circular(3)),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
 }

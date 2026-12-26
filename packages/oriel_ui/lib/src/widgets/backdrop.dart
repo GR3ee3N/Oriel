@@ -213,16 +213,16 @@ Future<ui.Image> _paintScene(Corners colors, ui.Image? img, double lum) async {
 
 typedef _PreparedScene = ({ui.Image image, bool ok});
 
-// The last scenes prepared, keyed by artwork URL (which names its server) and colours.
-final _prepared = <String, Future<_PreparedScene>>{};
-const _keep = 2;
+typedef _SceneKey = (ImageSource?, Corners?);
 
-String _key(ImageSource? source, Corners? c) => '${source?.cacheKey ?? ''}|${c == null ? '' : '${c.topLeft},${c.topRight},${c.bottomRight},${c.bottomLeft}'}';
+// The last scenes prepared. Artwork URLs name their server.
+final _prepared = <_SceneKey, Future<_PreparedScene>>{};
+const _keep = 2;
 
 Future<_PreparedScene> _ensureScene(ArtRef? art, Corners? colors) {
   final c = colors ?? _fallback;
   final source = art != null ? backdropSource(art) : null;
-  final key = _key(source, colors);
+  final key = (source, colors);
   final existing = _prepared.remove(key);
   if (existing != null) {
     _prepared[key] = existing;
@@ -304,7 +304,7 @@ class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin
   ui.Image? _current;
   final _pendingDispose = <ui.Image>[];
   late final AnimationController _fade = AnimationController(vsync: this, value: 1)..addStatusListener(_onFadeStatus);
-  var _showing = '';
+  _SceneKey? _showing;
   bool _live = true;
   AppThemeData _theme = AppTheme.fallback;
 
@@ -328,7 +328,7 @@ class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin
   @override
   void didUpdateWidget(Backdrop old) {
     super.didUpdateWidget(old);
-    if (old.art == widget.art && old.colors == widget.colors && _showing.isNotEmpty) return;
+    if (old.art == widget.art && old.colors == widget.colors && _showing != null) return;
     _show();
   }
 
@@ -375,11 +375,11 @@ class _BackdropState extends State<Backdrop> with SingleTickerProviderStateMixin
   Future<void> _show() async {
     final art = widget.art, colors = widget.colors;
     final source = _source(art);
-    final key = _key(source, colors);
+    final key = (source, colors);
     if (key == _showing) return;
     _showing = key;
     final copy = await _acquireBackdrop(source != null ? art : null, colors);
-    if (!mounted || _key(_source(widget.art), widget.colors) != key) {
+    if (!mounted || (_source(widget.art), widget.colors) != key) {
       copy.dispose();
       return;
     }

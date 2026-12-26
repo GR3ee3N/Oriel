@@ -39,12 +39,6 @@ String remaining(Item item) {
 
 String seasonCount(Item item) => (item.count ?? 0) > 0 ? t('count.seasons', {'n': item.count!}) : '';
 
-/// "FSK 12" for German ratings; other countries show the bare value such as "PG-13".
-String ageRating(AgeRating? rating) {
-  if (rating == null) return '';
-  return rating.country == 'de' ? 'FSK ${rating.value}' : rating.value;
-}
-
 final _isoDate = RegExp(r'^(\d{4})-(\d{2})-(\d{2})');
 
 /// A YYYY-MM-DD date as "6 Nov 2021"; blank when absent or malformed.

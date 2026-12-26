@@ -11,10 +11,6 @@ sealed class AppRoute {
 
 class HomeRoute extends AppRoute {
   const HomeRoute();
-  @override
-  bool operator ==(Object other) => other is HomeRoute;
-  @override
-  int get hashCode => runtimeType.hashCode;
 }
 
 class LibraryRoute extends AppRoute {
@@ -29,52 +25,28 @@ class LibraryRoute extends AppRoute {
 
 class SearchRoute extends AppRoute {
   const SearchRoute();
-  @override
-  bool operator ==(Object other) => other is SearchRoute;
-  @override
-  int get hashCode => runtimeType.hashCode;
 }
 
 class WatchlistRoute extends AppRoute {
   const WatchlistRoute();
-  @override
-  bool operator ==(Object other) => other is WatchlistRoute;
-  @override
-  int get hashCode => runtimeType.hashCode;
 }
 
 class PlaylistsRoute extends AppRoute {
   const PlaylistsRoute();
-  @override
-  bool operator ==(Object other) => other is PlaylistsRoute;
-  @override
-  int get hashCode => runtimeType.hashCode;
 }
 
 class SettingsRoute extends AppRoute {
   const SettingsRoute();
-  @override
-  bool operator ==(Object other) => other is SettingsRoute;
-  @override
-  int get hashCode => runtimeType.hashCode;
 }
 
 class MovieRoute extends AppRoute {
   const MovieRoute(this.id);
   final String id;
-  @override
-  bool operator ==(Object other) => other is MovieRoute && other.id == id;
-  @override
-  int get hashCode => Object.hash(runtimeType, id);
 }
 
 class ShowRoute extends AppRoute {
   const ShowRoute(this.id);
   final String id;
-  @override
-  bool operator ==(Object other) => other is ShowRoute && other.id == id;
-  @override
-  int get hashCode => Object.hash(runtimeType, id);
 }
 
 /// A show's season with its episodes, open on [episode] or the season's next one.
@@ -82,28 +54,16 @@ class SeasonRoute extends AppRoute {
   const SeasonRoute(this.show, this.season, [this.episode]);
   final String show, season;
   final String? episode;
-  @override
-  bool operator ==(Object other) => other is SeasonRoute && other.show == show && other.season == season && other.episode == episode;
-  @override
-  int get hashCode => Object.hash(runtimeType, show, season, episode);
 }
 
 class CollectionRoute extends AppRoute {
   const CollectionRoute(this.id, this.title);
   final String id, title;
-  @override
-  bool operator ==(Object other) => other is CollectionRoute && other.id == id;
-  @override
-  int get hashCode => Object.hash(runtimeType, id);
 }
 
 class PlaylistRoute extends AppRoute {
   const PlaylistRoute(this.id, this.title);
   final String id, title;
-  @override
-  bool operator ==(Object other) => other is PlaylistRoute && other.id == id;
-  @override
-  int get hashCode => Object.hash(runtimeType, id);
 }
 
 /// A library's titles featuring one person or in one collection; the whole
@@ -112,19 +72,11 @@ class TitlesRoute extends AppRoute {
   const TitlesRoute(this.section, this.title, {this.person, this.collection});
   final String section, title;
   final String? person, collection;
-  @override
-  bool operator ==(Object other) => other is TitlesRoute && other.section == section && other.person == person && other.collection == collection;
-  @override
-  int get hashCode => Object.hash(runtimeType, section, person, collection);
 }
 
 class RemoteRoute extends AppRoute {
   const RemoteRoute(this.guid, this.title);
   final String guid, title;
-  @override
-  bool operator ==(Object other) => other is RemoteRoute && other.guid == guid;
-  @override
-  int get hashCode => Object.hash(runtimeType, guid);
 }
 
 class Entry {

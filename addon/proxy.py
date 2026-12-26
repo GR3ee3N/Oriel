@@ -45,8 +45,7 @@ class ProxyProcess:
     proxy startup, communication or response failures.
     """
 
-    def __init__(self, log, port=0, dev_log=False):
-        self.bind_port = port
+    def __init__(self, log, dev_log=False):
         self.port = None
         self.url = None
         self.log = log
@@ -76,9 +75,9 @@ class ProxyProcess:
         if self.dev_log:
             env["ORIEL_DEV_LOG"] = "1"
         process = subprocess.Popen(
-            ["/usr/bin/python3", HERE, str(self.bind_port)], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+            ["/usr/bin/python3", HERE], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
             stderr=subprocess.PIPE, env=env, start_new_session=True)
-        # Capture startup tracebacks, including address-in-use failures, in the app log.
+        # Capture startup tracebacks in the app log.
         threading.Thread(target=self._stderr, args=(process,), name="proxy-err", daemon=True).start()
         answer = self._answer(process)
         parts = answer.split() if answer else []
@@ -207,7 +206,7 @@ def body_span(status, length, content_range):
     return None
 
 
-def serve(port):
+def serve():
     import http.client
     import socket
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -430,7 +429,7 @@ def serve(port):
         daemon_threads = True
         allow_reuse_address = True
 
-    server = Server(("127.0.0.1", port), Handler)
+    server = Server(("127.0.0.1", 0), Handler)
     bound = server.server_address[1]
     threading.Thread(target=server.serve_forever, daemon=True).start()
     print(f"ready {bound}", flush=True)
@@ -452,4 +451,4 @@ def serve(port):
 
 
 if __name__ == "__main__":
-    serve(int(sys.argv[1]))
+    serve()

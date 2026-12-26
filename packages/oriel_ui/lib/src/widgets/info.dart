@@ -60,7 +60,7 @@ Meta metaFor(Item item, [bool showRemaining = true]) {
   return Meta([
     if (item.year case final y? when y != 0) '$y',
     length,
-    ageRating(item.ageRating),
+    ageRatingLabel(item.ageRating),
     if (rating != null && rating > 0) '★ ${rating.toStringAsFixed(1)}',
   ], left);
 }

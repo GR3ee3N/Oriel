@@ -6,11 +6,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oriel_media/oriel_media.dart';
 import 'package:oriel_ui/src/widgets/image.dart' as img;
 
-RgbaImage _solid(String key, int r, int g, int b) => RgbaImage(
+LazyRgbaImage _solid(String key, int r, int g, int b) => LazyRgbaImage(
       key,
-      2,
-      2,
-      Uint8List.fromList([r, g, b, 255, r, g, b, 255, r, g, b, 255, r, g, b, 255]),
+      () => (width: 2, height: 2, rgba: Uint8List.fromList([r, g, b, 255, r, g, b, 255, r, g, b, 255, r, g, b, 255])),
     );
 
 void main() {

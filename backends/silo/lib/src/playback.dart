@@ -88,15 +88,6 @@ Json _capabilities(bool direct, List<String>? decoders, String appVersion) {
   };
 }
 
-String _uuid() {
-  final r = Random.secure();
-  final b = List.generate(16, (_) => r.nextInt(256));
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  final h = b.map((x) => x.toRadixString(16).padLeft(2, '0')).join();
-  return '${h.substring(0, 8)}-${h.substring(8, 12)}-${h.substring(12, 16)}-${h.substring(16, 20)}-${h.substring(20)}';
-}
-
 /// One Silo playback session, behind a player session.
 class _Playing {
   _Playing(this.sid, this.plan, this.position);
@@ -199,7 +190,7 @@ class SiloPlayback implements PlaybackBackend {
       final install = await _install();
       await server.call('/playback/${p.sid}', method: 'DELETE', body: {
         'installation_id': install.id,
-        'stop_id': _uuid(),
+        'stop_id': uuid(),
         'sequence': ++p.sequence,
         'position': position,
         'is_paused': false,
@@ -229,7 +220,7 @@ class SiloPlayback implements PlaybackBackend {
       'installation_id': install.id,
       'file_id': file,
       'profile_id': ?server.auth.profile,
-      'playback_attempt_id': _uuid(),
+      'playback_attempt_id': uuid(),
       'start_position': at / 1000,
       'progress_persistence': 'server',
       'quality_preference': direct ? 'original' : _preference(quality),

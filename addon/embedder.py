@@ -4,8 +4,6 @@ import signal
 import subprocess
 import threading
 
-from log import redact  # noqa: F401 - re-exported for callers & tests
-
 NAME = "oriel-app"
 ADDON = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BIN = os.path.join(ADDON, "bin")

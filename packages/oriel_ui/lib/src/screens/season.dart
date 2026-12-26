@@ -611,40 +611,8 @@ class _Still extends StatelessWidget {
                 child: OrielText('${item.number}', style: inter(T.caption, weight: w750, color: C.ink)),
               ),
             ),
-          if (isWatched(item))
-            Positioned(
-              top: 10,
-              right: 10,
-              child: Container(
-                width: 36,
-                height: 36,
-                decoration: const BoxDecoration(color: Color(0xb8000000), shape: BoxShape.circle),
-                alignment: Alignment.center,
-                child: OrielIcon('check', size: 22, color: theme.accent, strokeWidth: 3),
-              ),
-            ),
-          if (p > 0)
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: DecoratedBox(
-                decoration: BoxDecoration(color: const Color(0x99000000), borderRadius: BorderRadius.circular(3)),
-                child: SizedBox(
-                  height: 6,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: p,
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(color: theme.accent, borderRadius: BorderRadius.circular(3)),
-                        child: const SizedBox.expand(),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
+          if (isWatched(item)) const WatchedMark(),
+          if (p > 0) ProgressMark(p),
         ]),
       ),
     );

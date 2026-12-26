@@ -33,7 +33,7 @@ void main() {
       await reply.close();
     });
 
-    final proxy = await Process.start('python3', ['addon/proxy.py', '0']);
+    final proxy = await Process.start('python3', ['addon/proxy.py']);
     final replies = StreamIterator(proxy.stdout.transform(utf8.decoder).transform(const LineSplitter()));
     addTearDown(() async {
       await proxy.stdin.close();

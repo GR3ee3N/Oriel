@@ -5,6 +5,7 @@ import 'dart:collection';
 import 'dart:math';
 
 import 'convert.dart' show shuffle;
+import 'uuid.dart';
 
 typedef QueueOrder<T> = ({List<T> entries, bool shuffled});
 
@@ -35,7 +36,7 @@ class LocalQueue<T> {
   /// Create a shuffled copy of [baseId]'s order under a fresh `shuffle:` id.
   Future<String> shuffled(String baseId, Future<List<T>> Function(String kind, String ref) load) async {
     final base = await order(baseId, load);
-    final id = 'shuffle:${_id()}';
+    final id = 'shuffle:${uuid()}';
     put(id, (entries: shuffle(base.entries), shuffled: true));
     return id;
   }
@@ -57,9 +58,4 @@ class LocalQueue<T> {
   }
 
   void clear() => _orders.clear();
-
-  static String _id() {
-    final r = Random.secure();
-    return List.generate(16, (_) => r.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-  }
 }

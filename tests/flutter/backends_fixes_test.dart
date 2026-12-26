@@ -192,18 +192,15 @@ void main() {
       expect(loads, ReplyCache.maxEntries + 2);
     });
 
-    test('UrlImage equality and cacheKey distinguish different headers without exposing tokens', () {
+    test('UrlImage equality distinguishes different headers', () {
       const a = UrlImage('https://srv/img.jpg', headers: {'X-Plex-Token': 'secret-a'});
       const b = UrlImage('https://srv/img.jpg', headers: {'X-Plex-Token': 'secret-b'});
       const a2 = UrlImage('https://srv/img.jpg', headers: {'X-Plex-Token': 'secret-a'});
       expect(a, equals(a2));
       expect(a.hashCode, equals(a2.hashCode));
       expect(a, isNot(equals(b)));
-      expect(a.cacheKey, isNot(equals(b.cacheKey)));
-      expect(a.cacheKey, isNot(contains('secret-a')));
       const blurred = UrlImage('https://srv/img.jpg', headers: {'X-Plex-Token': 'secret-a'}, blur: true);
       expect(a, isNot(equals(blurred)));
-      expect(a.cacheKey, isNot(equals(blurred.cacheKey)));
     });
 
     test('isLocalHost and addressCandidates handle IPv6 loopback, link-local, ULA & bare literals', () {

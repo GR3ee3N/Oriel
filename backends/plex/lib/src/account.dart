@@ -8,7 +8,7 @@ import 'package:oriel_media/oriel_media.dart';
 
 import 'auth.dart';
 import 'client.dart';
-import 'discovery.dart';
+import 'discovery.dart' as discovery;
 import 'provider.dart';
 
 const _fields = ['accountToken', 'userUuid', 'userToken', 'userRun', 'servers'];
@@ -32,11 +32,11 @@ class _PlexAccount implements Account {
   final Future<String> Function() _run;
   User? _account;
   List<HomeUser> _home = [];
-  List<Resource> _resources = [];
+  List<discovery.Resource> _resources = [];
 
   // Replies restore() asked for ahead, each used once.
   Future<List<HomeUser>>? _homeAhead;
-  ({String token, Future<User?> user, Future<List<Resource>> servers})? _profileAhead;
+  ({String token, Future<User?> user, Future<List<discovery.Resource>> servers})? _profileAhead;
 
   /// The signed-in profile, whose token reaches its servers and plex.tv.
   User? _who;
@@ -87,7 +87,7 @@ class _PlexAccount implements Account {
       _profileAhead = (
         token: profile,
         user: whoAmI(_client, profile)..ignore(),
-        servers: discoveryServers(_client, profile)..ignore(),
+        servers: discovery.servers(_client, profile)..ignore(),
       );
     }
     _account = token != null ? await whoAmI(_client, token) : null;
@@ -194,7 +194,7 @@ class _PlexAccount implements Account {
     if (who == null) throw StateError('no profile');
     final ahead = _profileAhead;
     _forgetAhead();
-    _resources = await (ahead?.token == who.authToken ? ahead!.servers : discoveryServers(_client, who.authToken));
+    _resources = await (ahead?.token == who.authToken ? ahead!.servers : discovery.servers(_client, who.authToken));
     return [for (final r in _resources) ServerChoice(id: r.clientIdentifier, name: r.name, owner: r.owned ? null : r.sourceTitle)];
   }
 
@@ -212,13 +212,10 @@ class _PlexAccount implements Account {
     final resource = _resources.where((r) => r.clientIdentifier == id).firstOrNull;
     final who = _who;
     if (resource == null || who == null) throw SessionMessage(_t('start.serverGone'));
-    final server = await connectTo(_client, resource, who.authToken);
+    final server = await discovery.connect(_client, resource, who.authToken);
     return _provider = PlexProvider(server, () => who.authToken);
   }
 
   @override
   void dispose() => _client.dispose();
 }
-
-const discoveryServers = servers;
-const connectTo = connect;

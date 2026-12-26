@@ -62,8 +62,6 @@ RESULTS = Path("/storage/oriel-app/bench")
 DISPLAY = "vfs.oriel.display"
 # A gap this long ends a burst of frames: the screen has settled.
 QUIET = 0.5
-# Frames closer together than this belong to one animation when counting late frames.
-BURST = 0.25
 
 # Metric name: (unit, which way is better, description).
 METRICS = {
@@ -87,8 +85,6 @@ METRICS = {
     "gpu_mem_mb": ("MB", "lower", "GPU memory held by the embedder process"),
     "available_mb": ("MB", "higher", "memory available to the system"),
 }
-# The names these measures had in reports made before they were renamed.
-RENAMED = {"webkit_cpu_ms": "app_cpu_ms", "webkit_pss_mb": "app_pss_mb"}
 # Report tables: the measures each shows, as columns.
 TABLES = [
     ("Startup", ["ready_ms", "first_frame_ms", "settled_ms"]),
@@ -370,20 +366,14 @@ class Frames:
             time.sleep(0.05)
 
 
-def frame_metrics(frames, a, b, refresh, sent=()):
-    """Summarise the frames drawn between a and b, timing frames only within
-    animations and leaving out the still screen between keys. When the embedder
-    records per-frame continuity (column 6 == 1), only frames requested while a
-    prior frame was still in flight are timed; otherwise fall back to the burst
-    and key-gap heuristic."""
+def frame_metrics(frames, a, b, refresh):
+    """Summarise the frames drawn between a and b. Only frames requested while a
+    prior frame was still in flight (column 6 == 1) are timed, which leaves out
+    the still screen between keys."""
     drawn = frames.drawn(a, b)
     period = 1 / refresh
     out = {}
-    if drawn and len(drawn[0]) >= 7:
-        gaps = sorted(y[2] - x[2] for x, y in zip(drawn, drawn[1:]) if y[6] >= 0.5)
-    else:
-        gaps = sorted(y[2] - x[2] for x, y in zip(drawn, drawn[1:])
-                      if y[2] - x[2] < BURST and not any(x[2] < t < y[2] for t in sent))
+    gaps = sorted(y[2] - x[2] for x, y in zip(drawn, drawn[1:]) if y[6] >= 0.5)
     if gaps:
         out["frame_p95_ms"] = round(1000 * quantile(gaps, 0.95), 1)
         out["frame_max_ms"] = round(1000 * gaps[-1], 1)
@@ -427,7 +417,7 @@ def key_arrivals(log_text, since):
     """Times the add-on logged a remote key."""
     times = []
     for line in log_text.splitlines():
-        m = re.match(r"([\d.]+) (?:addon: )?(?:key received in |action \d+ \(\w+\))", line)
+        m = re.match(r"([\d.]+) (?:addon: )?key received in ", line)
         if m and float(m.group(1)) >= since:
             times.append(float(m.group(1)))
     return times
@@ -572,7 +562,7 @@ class Session:
                 m = usage.stop()
                 frames.poll()
                 if frames.available:
-                    m.update(frame_metrics(frames, a, b, refresh, sent))
+                    m.update(frame_metrics(frames, a, b, refresh))
                     m["settle_ms"] = round(1000 * (last - sent[-1])) if last else None
                     if last is None:
                         self.warnings.append(f"{tag}: {step['name']} drew nothing after its last key or never settled")
@@ -662,7 +652,7 @@ def summarise(results):
         for metric, values in metrics.items():
             unit, better, _ = METRICS.get(metric, ("", "lower", ""))
             rows.append({
-                "suite": "app", "case": case, "metric": metric, "unit": unit, "better": better,
+                "case": case, "metric": metric, "unit": unit, "better": better,
                 "values": values, "median": round(statistics.median(values), 2),
                 "min": min(values), "max": max(values),
             })
@@ -713,13 +703,13 @@ def describe(report):
 
 
 def index(report):
-    return {(r["case"], r["metric"]): r for r in report["results"] if r["suite"] == "app"}
+    return {(r["case"], r["metric"]): r for r in report["results"]}
 
 
 def ordered_cases(report):
     cases = []
     for r in report["results"]:
-        if r["suite"] == "app" and r["case"] not in cases:
+        if r["case"] not in cases:
             cases.append(r["case"])
     return cases
 
@@ -845,8 +835,6 @@ def load(path):
     report = json.loads(Path(path).read_text())
     if report.get("schema") != SCHEMA:
         raise BenchError(f"{path}: not an {SCHEMA} report")
-    for row in report["results"]:
-        row["metric"] = RENAMED.get(row["metric"], row["metric"])
     return report
 
 

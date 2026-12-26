@@ -23,7 +23,6 @@ class ArtRef {
 /// or raw RGBA pixels decoded locally (such as a ThumbHash blur).
 sealed class ImageSource {
   const ImageSource();
-  String get cacheKey;
 }
 
 class UrlImage extends ImageSource {
@@ -33,13 +32,6 @@ class UrlImage extends ImageSource {
 
   /// Blur locally when the server cannot supply a blurred image or hash.
   final bool blur;
-
-  @override
-  String get cacheKey {
-    final h = headers;
-    final base = h == null || h.isEmpty ? url : '$url#${_headersDigest(h)}';
-    return blur ? '$base#blur' : base;
-  }
 
   @override
   bool operator ==(Object other) => other is UrlImage && other.url == url && other.blur == blur && _headersEqual(headers, other.headers);
@@ -65,44 +57,7 @@ int _headersHash(Map<String, String>? h) {
   return Object.hashAll([for (final k in keys) Object.hash(k, h[k])]);
 }
 
-String _headersDigest(Map<String, String> h) {
-  final keys = h.keys.toList()..sort();
-  var h1 = 0x811c9dc5;
-  var h2 = 0x9e3779b9;
-  void feed(String s) {
-    for (var i = 0; i < s.length; i++) {
-      final c = s.codeUnitAt(i);
-      h1 = ((h1 ^ c) * 0x01000193) & 0xffffffff;
-      h2 = ((h2 ^ (c + i)) * 0x85ebca6b) & 0xffffffff;
-    }
-    h1 = ((h1 ^ 0xff) * 0x01000193) & 0xffffffff;
-    h2 = ((h2 ^ 0xff) * 0x85ebca6b) & 0xffffffff;
-  }
-
-  for (final k in keys) {
-    feed(k);
-    feed(h[k]!);
-  }
-  return '${h1.toRadixString(16).padLeft(8, '0')}${h2.toRadixString(16).padLeft(8, '0')}';
-}
-
 typedef DecodedRgba = ({int width, int height, Uint8List rgba});
-
-class RgbaImage extends ImageSource {
-  const RgbaImage(this.key, this.width, this.height, this.rgba);
-  final String key;
-  final int width, height;
-  final Uint8List rgba;
-
-  @override
-  String get cacheKey => 'rgba:$key';
-
-  @override
-  bool operator ==(Object other) => other is RgbaImage && other.key == key;
-
-  @override
-  int get hashCode => key.hashCode;
-}
 
 /// An image decoded to RGBA only on first load (such as a ThumbHash blur on
 /// an [ImageCache] miss), keeping decoding off widget builds.
@@ -110,9 +65,6 @@ class LazyRgbaImage extends ImageSource {
   const LazyRgbaImage(this.key, this.decode);
   final String key;
   final DecodedRgba? Function() decode;
-
-  @override
-  String get cacheKey => 'rgba:$key';
 
   @override
   bool operator ==(Object other) => other is LazyRgbaImage && other.key == key;

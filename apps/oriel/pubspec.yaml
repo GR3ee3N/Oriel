@@ -9,8 +9,6 @@ dependencies:
     sdk: flutter
   oriel_ui:
     path: ../../packages/oriel_ui
-  oriel_kodi:
-    path: ../../packages/oriel_kodi
   oriel_plex:
     path: ../../backends/plex
 
