@@ -66,8 +66,12 @@ class _SeasonState extends State<Season> {
   late String season = widget.season;
   late Load<({String season, List<Item> list})> episodes = _episodes();
   final starter = Starter();
-  // Full details carry the streams the badges and track choices need.
-  Load<Item?>? full;
+  // Full details carry the streams the badges and track choices need. The
+  // previous episode's stay until the next one's arrive, so what both share
+  // doesn't blink.
+  Load<Item?>? _full;
+  String? _fullId;
+  Item? details;
 
   // The still with the focus, or last had it; and the episode whose details
   // and buttons show, which follows it once focus settles.
@@ -120,7 +124,7 @@ class _SeasonState extends State<Season> {
     revealed.removeListener(_changed);
     nav.current.removeListener(_focusMoved);
     player.lastPlayed.removeListener(_played);
-    for (final l in [show, seasons, starter, episodes, full]) {
+    for (final l in [show, seasons, starter, episodes, _full]) {
       l?.dispose();
     }
     super.dispose();
@@ -180,10 +184,15 @@ class _SeasonState extends State<Season> {
 
   void _show(String? id) {
     shownId = id;
-    if (id != null && full?.value?.id != id) {
-      full?.dispose();
-      full = Load<Item?>(() => session.provider.item(id).catchError((Object _) => null), reload: false)..addListener(_changed);
-    }
+    if (id == null || id == _fullId) return;
+    _fullId = id;
+    _full?.dispose();
+    final load = _full = Load<Item?>(() => session.provider.item(id));
+    load.addListener(() {
+      if (load.loading) return;
+      details = load.value;
+      _changed();
+    });
   }
 
   // Coming back from the player, show the episode that played last.
@@ -425,9 +434,9 @@ class _SeasonState extends State<Season> {
       ];
 
   List<Widget> _details(BuildContext context, Item e) {
-    final f = full?.value;
-    final badgeList = f != null && f.id == e.id ? badges(f) : const <String>[];
-    final ratings = f != null && f.id == e.id && f.ratings.isNotEmpty ? f.ratings : e.ratings;
+    final badgeList = badges(details);
+    final full = details?.id == e.id ? details : null;
+    final ratings = full != null && full.ratings.isNotEmpty ? full.ratings : e.ratings;
     final summary = clean(episodeText(e, e.summary));
     return [
       Padding(
@@ -553,7 +562,7 @@ class _SeasonState extends State<Season> {
       actionRow(buttons),
       const Spacer(),
       // Audio, subtitle and version chips at the row's right end.
-      TrackChips(key: ValueKey(e.id), item: e, group: 'ep-actions'),
+      if (details case final d?) TrackChips(item: d, enabled: d.id == e.id, group: 'ep-actions'),
     ]);
   }
 }

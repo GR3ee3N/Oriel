@@ -14,7 +14,6 @@ import '../player/tracks.dart';
 import '../session.dart';
 import 'controls.dart';
 import 'dialog.dart';
-import 'load.dart';
 import 'panel.dart';
 
 /// Toggle watched state. The target is captured on Select, so moving focus
@@ -214,11 +213,15 @@ enum _TrackPanel { version, audio, subtitles }
 
 /// Version, audio and subtitle chips for the file Play starts; hidden when
 /// there's nothing to choose. A choice is saved where [trackHint] says and
-/// used by the next Play. The tracks come from the item's full details, as
-/// the player reads them.
+/// used by the next Play. [item] holds the full details, which list the tracks
+/// as the player reads them.
 class TrackChips extends StatefulWidget {
-  const TrackChips({super.key, required this.item, this.group = 'tracks'});
+  const TrackChips({super.key, required this.item, this.enabled = true, this.group = 'tracks'});
   final Item item;
+
+  /// False while [item] stands in for one whose details are still loading:
+  /// its chips show, but don't open.
+  final bool enabled;
   final String group;
 
   @override
@@ -227,34 +230,27 @@ class TrackChips extends StatefulWidget {
 
 class _TrackChipsState extends State<TrackChips> {
   final _portal = OverlayPortalController();
-  late Load<Item?> details = Load(() => session.provider.item(widget.item.id));
   _TrackPanel? panel;
 
   @override
   void initState() {
     super.initState();
-    details.addListener(_changed);
     versions.addListener(_changed);
   }
 
   @override
   void didUpdateWidget(TrackChips old) {
     super.didUpdateWidget(old);
-    if (old.item.id != widget.item.id) {
-      if (panel != null) {
-        panel = null;
-        afterFrame(() {
-          if (mounted && panel == null && _portal.isShowing) _portal.hide();
-        });
-      }
-      details
-        ..removeListener(_changed)
-        ..dispose();
-      details = Load(() => session.provider.item(widget.item.id))..addListener(_changed);
+    if (old.item.id != widget.item.id && panel != null) {
+      panel = null;
+      afterFrame(() {
+        if (mounted && panel == null && _portal.isShowing) _portal.hide();
+      });
     }
   }
 
   void _openPanel(_TrackPanel next) {
+    if (!widget.enabled) return;
     setState(() => panel = next);
     if (!_portal.isShowing) _portal.show();
   }
@@ -266,17 +262,13 @@ class _TrackChipsState extends State<TrackChips> {
 
   @override
   void dispose() {
-    details
-      ..removeListener(_changed)
-      ..dispose();
     versions.removeListener(_changed);
     super.dispose();
   }
 
   void _changed() => setState(() {});
 
-  Item? get full => details.value?.id == widget.item.id ? details.value : null;
-  List<Version> get _versions => full?.versions ?? const [];
+  List<Version> get _versions => widget.item.versions ?? const [];
   int get version => chosenVersion(widget.item.id).clamp(0, _versions.isEmpty ? 0 : _versions.length - 1);
   Version? get file => _versions.isEmpty ? null : _versions[version];
   List<Track> get audio => file == null ? const [] : audioTracks(file!);
@@ -284,9 +276,9 @@ class _TrackChipsState extends State<TrackChips> {
   Track? _current(List<Track> tracks) => tracks.where((x) => x.selected).firstOrNull;
 
   void _save(_TrackPanel kind, int id) {
-    final f = full;
+    final f = widget.item;
     _closePanel();
-    if (f == null || file == null) return;
+    if (file == null) return;
     session.provider.playback.saveTrack(f, version, kind == _TrackPanel.audio ? TrackKind.audio : TrackKind.subtitle, id).then((_) => refresh()).catchError((Object e) {
       log('tracks: $e');
       notice(t('details.writeFailed', {'title': clean(f.title)}));

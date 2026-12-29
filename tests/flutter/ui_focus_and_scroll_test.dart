@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:oriel_media/oriel_media.dart' as media;
@@ -65,6 +67,20 @@ class _FakeProvider extends Fake implements media.Provider {
 
   @override
   Future<void> setWatched(String id, bool watched) async {}
+}
+
+/// Answers each item request only when the test completes it.
+class _SlowProvider extends _FakeProvider {
+  _SlowProvider({super.seasonsList, super.episodesList});
+  final requests = <String, List<Completer<media.Item?>>>{};
+
+  @override
+  Future<media.Item?> item(String id) {
+    if (id == 'show1') return super.item(id);
+    final request = Completer<media.Item?>();
+    (requests[id] ??= []).add(request);
+    return request.future;
+  }
 }
 
 void main() {
@@ -334,6 +350,75 @@ void main() {
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(milliseconds: 400));
+    });
+
+    testWidgets('Season keeps the track and format pills until the next episode\'s details arrive', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      media.Item episode(int n) => media.Item(id: 'ep$n', kind: media.Kind.episode, title: 'Part $n', number: n);
+      media.Item full(int n, String language) => media.Item(
+            id: 'ep$n',
+            kind: media.Kind.episode,
+            title: 'Part $n',
+            number: n,
+            versions: [
+              media.Version(
+                id: 'v$n',
+                thumbs: false,
+                resolution: '4k',
+                audio: [
+                  media.AudioStream(id: 1, selected: true, language: language, codec: 'eac3', channels: '5.1'),
+                  const media.AudioStream(id: 2, selected: false, language: 'fr', codec: 'eac3', channels: '5.1'),
+                ],
+              ),
+            ],
+          );
+      final provider = _SlowProvider(
+        seasonsList: [media.Item(id: 's1', kind: media.Kind.season, title: 'Season 1', number: 1)],
+        episodesList: [for (var n = 1; n <= 3; n++) episode(n)],
+      );
+      session.setProvider(provider);
+      addTearDown(() => session.setProvider(null));
+      List<String?> pills() => tester.widgetList<Chip>(find.byType(Chip)).map((c) => c.value).toList();
+
+      await tester.pumpWidget(_wrap(const Season(show: 'show1', season: 's1')));
+      nav.setScope('main', fresh: true);
+      await tester.pumpAndSettle();
+      expect(pills(), isEmpty);
+      provider.requests['ep1']!.single.complete(full(1, 'en'));
+      await tester.pumpAndSettle();
+      expect(pills(), [startsWith('English')]);
+      expect(find.text('4K'), findsOneWidget);
+
+      // The next episode shows, but its details are still on the way.
+      expect(nav.move(Direction.right), isTrue);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(provider.requests['ep2'], hasLength(1));
+      expect(pills(), [startsWith('English')]);
+      expect(find.text('4K'), findsOneWidget);
+      await tester.widget<Chip>(find.byType(Chip)).onSelect();
+      await tester.pumpAndSettle();
+      expect(find.text('French'), findsNothing);
+
+      provider.requests['ep2']!.single.complete(full(2, 'de'));
+      await tester.pumpAndSettle();
+      expect(pills(), [startsWith('German')]);
+      await tester.widget<Chip>(find.byType(Chip)).onSelect();
+      await tester.pumpAndSettle();
+      expect(find.text('French'), findsOneWidget);
+      nav.back();
+      await tester.pumpAndSettle();
+
+      // An episode whose details fail to load shows no other episode's pills.
+      expect(nav.move(Direction.right), isTrue);
+      await tester.pump(const Duration(milliseconds: 400));
+      provider.requests['ep3']!.single.completeError(StateError('boom'));
+      await tester.pumpAndSettle();
+      expect(pills(), isEmpty);
+      expect(find.text('4K'), findsNothing);
+
+      await tester.pumpWidget(const SizedBox());
     });
   });
 }
