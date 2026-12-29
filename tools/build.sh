@@ -25,7 +25,7 @@ cd "$(dirname "$0")/.."
 APP=${1:-oriel}
 MODE=${2:-release}
 # The oldest display add-on the apps run on; tools/release.sh reads it too.
-DISPLAY_VERSION=0.1.4
+DISPLAY_VERSION=0.1.6
 [[ -f apps/$APP/addon/addon.xml ]] || { echo "unknown app: $APP; pass a folder in apps/" >&2; exit 2; }
 ID=script.oriel.$APP
 VERSION=$(sed -n 's/^version: *//p' pubspec.yaml)
