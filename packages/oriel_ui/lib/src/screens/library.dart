@@ -343,6 +343,7 @@ class _TitlesState extends State<_Titles> {
         child: Grid(
           listKey: '${widget.section}/${_queryKey(query)}',
           load: (start, size) => session.provider.titles(widget.section, query, PageRange(start, size)),
+          showRating: query.sort == Sort.rating,
           onSelect: open,
           onTotal: (n) => setState(() => total = n),
           onPending: (p) => setState(() => pending = p),

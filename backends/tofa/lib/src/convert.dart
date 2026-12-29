@@ -77,10 +77,15 @@ Kind _kindOf(Object? mediaType) => switch (mediaType) {
       _ => Kind.other,
     };
 
-double? _ratingOf(Json j) {
-  final raw = (j['imdb_rating'] ?? j['rating']) as num?;
-  if (raw == null || raw <= 0) return null;
-  return (raw * 10).round() / 10;
+/// A title's IMDb score, and Tofa's audience score out of 100, which its rating
+/// sort goes by. `rating` is an open-ended popularity figure, such as 148.2.
+List<Rating> _ratingsOf(Json j) {
+  final imdb = (j['imdb_rating'] as num?)?.toDouble();
+  final audience = (j['tofa_audience_rating'] as num?)?.toDouble();
+  return [
+    if (imdb != null && imdb > 0) Rating((imdb * 10).round() / 10, source: RatingSource.imdb, percent: false),
+    if (audience != null && audience > 0) Rating(audience / 10, source: RatingSource.star, percent: true),
+  ];
 }
 
 String? _resolutionOf(int? width, int? height, Object? label) {
@@ -337,7 +342,7 @@ Item item(Json j, {String? library, Map<String, Json> progressByFile = const {}}
     tagline: detail ? _text(j['tagline']) : null,
     studio: (j['studios'] as List?)?.whereType<String>().firstOrNull,
     ageRating: parseAgeRating(_text(j['content_rating'])),
-    audienceRating: _ratingOf(j),
+    ratings: _ratingsOf(j),
     duration: duration,
     position: position != null && position > 0 ? position : null,
     plays: plays,
@@ -373,7 +378,7 @@ Item continueItem(Json j) {
       released: _day(j['air_date']),
       summary: _text(j['overview']) ?? _text(j['series_overview']),
       ageRating: parseAgeRating(_text(j['content_rating'])),
-      audienceRating: _ratingOf(j),
+      // The scores here are the show's; Tofa has none for episodes.
       duration: duration,
       position: pos != null && pos > 0 ? pos : null,
       plays: 0,
@@ -395,7 +400,7 @@ Item continueItem(Json j) {
     released: _day(j['air_date']),
     summary: _text(j['overview']),
     ageRating: parseAgeRating(_text(j['content_rating'])),
-    audienceRating: _ratingOf(j),
+    ratings: _ratingsOf(j),
     duration: duration,
     position: pos != null && pos > 0 ? pos : null,
     plays: 0,
@@ -525,7 +530,7 @@ Item watchlistItem(Json w) {
     year: jsonInt(w['year']),
     summary: _text(w['overview']),
     ageRating: parseAgeRating(_text(w['content_rating'])),
-    audienceRating: _ratingOf(w),
+    ratings: _ratingsOf(w),
     duration: _minutes(w['runtime_minutes']),
     genres: genres.isEmpty ? null : genres,
     guid: guid,
@@ -549,7 +554,7 @@ Item? ownedDiscoveryItem(Json d) {
     year: _yearOf(d['release_date'] ?? d['first_air_date'], d['year']),
     released: _day(d['release_date'] ?? d['first_air_date']),
     summary: _text(d['overview']),
-    audienceRating: _ratingOf(d),
+    ratings: _ratingsOf(d),
     guid: tmdbGuid(mediaType, d['tmdb_id'] ?? d['id']),
     art: Artwork(
       image: art(d['poster_path'] ?? d['poster_url']),
@@ -574,7 +579,7 @@ Item discoveryDetailItem(String guid, String mediaType, Json d) {
     summary: _text(d['overview']),
     tagline: _text(d['tagline']),
     ageRating: parseAgeRating(_text(d['content_rating'])),
-    audienceRating: _ratingOf(d),
+    ratings: _ratingsOf(d),
     duration: _minutes(d['runtime'] ?? d['runtime_minutes']),
     genres: genres.isEmpty ? null : genres,
     guid: guid,

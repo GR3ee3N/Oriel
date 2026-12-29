@@ -45,7 +45,6 @@ Item item(Json j, [String? library]) {
     if (total != null) episodes = Episodes(total, (total - (jsonInt(user?['UnplayedItemCount']) ?? total)).clamp(0, total));
   }
   final people = j['People'] == null ? null : jsonList(j['People']);
-  final rating = (j['CommunityRating'] as num?)?.toDouble();
   final id = j['Id'] as String;
   return Item(
     id: id,
@@ -61,7 +60,7 @@ Item item(Json j, [String? library]) {
     tagline: (j['Taglines'] as List?)?.firstOrNull as String?,
     studio: ((j['Studios'] as List?)?.firstOrNull as Map?)?['Name'] as String?,
     ageRating: parseAgeRating(j['OfficialRating'] as String?),
-    audienceRating: rating != null && rating != 0 ? (rating * 10).round() / 10 : null,
+    ratings: _ratings(j),
     duration: _ms(j['RunTimeTicks']),
     position: _ms(user?['PlaybackPositionTicks']),
     plays: user == null ? null : (user['Played'] == true ? ((jsonInt(user['PlayCount']) ?? 0) < 1 ? 1 : jsonInt(user['PlayCount'])) : 0),
@@ -87,6 +86,15 @@ Item item(Json j, [String? library]) {
               Chapter(title: c['Name'] as String?, start: _ms(c['StartPositionTicks']) ?? 0, image: c['ImageTag'] != null ? ArtRef('$id/Chapter/$i/${c['ImageTag']}') : null),
           ],
   );
+}
+
+List<Rating> _ratings(Json j) {
+  final critic = (j['CriticRating'] as num?)?.toDouble();
+  final community = (j['CommunityRating'] as num?)?.toDouble();
+  return [
+    if (critic != null && critic > 0) Rating(critic / 10, source: critic >= 60 ? RatingSource.rottenFresh : RatingSource.rottenRotten, percent: true),
+    if (community != null && community > 0) Rating((community * 10).round() / 10, source: RatingSource.star, percent: false),
+  ];
 }
 
 Artwork _artwork(Json j) {

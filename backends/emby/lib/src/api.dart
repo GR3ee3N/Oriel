@@ -10,7 +10,7 @@ import 'package:oriel_media/oriel_media.dart';
 import 'client.dart';
 
 /// Fields for tiles & rows, which Emby leaves out unless asked.
-const list = 'ChildCount,RecursiveItemCount,Overview,Genres,Taglines,ProductionYear,PremiereDate,CommunityRating,OfficialRating';
+const list = 'ChildCount,RecursiveItemCount,Overview,Genres,Taglines,ProductionYear,PremiereDate,CommunityRating,CriticRating,OfficialRating';
 
 /// Cache a composite result under [key] in [server]'s reply cache.
 Future<T> cached<T>(Server server, String key, Future<T> Function() load) => server.cache.cached(key, load);

@@ -173,6 +173,39 @@ class AgeRating {
   final String value;
 }
 
+/// Third-party rating source and icon.
+enum RatingSource {
+  imdb,
+  rottenCertified,
+  rottenFresh,
+  rottenRotten,
+  rottenAudienceFresh,
+  rottenAudienceSpilled,
+  tmdb,
+  tvdb,
+  star,
+}
+
+/// A critic or audience score on a 0–10 scale, with its source icon and display unit.
+class Rating {
+  const Rating(this.value, {this.source = RatingSource.star, bool? percent})
+      : percent = percent ?? (source != RatingSource.imdb && source != RatingSource.star);
+
+  /// Score out of 10 (e.g. 8.4 for 8.4/10 or 84%).
+  final double value;
+  final RatingSource source;
+
+  /// True to format as a percentage (e.g. "84%"), false for one decimal out of 10 (e.g. "8.4").
+  final bool percent;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Rating && other.value == value && other.source == source && other.percent == percent;
+
+  @override
+  int get hashCode => Object.hash(value, source, percent);
+}
+
 class Ref {
   const Ref(this.id, {this.title, this.number});
   final String id;
@@ -201,7 +234,7 @@ class Item {
     this.tagline,
     this.studio,
     this.ageRating,
-    this.audienceRating,
+    this.ratings = const [],
     this.duration,
     this.position,
     this.plays,
@@ -244,8 +277,9 @@ class Item {
   final String? studio;
   final AgeRating? ageRating;
 
-  /// Audience score out of 10.
-  final double? audienceRating;
+  /// Critic and audience scores, in display order. The score [Sort.rating] goes
+  /// by comes last.
+  final List<Rating> ratings;
   final int? duration;
 
   /// Resume position.
@@ -313,7 +347,7 @@ class Item {
         tagline: tagline,
         studio: studio,
         ageRating: ageRating,
-        audienceRating: audienceRating,
+        ratings: ratings,
         duration: duration ?? this.duration,
         position: progress == null ? position : progress.position,
         plays: progress?.plays ?? plays,

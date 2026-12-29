@@ -39,6 +39,16 @@ String remaining(Item item) {
 
 String seasonCount(Item item) => (item.count ?? 0) > 0 ? t('count.seasons', {'n': item.count!}) : '';
 
+/// Format a critic or audience rating: "84%" for percentage sources, "8.4" for /10 sources.
+String ratingText(Rating rating) {
+  if (rating.value <= 0) return '';
+  if (rating.percent) {
+    final pct = (rating.value * 10).round();
+    return pct > 0 ? '$pct%' : '';
+  }
+  return rating.value.toStringAsFixed(1);
+}
+
 final _isoDate = RegExp(r'^(\d{4})-(\d{2})-(\d{2})');
 
 /// A YYYY-MM-DD date as "6 Nov 2021"; blank when absent or malformed.

@@ -363,11 +363,10 @@ void main() {
       expect(closed, 1);
     });
 
-    testWidgets('MetaLine renders typed String parts, accent, and trailing widget', (tester) async {
+    testWidgets('MetaLine renders typed String parts and accent', (tester) async {
       await tester.pumpWidget(_wrap(const MetaLine(Meta(
         ['2016', '', '1h 56m', 'PG-13'],
-        '8.2',
-        Text('WATCHED'),
+        accent: '8.2',
       ))));
       await tester.pump();
       final rich = tester.widget<Text>(find.byWidgetPredicate((w) => w is Text && w.textSpan != null));
@@ -376,7 +375,8 @@ void main() {
       expect(plain, contains('1h 56m'));
       expect(plain, contains('PG-13'));
       expect(plain, contains('8.2'));
-      expect(find.text('WATCHED'), findsOneWidget);
+      // A dot before every value but the first.
+      expect(find.text('·'), findsNWidgets(3));
     });
   });
 }

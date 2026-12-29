@@ -24,7 +24,6 @@ import '../spoilers.dart';
 import '../theme.dart';
 import '../widgets/backdrop.dart';
 import '../widgets/controls.dart';
-import '../widgets/icon.dart';
 import '../widgets/image.dart';
 import '../widgets/info.dart';
 import '../widgets/item_actions.dart';
@@ -303,8 +302,8 @@ class _SeasonState extends State<Season> {
         if (_tabbed) _tabs(scrolled, move),
         Positioned(
           left: D.detailX,
+          right: D.safeX,
           top: top,
-          width: 1000,
           child: AnimatedOpacity(
             opacity: scrolled ? 0 : 1,
             duration: move,
@@ -428,12 +427,7 @@ class _SeasonState extends State<Season> {
   List<Widget> _details(BuildContext context, Item e) {
     final f = full?.value;
     final badgeList = f != null && f.id == e.id ? badges(f) : const <String>[];
-    final a = AppTheme.of(context).accent;
-    final seen = Row(mainAxisSize: MainAxisSize.min, children: [
-      OrielIcon('check', size: 22, color: a, strokeWidth: 3),
-      const SizedBox(width: 6),
-      OrielText(t('episode.watched'), style: inter(T.meta, weight: FontWeight.w600, color: a)),
-    ]);
+    final ratings = f != null && f.id == e.id && f.ratings.isNotEmpty ? f.ratings : e.ratings;
     final summary = clean(episodeText(e, e.summary));
     return [
       Padding(
@@ -445,7 +439,7 @@ class _SeasonState extends State<Season> {
         child: SizedBox(
           height: 34,
           child: Row(children: [
-            Flexible(child: MetaLine(Meta([episodeCode(e), airDate(e.released), duration(e.duration)], remaining(e), isWatched(e) ? seen : null))),
+            Flexible(child: MetaLine(Meta([episodeCode(e), airDate(e.released), duration(e.duration)], ratings: ratings, accent: remaining(e)))),
             if (badgeList.isNotEmpty) Padding(padding: const EdgeInsets.only(left: 18), child: Badges(badgeList, late: true)),
           ]),
         ),

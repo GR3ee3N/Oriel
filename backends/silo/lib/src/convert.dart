@@ -39,7 +39,6 @@ Item item(Json j, [String? library]) {
   final user = j['user_state'] as Json?;
   final detail = j.containsKey('versions');
   final rollup = detail ? j['user_data'] as Json? : null;
-  final rating = (j['rating_imdb'] ?? j['rating_tmdb']) as num?;
   var plays = user == null ? null : (user['played'] == true ? 1 : 0);
   var position = _ms(j['position_seconds']);
   Episodes? episodes;
@@ -76,7 +75,7 @@ Item item(Json j, [String? library]) {
     tagline: detail ? j['tagline'] as String? : null,
     studio: (j['studios'] as List?)?.firstOrNull as String?,
     ageRating: parseAgeRating(j['content_rating'] as String?),
-    audienceRating: rating != null && rating != 0 ? (rating * 10).round() / 10 : null,
+    ratings: _ratings(j),
     duration: duration,
     position: position,
     plays: plays,
@@ -135,6 +134,14 @@ Marker? _marker(MarkerKind kind, Object? m, int duration) {
   if (start == null || end == null || end <= start) return null;
   final endMs = (end * 1000).round();
   return Marker(kind, (start * 1000).round(), endMs, isFinal: kind == MarkerKind.credits && duration > 0 && endMs >= duration - 5000);
+}
+
+List<Rating> _ratings(Json j) {
+  final imdb = (j['rating_imdb'] as num?)?.toDouble();
+  if (imdb != null && imdb > 0) return [Rating((imdb * 10).round() / 10, source: RatingSource.imdb, percent: false)];
+  final tmdb = (j['rating_tmdb'] as num?)?.toDouble();
+  if (tmdb != null && (tmdb * 10).round() > 0) return [Rating(tmdb, source: RatingSource.tmdb, percent: true)];
+  return const [];
 }
 
 LazyCorners? _lazyCorners(Object? hash) => hash is String && hash.isNotEmpty ? LazyCorners(() => corners(hash)) : null;
@@ -197,6 +204,7 @@ Item episode(Json e, Item parent) {
     number: jsonInt(e['episode_number']),
     released: e['air_date'] as String?,
     summary: e['overview'] as String?,
+    ratings: _ratings(e),
     duration: _minutes(e['runtime']) ?? _ms(user?['duration_seconds']),
     position: user != null && user['played'] != true ? _ms(user['position_seconds']) : null,
     plays: user == null ? null : (user['played'] == true ? 1 : 0),

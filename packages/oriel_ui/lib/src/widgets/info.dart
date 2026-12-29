@@ -12,6 +12,7 @@ import '../session.dart';
 import '../spoilers.dart';
 import '../theme.dart';
 import 'image.dart';
+import 'rating.dart';
 import 'text.dart';
 
 const _logoW = 720, _logoH = 240;
@@ -30,39 +31,37 @@ Future<ImageSource?> logoReady(Item? item, [int wait = 500]) async {
   return within(preload(source).then((_) => source), wait);
 }
 
-/// Nonempty metadata values separated by dots, with an optional trailing widget
-/// and accent value at the end.
+/// Nonempty metadata values separated by dots, with optional ratings and
+/// accent value at the end.
 class Meta {
-  const Meta(this.parts, [this.accent, this.trailing]);
+  const Meta(this.parts, {this.shorten, this.ratings = const [], this.accent});
 
   /// Text segments; empty strings are left out.
   final List<String> parts;
-  final String? accent;
-  final Widget? trailing;
 
-  List<String> get shown => [
-        for (final p in parts)
-          if (p.isNotEmpty) p,
-      ];
+  /// Index in [parts] of the segment to cut when the line is too long, such
+  /// as an episode's title. Without one, the end of the line is cut.
+  final int? shorten;
+  final List<Rating> ratings;
+  final String? accent;
 }
 
 /// Episode code, title and duration; season title, episode count and the
-/// show's year; or year, duration or season count and ratings.
-Meta metaFor(Item item, [bool showRemaining = true]) {
+/// show's year; or year, duration or season count, with ratings when present.
+Meta metaFor(Item item, [bool showRemaining = true, List<Rating>? ratings]) {
   final left = showRemaining ? remaining(item) : null;
-  if (item.kind == Kind.episode) return Meta([episodeCode(item), clean(episodeTitle(item)), duration(item.duration)], left);
+  final r = ratings ?? item.ratings;
+  if (item.kind == Kind.episode) return Meta([episodeCode(item), clean(episodeTitle(item)), duration(item.duration)], shorten: 1, ratings: r, accent: left);
   if (item.kind == Kind.season) {
     final total = item.episodes?.total ?? 0;
-    return Meta([clean(item.title), if (total > 0) t('count.episodes', {'n': total}), if (item.showYear case final y? when y != 0) '$y'], left);
+    return Meta([clean(item.title), if (total > 0) t('count.episodes', {'n': total}), if (item.showYear case final y? when y != 0) '$y'], ratings: r, accent: left);
   }
   final length = item.kind == Kind.show ? seasonCount(item) : duration(item.duration);
-  final rating = item.audienceRating;
   return Meta([
     if (item.year case final y? when y != 0) '$y',
     length,
     ageRatingLabel(item.ageRating),
-    if (rating != null && rating > 0) '★ ${rating.toStringAsFixed(1)}',
-  ], left);
+  ], ratings: r, accent: left);
 }
 
 class MetaLine extends StatelessWidget {
@@ -71,38 +70,48 @@ class MetaLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final parts = meta.shown;
     final style = inter(T.meta, color: C.ink2);
-    final dot = inter(T.meta, color: C.ink3);
     final accent = meta.accent;
-    final trailing = meta.trailing;
-    final spans = <InlineSpan>[
-      for (final (i, p) in parts.indexed) ...[
-        if (i > 0)
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: OrielText('·', style: dot)),
-          ),
-        TextSpan(text: p, style: TextFonts.resolve(context, p, style)),
-      ],
-      if (trailing != null) ...[
-        if (parts.isNotEmpty)
-          WidgetSpan(
-            alignment: PlaceholderAlignment.middle,
-            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: OrielText('·', style: dot)),
-          ),
-        WidgetSpan(alignment: PlaceholderAlignment.middle, child: trailing),
-      ],
-      if (accent != null && accent.isNotEmpty) ...[
-        if (parts.isNotEmpty || trailing != null) const WidgetSpan(child: SizedBox(width: 28)),
-        TextSpan(text: accent, style: TextFonts.resolve(context, accent, inter(T.meta, weight: FontWeight.w600, color: AppTheme.of(context).accent))),
-      ],
-    ];
-    return Text.rich(
-      TextSpan(style: style, children: spans),
-      maxLines: 1,
-      softWrap: false,
-      overflow: TextOverflow.ellipsis,
+    final spans = <InlineSpan>[];
+    void add(InlineSpan span) {
+      if (spans.isNotEmpty) {
+        spans.add(WidgetSpan(
+          alignment: PlaceholderAlignment.middle,
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: OrielText('·', style: inter(T.meta, color: C.ink3))),
+        ));
+      }
+      spans.add(span);
+    }
+
+    var cut = 0;
+    for (final (i, p) in meta.parts.indexed) {
+      if (p.isEmpty) continue;
+      add(TextSpan(text: p, style: TextFonts.resolve(context, p, style)));
+      if (i == meta.shorten) cut = spans.length;
+    }
+    if (meta.ratings.any((r) => ratingText(r).isNotEmpty)) add(WidgetSpan(alignment: PlaceholderAlignment.middle, child: RatingsRow(meta.ratings)));
+    if (accent != null && accent.isNotEmpty) {
+      add(TextSpan(text: accent, style: TextFonts.resolve(context, accent, inter(T.meta, weight: FontWeight.w600, color: AppTheme.of(context).accent))));
+    }
+
+    Widget line(List<InlineSpan> spans) => Text.rich(
+          TextSpan(style: style, children: spans),
+          maxLines: 1,
+          softWrap: false,
+          overflow: TextOverflow.ellipsis,
+        );
+    if (cut == 0 || cut == spans.length) return line(spans);
+    // What follows the shortened segment keeps its full width.
+    return LayoutBuilder(
+      builder: (context, box) => Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Flexible(child: line(spans.sublist(0, cut))),
+          ConstrainedBox(constraints: BoxConstraints(maxWidth: box.maxWidth), child: line(spans.sublist(cut))),
+        ],
+      ),
     );
   }
 }

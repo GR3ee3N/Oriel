@@ -11,6 +11,7 @@ import '../spoilers.dart';
 import '../theme.dart';
 import 'image.dart';
 import 'icon.dart';
+import 'rating.dart';
 import 'text.dart';
 
 enum TileShape { poster, wide }
@@ -93,6 +94,7 @@ class Tile extends StatelessWidget {
     this.entry,
     this.autofocus = false,
     this.lines,
+    this.showRating = false,
     this.dim = false,
     this.onFocus,
     required this.onSelect,
@@ -111,6 +113,10 @@ class Tile extends StatelessWidget {
 
   /// Override the default title/year or show/episode caption pair.
   final (String, String)? Function(Item item)? lines;
+
+  /// Show the item's ratings in place of the subtitle line when present, led by
+  /// the one a library sorted by rating goes by.
+  final bool showRating;
 
   /// Dim the artwork, e.g. for a Watchlist title the server doesn't have.
   final bool dim;
@@ -161,7 +167,7 @@ class Tile extends StatelessWidget {
             child: Ring(on: focused, radius: D.rCard, child: card),
           ),
           const SizedBox(height: 16),
-          if (lines == null) _placeholder() else _caption(lines, focused),
+          if (lines == null) _placeholder() else _caption(item!, lines, focused),
         ]),
       ),
     );
@@ -201,15 +207,32 @@ class Tile extends StatelessWidget {
     ]);
   }
 
-  Widget _caption((String, String) lines, bool focused) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        OrielText(lines.$1,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            softWrap: false,
-            style: inter(shape == TileShape.poster ? T.caption : T.meta, weight: FontWeight.w600, height: 1.3, color: focused ? C.ink : C.ink2)),
-        const SizedBox(height: 2),
-        OrielText(lines.$2, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.caption, height: 1.35, color: focused ? C.ink2 : C.ink3)),
-      ]);
+  Widget _caption(Item item, (String, String) lines, bool focused) {
+    final subColor = focused ? C.ink2 : C.ink3;
+    final hasRatings = showRating && item.ratings.any((r) => ratingText(r).isNotEmpty);
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      OrielText(lines.$1,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          softWrap: false,
+          style: inter(shape == TileShape.poster ? T.caption : T.meta, weight: FontWeight.w600, height: 1.3, color: focused ? C.ink : C.ink2)),
+      const SizedBox(height: 2),
+      if (hasRatings)
+        SizedBox(
+          height: T.caption * 1.35,
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const NeverScrollableScrollPhysics(),
+              child: RatingsRow(item.ratings.reversed.toList(), fontSize: T.caption, iconSize: 20, color: subColor, itemGap: 12, iconGap: 5),
+            ),
+          ),
+        )
+      else
+        OrielText(lines.$2, maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.caption, height: 1.35, color: subColor)),
+    ]);
+  }
 
   Widget _placeholder() {
     final big = shape == TileShape.poster ? T.caption : T.meta;

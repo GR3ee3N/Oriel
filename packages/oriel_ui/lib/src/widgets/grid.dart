@@ -49,6 +49,7 @@ class Grid extends StatefulWidget {
     this.empty,
     this.dim,
     this.lines,
+    this.showRating = false,
   });
 
   /// Load `size` items at offset `start`.
@@ -71,6 +72,9 @@ class Grid extends StatefulWidget {
 
   /// Caption override, as for Tile.
   final (String, String)? Function(Item item)? lines;
+
+  /// Show ratings on tiles instead of the default subtitle.
+  final bool showRating;
 
   @override
   State<Grid> createState() => _GridState();
@@ -119,7 +123,7 @@ class _GridState extends State<Grid> with SingleTickerProviderStateMixin {
       if (identical(old.controller?._jump, _jump)) old.controller?._jump = null;
       widget.controller?._jump = _jump;
     }
-    if (old.listKey != widget.listKey || old.lines != widget.lines) _cells.clear();
+    if (old.listKey != widget.listKey || old.lines != widget.lines || old.showRating != widget.showRating) _cells.clear();
     if (old.listKey != widget.listKey) {
       final gen = ++generation;
       pages = {};
@@ -344,6 +348,7 @@ class _GridState extends State<Grid> with SingleTickerProviderStateMixin {
       autofocus: index == 0,
       dim: dimmed,
       lines: widget.lines,
+      showRating: widget.showRating,
       onEntry: (e) => _tiles[index] = e,
       onFocus: () {
         last = index;

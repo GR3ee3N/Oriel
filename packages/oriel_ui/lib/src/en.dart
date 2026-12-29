@@ -47,7 +47,6 @@ const Map<String, Object> en = {
   'episode.codeShort': 'S{season}·E{episode}',
   'episode.spoilers': '[Spoilers removed]',
   'episode.number': 'Episode {n}',
-  'episode.watched': 'Watched',
   'date.day': '{day} {month} {year}',
   'date.months': 'Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec',
   'count.seasons': (one: '{n} season', other: '{n} seasons'),

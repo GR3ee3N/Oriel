@@ -119,11 +119,12 @@ class HeroInfo extends StatelessWidget {
         valueListenable: hero,
         builder: (context, h, _) {
           if (h == null) return const SizedBox.shrink();
+          final ratings = h.item.ratings.isNotEmpty ? h.item.ratings : (h.full?.id == h.item.id ? h.full!.ratings : const <Rating>[]);
           return Info(
             item: h.item,
             logo: h.logo,
             title: tileTitle(h.item),
-            meta: metaFor(h.item),
+            meta: metaFor(h.item, true, ratings),
             badges: h.full != null ? badges(h.full) : const [],
             badgesLate: h.late,
             summary: episodeText(h.item, (h.item.summary?.isNotEmpty ?? false) ? h.item.summary : h.full?.summary),

@@ -34,7 +34,7 @@ Item item(Json m) {
     tagline: m['tagline'] as String?,
     studio: m['studio'] as String?,
     ageRating: ageRating(m['contentRating'] as String?),
-    audienceRating: (m['audienceRating'] as num?)?.toDouble(),
+    ratings: _ratings(m),
     duration: jsonInt(m['duration']),
     position: jsonInt(m['viewOffset']),
     plays: jsonInt(m['viewCount']),
@@ -102,6 +102,34 @@ AgeRating? ageRating(String? rating) {
   final slash = rating.indexOf('/');
   if (slash < 0) return AgeRating(rating);
   return AgeRating(rating.substring(slash + 1), rating.substring(0, slash));
+}
+
+RatingSource _ratingSource(String? image) => switch (image?.trim()) {
+      'imdb://image.rating' => RatingSource.imdb,
+      'rottentomatoes://image.rating.certified' => RatingSource.rottenCertified,
+      'rottentomatoes://image.rating.ripe' => RatingSource.rottenFresh,
+      'rottentomatoes://image.rating.rotten' => RatingSource.rottenRotten,
+      'rottentomatoes://image.rating.upright' => RatingSource.rottenAudienceFresh,
+      'rottentomatoes://image.rating.spilled' => RatingSource.rottenAudienceSpilled,
+      'themoviedb://image.rating' => RatingSource.tmdb,
+      'thetvdb://image.rating' => RatingSource.tvdb,
+      _ => RatingSource.star,
+    };
+
+List<Rating> _ratings(Json m) {
+  final out = <Rating>[];
+  void add(Object? raw, Object? image) {
+    final v = (raw as num?)?.toDouble();
+    if (v == null || v <= 0) return;
+    final source = _ratingSource(image as String?);
+    final percent = source != RatingSource.imdb;
+    if (percent && (v * 10).round() <= 0) return;
+    out.add(Rating(v, source: source, percent: percent));
+  }
+
+  add(m['rating'], m['ratingImage']);
+  add(m['audienceRating'], m['audienceRatingImage']);
+  return out;
 }
 
 /// A tag's id is the value of its library filter, e.g. 1234 in 'collection=1234'.

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -28,6 +29,7 @@ import 'package:oriel_ui/src/spoilers.dart';
 import 'package:oriel_ui/src/theme.dart';
 import 'package:oriel_ui/src/widgets/controls.dart';
 import 'package:oriel_ui/src/widgets/dialog.dart';
+import 'package:oriel_ui/src/widgets/info.dart';
 import 'package:oriel_ui/src/widgets/row.dart';
 import 'package:oriel_ui/src/widgets/status.dart';
 
@@ -36,15 +38,23 @@ class _ShowProvider extends Fake implements media.Provider {
     required this.showItem,
     required this.seasonsList,
     required this.episodesBySeason,
+    this.details = const {},
     this.failTargetItem = false,
   });
 
   media.Item showItem;
   List<media.Item> seasonsList;
   Map<String, List<media.Item>> episodesBySeason;
+  Map<String, media.Item> details;
   bool failTargetItem;
   final itemCalls = <String, int>{};
   final childrenCalls = <String, int>{};
+
+  @override
+  media.ServerInfo get server => const media.ServerInfo(id: 's1', name: 'Home', address: 'http://127.0.0.1:8096', local: true);
+
+  @override
+  media.Features get features => const media.Features(savedTracks: false, hdrFilter: false, collections: false);
 
   @override
   media.Watchlist? get watchlist => null;
@@ -57,7 +67,7 @@ class _ShowProvider extends Fake implements media.Provider {
     itemCalls[id] = (itemCalls[id] ?? 0) + 1;
     if (id == showItem.id) return showItem;
     if (failTargetItem) throw StateError('boom');
-    return null;
+    return details[id];
   }
 
   @override
@@ -368,6 +378,63 @@ void main() {
       Rect button(String icon) => tester.getRect(find.byWidgetPredicate((w) => w is Button && w.icon == icon));
       final play = button('play'), check = button('check'), more = button('more');
       expect(check.left - play.right, more.left - check.right);
+
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('Season shows a watched episode\'s ratings, time left and formats in full', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1920, 1080));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.runAsync(() async {
+        final font = File('packages/oriel_ui/fonts/InterVariable.ttf').readAsBytesSync();
+        await (FontLoader('packages/oriel_ui/Inter')..addFont(Future.value(ByteData.sublistView(font)))).load();
+        // The engine announces the font afterwards, which schedules a frame.
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      });
+      await tester.pump();
+
+      final ep = media.Item(
+        id: 'ep1',
+        kind: media.Kind.episode,
+        title: 'Pilot',
+        season: const media.Ref('s1', number: 1),
+        number: 1,
+        released: '2026-10-13',
+        duration: 3180000,
+        position: 600000,
+        plays: 1,
+        ratings: const [
+          media.Rating(9.1, source: media.RatingSource.rottenCertified, percent: true),
+          media.Rating(8.5, source: media.RatingSource.rottenAudienceFresh, percent: true),
+          media.Rating(8.4, source: media.RatingSource.imdb),
+          media.Rating(7, source: media.RatingSource.tmdb, percent: true),
+        ],
+        versions: const [
+          media.Version(
+            id: 'v1',
+            thumbs: false,
+            resolution: '4k',
+            video: media.VideoStream(range: media.Range.dv, dvProfile: 8, dvCompat: 1),
+            sound: media.Sound(codec: 'truehd', channels: '7.1', atmos: true),
+          ),
+        ],
+      );
+      session.setProvider(_ShowProvider(
+        showItem: media.Item(id: 'show1', kind: media.Kind.show, title: 'Show'),
+        seasonsList: [media.Item(id: 's1', kind: media.Kind.season, title: 'Season 1', number: 1)],
+        episodesBySeason: {'s1': [ep]},
+        details: {'ep1': ep},
+      ));
+      addTearDown(() => session.setProvider(null));
+
+      await tester.pumpWidget(_wrap(const Season(show: 'show1', season: 's1')));
+      await tester.pumpAndSettle();
+
+      final line = tester.renderObject<RenderParagraph>(
+          find.descendant(of: find.byType(MetaLine), matching: find.byWidgetPredicate((w) => w is RichText && w.text.toPlainText().contains('min left'))));
+      expect(line.didExceedMaxLines, isFalse);
+      expect(tester.getRect(find.byType(Badges)).right, lessThanOrEqualTo(1920 - D.safeX));
+      expect(find.text('Watched'), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
     });
