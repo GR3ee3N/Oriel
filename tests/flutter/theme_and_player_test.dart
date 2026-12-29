@@ -64,6 +64,8 @@ void main() {
   });
 
   test('PlayerController manages intro and credits prompts without re-entry', () {
+    prefs.load({'upNextWhen': 'finalCredits'});
+    addTearDown(() => prefs.load({}));
     final controller = PlayerController();
     addTearDown(controller.dispose);
     final ep1 = Item(id: 'ep1', kind: Kind.episode, title: 'Pilot', duration: 600000);
@@ -114,7 +116,7 @@ void main() {
     controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 12, duration: 600));
     expect(controller.prompt.value, Prompt.intro);
 
-    // Enters final credits (default Show Up Next: During final credits) -> opens Post-Play PiP.
+    // Enters final credits (Show Up Next: During final credits) -> opens Post-Play PiP.
     controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 545, duration: 600));
     expect(controller.prompt.value, isNull);
     expect(controller.postPlay.value, isNotNull);

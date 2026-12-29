@@ -149,11 +149,21 @@ void main() {
   });
 
   group('Prefs credits & Up Next mutual exclusion', () {
-    test('defaults match Plex behavior and enforce Immediate <-> During final credits exclusion', () {
+    test('Up next waits for the video to finish by default', () {
+      final p = Prefs(settings: _MemoryStore());
+      addTearDown(p.dispose);
+      expect(p.upNextWhen, UpNextWhen.whenFinished);
+      p.load({});
+      expect(p.upNextWhen, UpNextWhen.whenFinished);
+      p.load({'upNextWhen': 'finalCredits'});
+      expect(p.upNextWhen, UpNextWhen.finalCredits);
+    });
+
+    test('Immediate and During final credits exclude each other', () {
       final p = Prefs(settings: _MemoryStore());
       addTearDown(p.dispose);
       expect(p.skipCredits, CreditsMode.manual);
-      expect(p.upNextWhen, UpNextWhen.finalCredits);
+      p.setUpNextWhen(UpNextWhen.finalCredits);
       expect(p.autoPlay, isTrue);
       expect(p.autoPlayCountdown, 10);
 
@@ -198,13 +208,13 @@ void main() {
         );
 
         // Off: shows nothing.
-        prefs.load({'skipCredits': 'off'});
+        prefs.load({'skipCredits': 'off', 'upNextWhen': 'finalCredits'});
         controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 410, duration: 600));
         expect(controller.prompt.value, isNull);
         expect(controller.postPlay.value, isNull);
 
         // Manually: shows Prompt.credits with no countdown.
-        prefs.load({'skipCredits': 'manual'});
+        prefs.load({'skipCredits': 'manual', 'upNextWhen': 'finalCredits'});
         controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 411, duration: 600));
         expect(controller.prompt.value, Prompt.credits);
         expect(controller.creditsIn.value, isNull);
@@ -212,7 +222,7 @@ void main() {
 
         // Automatically: shows Prompt.credits with 5 s countdown.
         controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 300, duration: 600));
-        prefs.load({'skipCredits': 'auto'});
+        prefs.load({'skipCredits': 'auto', 'upNextWhen': 'finalCredits'});
         controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 405, duration: 600));
         expect(controller.prompt.value, Prompt.credits);
         expect(controller.creditsIn.value, creditsAfter);
@@ -321,6 +331,7 @@ void main() {
     });
 
     test('natural EOF during live Post-Play PiP transitions live -> false without losing Post-Play', () {
+      prefs.load({'upNextWhen': 'finalCredits'});
       const finalCredits = Marker(MarkerKind.credits, 540000, 600000, isFinal: true);
       final controller = PlayerController();
       addTearDown(controller.dispose);
@@ -357,6 +368,7 @@ void main() {
     });
 
     test('clips never open Post-Play during final credits or on EOF', () {
+      prefs.load({'upNextWhen': 'finalCredits'});
       const finalCredits = Marker(MarkerKind.credits, 100000, 120000, isFinal: true);
       final controller = PlayerController();
       addTearDown(controller.dispose);
@@ -369,6 +381,7 @@ void main() {
     });
 
     test('playPostPlayNext during live PiP stops first, then starts the next entry', () async {
+      prefs.load({'upNextWhen': 'finalCredits'});
       const finalCredits = Marker(MarkerKind.credits, 540000, 600000, isFinal: true);
       final fullEp2 = Item(
         id: 'ep2',
@@ -435,6 +448,7 @@ void main() {
 
   group('PostPlay & OSD widgets', () {
     testWidgets('Playback settings explain only changes that affect the other choice', (tester) async {
+      prefs.load({'upNextWhen': 'finalCredits'});
       await tester.binding.setSurfaceSize(const Size(1920, 1080));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 
@@ -524,6 +538,7 @@ void main() {
     });
 
     testWidgets('PlaybackView keeps postplay scope across live -> post-EOF handoff and cancels countdown on arrow', (tester) async {
+      prefs.load({'upNextWhen': 'finalCredits'});
       await tester.binding.setSurfaceSize(const Size(1920, 1080));
       addTearDown(() => tester.binding.setSurfaceSize(null));
 

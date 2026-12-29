@@ -79,7 +79,7 @@ class Prefs with ChangeNotifier {
   bool _autoSkipIntro = false;
 
   CreditsMode _skipCredits = CreditsMode.manual;
-  UpNextWhen _upNextWhen = UpNextWhen.finalCredits;
+  UpNextWhen _upNextWhen = UpNextWhen.whenFinished;
   bool _autoPlay = true;
   int _autoPlayCountdown = 10;
 
@@ -202,7 +202,7 @@ class Prefs with ChangeNotifier {
     _autoSignIn = saved['autoSignIn'] == true;
     _autoSkipIntro = saved['autoSkipIntro'] == true;
     _skipCredits = CreditsMode.values.asNameMap()[saved['skipCredits']] ?? CreditsMode.manual;
-    _upNextWhen = UpNextWhen.values.asNameMap()[saved['upNextWhen']] ?? UpNextWhen.finalCredits;
+    _upNextWhen = UpNextWhen.values.asNameMap()[saved['upNextWhen']] ?? UpNextWhen.whenFinished;
     _autoPlay = saved['autoPlay'] is bool ? saved['autoPlay']! as bool : true;
     final countdown = (saved['autoPlayCountdown'] as num?)?.toInt();
     _autoPlayCountdown = countdown != null && autoPlayCountdowns.contains(countdown) ? countdown : 10;

@@ -135,7 +135,7 @@ void main() {
       a.setAutoSignIn(false);
       a.setAutoSkipIntro(false);
       a.setSkipCredits(CreditsMode.manual);
-      a.setUpNextWhen(UpNextWhen.finalCredits);
+      a.setUpNextWhen(UpNextWhen.whenFinished);
       a.setAutoPlay(true);
       a.setAutoPlayCountdown(10);
       a.setAccent(accents.first.id);
