@@ -17,10 +17,8 @@ import '../i18n.dart';
 import '../keys.dart';
 import '../nav.dart';
 import '../player/playback.dart';
-import '../player/queue.dart';
 import '../player/scrub.dart';
 import '../player/tracks.dart';
-import '../session.dart';
 import '../spoilers.dart';
 import '../theme.dart';
 import '../widgets/controls.dart';
@@ -30,7 +28,6 @@ import '../widgets/info.dart';
 import '../widgets/item_actions.dart';
 import '../widgets/panel.dart';
 import '../widgets/text.dart';
-import '../widgets/tile.dart';
 import 'osd_strip.dart';
 
 enum _OsdMenu { audio, subtitles, quality }
@@ -46,7 +43,7 @@ bool _sameFrame(Frame? a, Frame? b) => switch ((a, b)) {
       _ => false,
     };
 
-/// Hide the controls and dismiss any prompt, including Up next autoplay.
+/// Hide the controls and dismiss any active prompt.
 void osdBack() {
   if (player.prompt.value != null) player.dismissPrompt();
   bridge.send('osd-off', {'back': true});
@@ -293,20 +290,22 @@ class _OsdState extends State<Osd> {
     );
   }
 
-  // The corner card of an unexpanded prompt.
+  // The corner card of an unexpanded prompt (Skip intro or Skip credits).
   Widget _prompt(Playback p) {
     final which = player.prompt.value;
-    final next = which == Prompt.next ? player.nextEntry : null;
+    final isIntro = which == Prompt.intro;
+    final label = isIntro ? t('player.skipIntro') : t('player.skipCredits');
+    final counter = isIntro ? player.introIn : player.creditsIn;
+    final total = isIntro ? introAfter : creditsAfter;
     final playing = appSteady.value.player.state == PlayerState.playing;
     return Positioned(
       right: D.edge,
       bottom: 110,
       child: Column(crossAxisAlignment: CrossAxisAlignment.end, mainAxisSize: MainAxisSize.min, children: [
-        if (next != null) ...[_nextCard(next), const SizedBox(height: 16)],
         Focusable(
           options: FocusOptions(
             autofocus: true,
-            label: which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
+            label: label,
             onSelect: player.acceptPrompt,
             onArrow: (_) {
               _set(() => expanded = true);
@@ -320,126 +319,44 @@ class _OsdState extends State<Osd> {
               clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(color: focused ? AppTheme.of(context).accent : const Color(0xff2a2f3a), borderRadius: BorderRadius.circular(8)),
               child: Stack(alignment: Alignment.center, children: [
-                if (which == Prompt.intro)
-                  Positioned.fill(
-                    child: ValueListenableBuilder<int?>(
-                      valueListenable: player.introIn,
-                      builder: (_, left, _) => left == null
-                          ? const SizedBox.shrink()
-                          : _CountdownFill(
-                              duration: const Duration(seconds: introAfter),
-                              initial: ((introAfter - left) / introAfter).clamp(0.0, 1.0),
-                              playing: playing,
-                              color: _alpha(0.3),
-                            ),
-                    ),
+                Positioned.fill(
+                  child: ValueListenableBuilder<int?>(
+                    valueListenable: counter,
+                    builder: (_, left, _) => left == null
+                        ? const SizedBox.shrink()
+                        : CountdownFill(
+                            key: ValueKey(which),
+                            duration: Duration(seconds: total),
+                            initial: ((total - left) / total).clamp(0.0, 1.0),
+                            playing: playing,
+                            color: _alpha(0.3),
+                          ),
                   ),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 32),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    OrielText(which == Prompt.intro ? t('player.skipIntro') : t('player.playNow'),
-                        style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
-                    if (which == Prompt.intro)
-                      ValueListenableBuilder<int?>(
-                        valueListenable: player.introIn,
-                        builder: (_, left, _) => left == null
-                            ? const SizedBox.shrink()
-                            : Padding(
-                                padding: const EdgeInsets.only(left: 12),
-                                child: OrielText(
-                                  '$left',
-                                  style: inter(T.body, weight: FontWeight.w600, color: (focused ? C.accentText : C.text).withValues(alpha: 0.7), features: tabular),
-                                ),
+                    OrielText(label, style: inter(T.body, weight: FontWeight.w600, color: focused ? C.accentText : C.text)),
+                    ValueListenableBuilder<int?>(
+                      valueListenable: counter,
+                      builder: (_, left, _) => left == null
+                          ? const SizedBox.shrink()
+                          : Padding(
+                              padding: const EdgeInsets.only(left: 12),
+                              child: OrielText(
+                                '$left',
+                                style: inter(T.body, weight: FontWeight.w600, color: (focused ? C.accentText : C.text).withValues(alpha: 0.7), features: tabular),
                               ),
-                      ),
+                            ),
+                    ),
                   ]),
                 ),
               ]),
             ),
           ),
         ),
-        if (which == Prompt.next)
-          ValueListenableBuilder<bool>(
-            valueListenable: player.nextTimed,
-            builder: (_, timed, _) {
-              if (timed) {
-                return Padding(
-                  padding: const EdgeInsets.only(top: 16),
-                  child: Container(
-                    width: 240,
-                    height: 6,
-                    clipBehavior: Clip.antiAlias,
-                    decoration: BoxDecoration(color: _alpha(0.25), borderRadius: BorderRadius.circular(3)),
-                    child: _CountdownFill(
-                      duration: const Duration(seconds: nextAfter),
-                      initial: ((player.nextIn.value ?? nextAfter) / nextAfter).clamp(0.0, 1.0),
-                      playing: playing,
-                      reverse: true,
-                      color: _white,
-                    ),
-                  ),
-                );
-              }
-              return ValueListenableBuilder<double?>(
-                valueListenable: player.nextShare,
-                builder: (_, share, _) => share == null
-                    ? const SizedBox.shrink()
-                    : Padding(
-                        padding: const EdgeInsets.only(top: 16),
-                        child: Container(
-                          width: 240,
-                          height: 6,
-                          clipBehavior: Clip.antiAlias,
-                          decoration: BoxDecoration(color: _alpha(0.25), borderRadius: BorderRadius.circular(3)),
-                          child: TweenAnimationBuilder<double>(
-                            tween: Tween(end: share),
-                            duration: const Duration(seconds: 1),
-                            builder: (_, v, _) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: v.clamp(0, 1), child: const ColoredBox(color: _white)),
-                          ),
-                        ),
-                      ),
-              );
-            },
-          ),
         const SizedBox(height: 16),
         OrielText(t('player.dismiss'), style: inter(19, color: _alpha(0.7))),
-      ]),
-    );
-  }
-
-  Widget _nextCard(QueueEntry next) {
-    final q = player.queue;
-    final n = q != null ? position(q, next.entry) : null;
-    final at = n != null ? t('player.upNextAt', {'n': n, 'total': q!.total}) : t('player.upNext');
-    final path = still(next.item);
-    const blank = SizedBox(width: 320, height: 180, child: ColoredBox(color: Color(0xff2a2f3a)));
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(color: const Color(0xcc000000), borderRadius: BorderRadius.circular(12)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-            width: 320,
-            height: 180,
-            child: path == null ? blank : NetImage(session.provider.image(path, 320, 180, blur: hidden(next.item)), fallback: blank),
-          ),
-        ),
-        const SizedBox(width: 20),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-            OrielText(at, style: inter(19, color: _alpha(0.7))),
-            OrielText(entryTitle(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.body, weight: FontWeight.w700)),
-            OrielText(entryLine(next.item), maxLines: 1, overflow: TextOverflow.ellipsis, softWrap: false, style: inter(T.fsMeta, color: _alpha(0.85))),
-            ValueListenableBuilder<int?>(
-              valueListenable: player.nextIn,
-              builder: (_, left, _) => left == null
-                  ? const SizedBox.shrink()
-                  : Padding(padding: const EdgeInsets.only(top: 6), child: OrielText(t('player.startsIn', {'n': left}), style: inter(19, color: _alpha(0.75)))),
-            ),
-          ]),
-        ),
       ]),
     );
   }
@@ -524,6 +441,7 @@ class _OsdState extends State<Osd> {
               Row(children: [
                 _action(paused ? 'osdPlay' : 'osdPause', paused ? t('player.play') : t('player.pause'), () => bridge.send('set-paused', {'paused': !paused}), autofocus: true),
                 if (player.prompt.value == Prompt.intro) ...[const SizedBox(width: 14), _action('osdSkip', t('player.skipIntro'), player.acceptPrompt, named: true)],
+                if (player.prompt.value == Prompt.credits) ...[const SizedBox(width: 14), _action('osdSkip', t('player.skipCredits'), player.acceptPrompt, named: true)],
                 if (player.nextEntry != null) ...[const SizedBox(width: 14), _action('osdNext', t('player.next'), player.playNextNow)],
                 const Spacer(),
                 if (p.audio.length > 1) ...[
@@ -681,62 +599,6 @@ class _OsdState extends State<Osd> {
             ),
           );
         },
-      );
-}
-
-/// A countdown fill bar driven by an [AnimationController], paused with playback.
-class _CountdownFill extends StatefulWidget {
-  const _CountdownFill({required this.duration, required this.playing, required this.color, this.reverse = false, this.initial});
-  final Duration duration;
-  final bool playing;
-  final Color color;
-  final bool reverse;
-  final double? initial;
-
-  @override
-  State<_CountdownFill> createState() => _CountdownFillState();
-}
-
-class _CountdownFillState extends State<_CountdownFill> with SingleTickerProviderStateMixin {
-  late final _c = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-    value: (widget.initial ?? (widget.reverse ? 1.0 : 0.0)).clamp(0.0, 1.0),
-  );
-
-  void _drive() {
-    if (!widget.playing) {
-      _c.stop();
-    } else if (widget.reverse) {
-      _c.reverse();
-    } else {
-      _c.forward();
-    }
-  }
-
-  @override
-  void initState() {
-    super.initState();
-    _drive();
-  }
-
-  @override
-  void didUpdateWidget(_CountdownFill old) {
-    super.didUpdateWidget(old);
-    if (old.duration != widget.duration) _c.duration = widget.duration;
-    if (old.playing != widget.playing || old.reverse != widget.reverse || old.duration != widget.duration) _drive();
-  }
-
-  @override
-  void dispose() {
-    _c.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _c,
-        builder: (_, _) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: _c.value, child: ColoredBox(color: widget.color)),
       );
 }
 

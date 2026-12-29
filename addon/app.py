@@ -7,11 +7,14 @@ the app's commands queue events; one controller thread owns the state and
 makes Kodi calls, so callbacks never block on it.
 
 Phases: starting until the app draws its first frame, then browse; loading,
-playing, osd and stopping while Kodi plays. In loading, playing and stopping
-the app is hidden over the video; osd shows it over the video with its controls.
+playing, osd, pip and stopping while Kodi plays. In loading, playing and
+stopping the app is hidden over the video; osd shows it over the video with
+its controls; pip shows the app in a standalone window with the video scaled
+into a requested rectangle.
 
 Commands: ready, exit, media-source, play, hidden, set-paused, stop, seek-to,
-audio, subtitle, osd-on, osd-off, fonts-install, fonts-remove and debug-log.
+audio, subtitle, osd-on, osd-off, pip-on, pip-off, fonts-install,
+fonts-remove and debug-log.
 Setting an already active state succeeds without further action. Relative
 media paths go through the media proxy with the source's headers; absolute
 URLs play directly.
@@ -256,8 +259,9 @@ class App:
         self.replaced_at = -1e9
         self.replacing = False
         self.played_url = None
-        # Track whether the display add-on's playback window is open.
+        # Track whether the display add-on's playback windows are open.
         self.osd_open = False
+        self.pip_open = False
         self.osd_off_at = 0.0
         self.osd_off_by_back = False
         self.player = Player(self.events)
@@ -286,8 +290,14 @@ class App:
     # State and the controller loop.
 
     def mode(self):
-        """Return browse, osd (the app over video) or video (the app hidden)."""
-        return {"osd": "osd", "loading": "video", "playing": "video", "stopping": "video"}.get(self.phase, "browse")
+        """Return browse, osd, pip or video (the app hidden)."""
+        return {
+            "osd": "osd",
+            "pip": "pip",
+            "loading": "video",
+            "playing": "video",
+            "stopping": "video",
+        }.get(self.phase, "browse")
 
     def app_shown(self):
         return self.mode() != "video"
@@ -531,6 +541,7 @@ class App:
             return
         self._cancel_hide()
         self.close_osd()
+        self.leave_pip()
         # Stop the app's playback before shutting down its media source.
         try:
             if self.player.isPlaying() and self.is_ours(self.player.getPlayingFile()):
@@ -549,7 +560,8 @@ class App:
         self.display.stop()
         # Restore a Kodi window with active content before the app window closes.
         current = xbmcgui.getCurrentWindowId()
-        if current == self.main_window_id or current in KODI_VIDEO_WINDOWS:
+        if (current == self.main_window_id or current == self.display.ids.get("pip")
+                or current in KODI_VIDEO_WINDOWS):
             xbmc.executebuiltin(f"ActivateWindow({self.start_window_id})")
         self.inhibit(False)
         self.proxy.stop()
@@ -638,7 +650,7 @@ class App:
     @command("play")
     def cmd_play(self, path, title=None, session=None, position=None, streamOffset=None, duration=None,
                  audio=None, subtitle=None, subtitleFile=None, meta=None):
-        self.require("browse", "loading", "playing", "osd")
+        self.require("browse", "loading", "playing", "osd", "pip")
         url = self.media_url(text("path", path), playback=True)
         title = text("title", title, optional=True) or ""
         text("session", session, optional=True)
@@ -662,6 +674,7 @@ class App:
         # ignore end notifications for the previous file.
         if self.phase != "browse":
             self.close_osd()
+            self.leave_pip("fullscreenvideo")
             self.replaced_at = now()
             self.replacing = True
         else:
@@ -719,7 +732,7 @@ class App:
 
     @command("set-paused", log=True)
     def cmd_set_paused(self, paused):
-        self.require("playing", "osd")
+        self.require("playing", "osd", "pip")
         if not isinstance(paused, bool):
             raise CommandError("paused must be true or false", "invalid")
         # Set an explicit pause state because Kodi may already have handled Play/Pause.
@@ -728,12 +741,12 @@ class App:
 
     @command("stop")
     def cmd_stop(self):
-        if self.phase in ("loading", "playing", "osd"):
+        if self.phase in ("loading", "playing", "osd", "pip"):
             self.stop_playback("stop from the app")
 
     @command("seek-to", log=True)
     def cmd_seek_to(self, seconds):
-        self.require("playing", "osd")
+        self.require("playing", "osd", "pip")
         seconds = number("seconds", seconds)
         end = self.end()
         if seconds < self.stream_offset or (end is not None and seconds > end):
@@ -742,12 +755,12 @@ class App:
 
     @command("audio", log=True)
     def cmd_audio(self, index):
-        self.require("playing", "osd")
+        self.require("playing", "osd", "pip")
         self.select_tracks(audio=integer("index", index, 0), subtitle=KEEP)
 
     @command("subtitle")
     def cmd_subtitle(self, index=None, file=None):
-        self.require("playing", "osd")
+        self.require("playing", "osd", "pip")
         index = integer("index", index, -1, optional=True)
         if text("file", file, optional=True):
             self.media_url(file)
@@ -762,10 +775,45 @@ class App:
         self.require("playing")
         self.show_osd()
 
+    @command("pip-on", log=True)
+    def cmd_pip_on(self, x, y, width, height, playbackKeys=False):
+        self.require("playing", "osd", "pip")
+        x = integer("x", x, 0)
+        y = integer("y", y, 0)
+        width = integer("width", width, 1)
+        height = integer("height", height, 1)
+        if x + width > 1920 or y + height > 1080:
+            raise invalid("video", "within 1920x1080")
+        if not isinstance(playbackKeys, bool):
+            raise invalid("playbackKeys", "true or false")
+        # Kodi refuses standalone windows while a modal dialog (player) is open.
+        self.close_osd()
+        self.phase = "pip"
+        self.publish()
+        self.open_pip({"x": x, "y": y, "width": width, "height": height}, playbackKeys)
+        self.show_app()
+
+    @command("pip-off")
+    def cmd_pip_off(self):
+        if self.phase == "playing":
+            return
+        self.require("pip")
+        self.phase = "playing"
+        self.osd_off_at = now()
+        self.osd_off_by_back = False
+        self.publish()
+        self.leave_pip("fullscreenvideo")
+        self.open_osd()
+        self.hide_later()
+
     def stop_playback(self, why):
         self.replacing = False
         # Close the playback window before stopping to prevent the Kodi GUI deadlock described above.
         self.close_osd()
+        if self.pip_open:
+            # Hide drawing before leaving pip so browse does not flash while playback stops.
+            self.display.draw(False)
+            self.leave_pip(self.main_window_id)
         if why == "did not start" or not self.player.isPlaying():
             self.on_ended(why)
             xbmc.executebuiltin("PlayerControl(Stop)")
@@ -857,7 +905,17 @@ class App:
                 return
         self.replacing = False
         self.close_osd()
-        if self.phase in ("loading", "playing", "osd", "stopping"):
+        wait_mode = (
+            self.phase in ("loading", "playing", "osd", "pip", "stopping")
+            and self.browse_mode
+            and output_mode() != self.browse_mode
+            and kodi_setting("videoplayer.adjustrefreshrate") == REFRESH_ON_START_STOP
+        )
+        if wait_mode:
+            # Keep the browse window blank until the TV finishes switching back.
+            self.display.draw(False)
+        self.leave_pip(self.main_window_id)
+        if self.phase in ("loading", "playing", "osd", "pip", "stopping"):
             stopping = self.phase == "stopping"
             reason = self.stop_why if stopping else why
             self.stop_why = None
@@ -875,8 +933,7 @@ class App:
             self.publish()
             # Wait for the browse output mode so the TV's mode switch does not
             # interrupt a briefly visible app.
-            if (self.browse_mode and output_mode() != self.browse_mode
-                    and kodi_setting("videoplayer.adjustrefreshrate") == REFRESH_ON_START_STOP):
+            if wait_mode:
                 log("waiting for the output to go back to", self.browse_mode)
                 self.show_by = now() + MODE_WAIT
             else:
@@ -896,12 +953,28 @@ class App:
             self.osd_open = False
             self.display.close("player", wait=2)
 
+    def open_pip(self, video, playback_keys=False):
+        self.pip_open = True
+        self.display.open("pip", video=video, playback_keys=playback_keys)
+
+    def leave_pip(self, target=None):
+        """Close the standalone pip window, switching directly to [target]
+        when given so Kodi does not pop back onto FullscreenVideo or browse."""
+        if not self.pip_open:
+            return
+        self.pip_open = False
+        if target is not None:
+            xbmc.executebuiltin(f"ActivateWindow({target})")
+            if self.display.closed["pip"].wait(2):
+                return
+        self.display.close("pip", wait=2)
+
     def poll(self):
         if self.show_by is not None and (output_mode() == self.browse_mode or now() > self.show_by):
             log("output", output_mode(), "- showing the app")
             self.show_by = None
             self.show_app()
-        if self.phase in ("playing", "osd"):
+        if self.phase in ("playing", "osd", "pip"):
             t = now()
             # Polling also detects playback ends without a Kodi callback.
             if not self.player.isPlayingVideo():

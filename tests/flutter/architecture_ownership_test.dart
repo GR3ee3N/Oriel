@@ -134,7 +134,10 @@ void main() {
       a.setQualityRemote(0);
       a.setAutoSignIn(false);
       a.setAutoSkipIntro(false);
-      a.setSkipCredits(CreditsMode.auto);
+      a.setSkipCredits(CreditsMode.manual);
+      a.setUpNextWhen(UpNextWhen.finalCredits);
+      a.setAutoPlay(true);
+      a.setAutoPlayCountdown(10);
       a.setAccent(accents.first.id);
       a.setReduceMotion(false);
       a.setDebugLog(false);

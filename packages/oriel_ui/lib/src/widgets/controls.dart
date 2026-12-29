@@ -235,3 +235,59 @@ class Avatar extends StatelessWidget {
         ),
       );
 }
+
+/// A countdown fill bar driven by an [AnimationController], paused with playback.
+class CountdownFill extends StatefulWidget {
+  const CountdownFill({super.key, required this.duration, required this.playing, required this.color, this.reverse = false, this.initial});
+  final Duration duration;
+  final bool playing;
+  final Color color;
+  final bool reverse;
+  final double? initial;
+
+  @override
+  State<CountdownFill> createState() => _CountdownFillState();
+}
+
+class _CountdownFillState extends State<CountdownFill> with SingleTickerProviderStateMixin {
+  late final _c = AnimationController(
+    vsync: this,
+    duration: widget.duration,
+    value: (widget.initial ?? (widget.reverse ? 1.0 : 0.0)).clamp(0.0, 1.0),
+  );
+
+  void _drive() {
+    if (!widget.playing) {
+      _c.stop();
+    } else if (widget.reverse) {
+      _c.reverse();
+    } else {
+      _c.forward();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _drive();
+  }
+
+  @override
+  void didUpdateWidget(CountdownFill old) {
+    super.didUpdateWidget(old);
+    if (old.duration != widget.duration) _c.duration = widget.duration;
+    if (old.playing != widget.playing || old.reverse != widget.reverse || old.duration != widget.duration) _drive();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) => FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: _c.value, child: ColoredBox(color: widget.color)),
+      );
+}

@@ -23,9 +23,16 @@ const accents = [
 
 ({String id, String label, Color color}) accentOf(String id) => accents.firstWhere((a) => a.id == id, orElse: () => accents.first);
 
-/// What playback shows in the final credits: nothing, Up next, or Up next
-/// counting down to the next entry.
+/// How playback handles skippable credits segments: off, button, or automatic.
 enum CreditsMode { off, manual, auto }
+
+/// When the Post-Play / Up next screen opens.
+enum UpNextWhen { whenFinished, finalCredits }
+
+const finalCreditsCountdown = 5;
+
+/// Allowed Auto play countdown lengths in seconds; 0 starts immediately.
+const autoPlayCountdowns = [0, finalCreditsCountdown, 10, 15, 30];
 
 enum LibraryView { recommended, library, collections }
 
@@ -71,7 +78,11 @@ class Prefs with ChangeNotifier {
   /// Skip intros after the countdown unless dismissed.
   bool _autoSkipIntro = false;
 
-  CreditsMode _skipCredits = CreditsMode.auto;
+  CreditsMode _skipCredits = CreditsMode.manual;
+  UpNextWhen _upNextWhen = UpNextWhen.finalCredits;
+  bool _autoPlay = true;
+  int _autoPlayCountdown = 10;
+
   String _accent = accents.first.id;
 
   /// Drop zoom and slides from focus movement.
@@ -91,6 +102,9 @@ class Prefs with ChangeNotifier {
   bool get autoSignIn => _autoSignIn;
   bool get autoSkipIntro => _autoSkipIntro;
   CreditsMode get skipCredits => _skipCredits;
+  UpNextWhen get upNextWhen => _upNextWhen;
+  bool get autoPlay => _autoPlay;
+  int get autoPlayCountdown => _autoPlayCountdown;
   String get accent => _accent;
   bool get reduceMotion => _reduceMotion;
   bool get debugLog => _debugLog;
@@ -127,6 +141,35 @@ class Prefs with ChangeNotifier {
     _save('skipCredits', mode.name);
   }
 
+  void setUpNextWhen(UpNextWhen when) {
+    if (_upNextWhen == when) return;
+    _upNextWhen = when;
+    if (when == UpNextWhen.finalCredits && _autoPlayCountdown == 0) {
+      _autoPlayCountdown = finalCreditsCountdown;
+      _saveAll({'upNextWhen': when.name, 'autoPlayCountdown': _autoPlayCountdown});
+      return;
+    }
+    _save('upNextWhen', when.name);
+  }
+
+  void setAutoPlay(bool on) {
+    if (_autoPlay == on) return;
+    _autoPlay = on;
+    _save('autoPlay', on);
+  }
+
+  void setAutoPlayCountdown(int seconds) {
+    final normalized = autoPlayCountdowns.contains(seconds) ? seconds : 10;
+    if (_autoPlayCountdown == normalized) return;
+    _autoPlayCountdown = normalized;
+    if (normalized == 0 && _upNextWhen == UpNextWhen.finalCredits) {
+      _upNextWhen = UpNextWhen.whenFinished;
+      _saveAll({'autoPlayCountdown': normalized, 'upNextWhen': _upNextWhen.name});
+      return;
+    }
+    _save('autoPlayCountdown', normalized);
+  }
+
   void setAccent(String id) {
     if (_accent == id) return;
     _accent = id;
@@ -146,9 +189,11 @@ class Prefs with ChangeNotifier {
     _save('debugLog', on);
   }
 
-  void _save(String key, Object value) {
+  void _save(String key, Object value) => _saveAll({key: value});
+
+  void _saveAll(Map<String, Object> values) {
     notifyListeners();
-    _store.save({key: value}).catchError((Object e) => log('prefs: $e'));
+    _store.save(values).catchError((Object e) => log('prefs: $e'));
   }
 
   void load(Map<String, Object?> saved) {
@@ -156,7 +201,14 @@ class Prefs with ChangeNotifier {
     _qualityRemote = (saved['qualityRemote'] as num?)?.toInt() ?? 0;
     _autoSignIn = saved['autoSignIn'] == true;
     _autoSkipIntro = saved['autoSkipIntro'] == true;
-    _skipCredits = CreditsMode.values.asNameMap()[saved['skipCredits']] ?? CreditsMode.auto;
+    _skipCredits = CreditsMode.values.asNameMap()[saved['skipCredits']] ?? CreditsMode.manual;
+    _upNextWhen = UpNextWhen.values.asNameMap()[saved['upNextWhen']] ?? UpNextWhen.finalCredits;
+    _autoPlay = saved['autoPlay'] is bool ? saved['autoPlay']! as bool : true;
+    final countdown = (saved['autoPlayCountdown'] as num?)?.toInt();
+    _autoPlayCountdown = countdown != null && autoPlayCountdowns.contains(countdown) ? countdown : 10;
+    if (_autoPlayCountdown == 0 && _upNextWhen == UpNextWhen.finalCredits) {
+      _upNextWhen = UpNextWhen.whenFinished;
+    }
     _accent = saved['accent'] as String? ?? accents.first.id;
     _reduceMotion = saved['reduceMotion'] == true;
     _debugLog = saved['debugLog'] == true;

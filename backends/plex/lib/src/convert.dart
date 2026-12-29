@@ -149,7 +149,8 @@ Person _person(Json r) => Person(name: r['tag'] as String? ?? '', id: _filterId(
 Iterable<Marker> _marker(Json m) sync* {
   final type = m['type'];
   if (type != 'intro' && type != 'credits') return;
-  yield Marker(type == 'intro' ? MarkerKind.intro : MarkerKind.credits, jsonInt(m['startTimeOffset']) ?? 0, jsonInt(m['endTimeOffset']) ?? 0, isFinal: m['final'] == true);
+  final isFinal = m['final'] == true || m['final'] == 1 || m['final'] == '1';
+  yield Marker(type == 'intro' ? MarkerKind.intro : MarkerKind.credits, jsonInt(m['startTimeOffset']) ?? 0, jsonInt(m['endTimeOffset']) ?? 0, isFinal: isFinal);
 }
 
 final _chapterMedia = RegExp(r'^/library/media/(\d+)/');

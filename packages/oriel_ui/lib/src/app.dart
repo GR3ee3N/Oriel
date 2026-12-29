@@ -22,6 +22,7 @@ import 'prefs.dart';
 import 'router.dart';
 import 'screens/address.dart';
 import 'screens/osd.dart';
+import 'screens/postplay.dart';
 import 'screens/screens.dart';
 import 'screens/screensaver.dart';
 import 'screens/signin.dart';
@@ -71,7 +72,7 @@ class OrielApp extends StatefulWidget {
 
 class _OrielAppState extends State<OrielApp> {
   final _view = GlobalKey<PlaybackViewState>();
-  late final Listenable _watched = Listenable.merge([appSteady, session]);
+  late final Listenable _watched = Listenable.merge([appSteady, session, player.postPlay]);
   late final Listenable _fontsOffer = Listenable.merge([fontsOfferChanged, homeReady, exitAsked]);
   late final void Function() _stopState;
   late final void Function() _stopFonts;
@@ -121,27 +122,30 @@ class _OrielAppState extends State<OrielApp> {
   Timer? _idle;
   Object? _saverKey;
 
+  ViewMode get _currentView => viewModeOf(appState.value.mode, player.postPlay.value != null);
+
   void _arm() {
     _idle?.cancel();
     final minutes = appState.value.screensaver;
-    if (minutes != null && minutes > 0 && appState.value.mode == Mode.browse && session.phase == Phase.ready) {
+    if (minutes != null && minutes > 0 && _currentView == ViewMode.browse && session.phase == Phase.ready) {
       _idle = Timer(Duration(milliseconds: (minutes * 60000).round()), () => _saver.value = true);
     }
   }
 
   void _saverFollows() {
     final s = appState.value;
-    final key = (s.mode, s.screensaver, session.phase);
+    final view = _currentView;
+    final key = (view, s.screensaver, session.phase);
     if (key == _saverKey) return;
     _saverKey = key;
-    if (s.mode != Mode.browse) _saver.value = false;
+    if (view != ViewMode.browse) _saver.value = false;
     _arm();
   }
 
   void _onKey(RemoteKey key) {
     debugInput('key: ${key.wire}');
-    final mode = appState.value.mode;
-    if (mode == Mode.video || _view.currentState?.inputMode != mode) return;
+    final view = _currentView;
+    if (view == ViewMode.video || _view.currentState?.inputView != view) return;
     _arm();
     // The key that wakes the screensaver does nothing else.
     if (_saver.value) {
@@ -149,13 +153,12 @@ class _OrielAppState extends State<OrielApp> {
       return;
     }
     if (hooked(key)) return;
-    final osd = mode == Mode.osd;
     final ready = session.phase == Phase.ready;
     switch (key) {
       case RemoteKey.left:
         // Rows and grids can extend below the rail's items; Left at a page's
         // left edge still reaches the rail.
-        if (!nav.move(Direction.left) && !osd && ready) openRail();
+        if (!nav.move(Direction.left) && view == ViewMode.browse && ready) openRail();
       case RemoteKey.right:
         nav.move(Direction.right);
       case RemoteKey.up:
@@ -166,8 +169,14 @@ class _OrielAppState extends State<OrielApp> {
         nav.select();
       case RemoteKey.back:
         if (nav.back()) break;
-        if (osd) {
+        if (view == ViewMode.osd) {
           osdBack();
+        } else if (view == ViewMode.postplay) {
+          if (player.postPlay.value?.live == true) {
+            player.exitPostPlayToVideo();
+          } else {
+            player.closePostPlay();
+          }
         } else if (ready && pop()) {
           break;
         } else if (ready && openRail()) {
@@ -189,7 +198,8 @@ class _OrielAppState extends State<OrielApp> {
         listenable: _watched,
         builder: (context, _) {
           final mode = appState.value.mode;
-          final browse = mode == Mode.browse;
+          final inPostPlay = player.postPlay.value != null;
+          final browse = viewModeOf(mode, inPostPlay) == ViewMode.browse;
           final browseView = Splash(
             child: DecoratedBox(
               decoration: BoxDecoration(
@@ -215,8 +225,10 @@ class _OrielAppState extends State<OrielApp> {
                 builder: (_, _, child) => PlaybackView(
                   key: _view,
                   mode: mode,
+                  postPlay: inPostPlay,
                   page: session.phase == Phase.ready ? top().scope : 'main',
                   controls: const Osd(),
+                  postPlayView: const PostPlay(),
                   browse: child!,
                 ),
               ),

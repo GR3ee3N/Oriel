@@ -17,19 +17,54 @@ import 'chapters.dart';
 import 'queue.dart';
 import 'tracks.dart';
 
-enum Prompt { intro, next }
+enum Prompt { intro, credits }
 
 /// Automatic intro skip delay in seconds; pausing also pauses the countdown.
 const introAfter = 5;
 
-// Unless Skip credits is Off, Up next shows in the final credits, or
-// _nextBeforeEnd s before the end without a credits marker. The next entry
-// follows the end; Back on Up next cancels that. With Skip credits set to
-// Automatically, Up next counts down nextAfter s of playback in the credits,
-// then starts the next entry.
-/// Automatic Up next delay in seconds during credits; pausing also pauses it.
-const nextAfter = 10;
-const _nextBeforeEnd = 30;
+/// Automatic credits skip delay in seconds; pausing also pauses the countdown.
+const creditsAfter = 5;
+
+/// Seeking into [marker.start - _seekSuppressBeforeMs, marker.end] suppresses
+/// automatic skipping for that entry into the marker, leaving the manual button.
+const _seekSuppressBeforeMs = 5000;
+
+/// Single source of truth for Post-Play's PiP video rectangle on the 1920×1080 canvas.
+const postPlayVideoRect = (x: 120, y: 96, width: 640, height: 360);
+
+/// State for the Post-Play screen, either shrinking live final credits (PiP)
+/// or shown full-screen after playback ends.
+class PostPlayState {
+  const PostPlayState({
+    required this.finished,
+    required this.live,
+    this.next,
+    this.queue,
+    this.entry,
+    this.source,
+    this.version = 0,
+  });
+
+  final Item finished;
+
+  /// True while final credits are still playing in the PiP window.
+  final bool live;
+  final QueueEntry? next;
+  final Queue? queue;
+  final String? entry;
+  final Provider? source;
+  final int version;
+
+  PostPlayState copyWith({bool? live, QueueEntry? next, Queue? queue}) => PostPlayState(
+        finished: finished,
+        live: live ?? this.live,
+        next: next ?? this.next,
+        queue: queue ?? this.queue,
+        entry: entry,
+        source: source,
+        version: version,
+      );
+}
 
 class Playback {
   Playback({
@@ -61,11 +96,16 @@ class Playback {
   int audioId, subtitleId;
   final Marker? intro;
 
-  /// Up next uses the final credits marker, falling back to the first.
+  /// The final credits marker when one is marked final.
   final Marker? credits;
 
-  /// Every credits marker, for the progress bar.
+  /// Every credits marker, sorted by start time.
   final List<Marker> allCredits;
+
+  /// Whether [m] is the true final credits segment (marked final and no later
+  /// credits segment starts at or after its end).
+  bool isFinalCredits(Marker m) =>
+      m.kind == MarkerKind.credits && m.isFinal && !allCredits.any((o) => !identical(o, m) && o.start >= m.end);
 
   /// The playing queue entry; null without a play queue.
   final String? entry;
@@ -182,19 +222,30 @@ class PlayerController extends ChangeNotifier {
         return true;
       },
     );
-    _next = _Countdown(
-      counting: () => prompt.value == Prompt.next && _nextOnCredits,
-      changed: (left) => nextIn.value = (left / 1000).ceil(),
-      stopped: () {
-        if (prompt.value == Prompt.next) return;
-        nextIn.value = null;
-        nextShare.value = null;
-      },
+    _credits = _Countdown(
+      counting: () => prompt.value == Prompt.credits && _credits.left != null,
+      changed: (left) => creditsIn.value = (left / 1000).ceil(),
+      stopped: () => creditsIn.value = null,
       end: () {
-        if (_nextStarted) return false;
-        _nextStarted = true;
-        dismissPrompt();
-        playNextNow(true);
+        final p = _current;
+        final m = _activeCredits;
+        if (p == null || m == null) return false;
+        final t = _state.player.time * 1000;
+        if (t < m.start || t >= m.end) return false;
+        _credits.set(null);
+        log('playback: skipping credits');
+        acceptPrompt();
+        return true;
+      },
+    );
+    _postPlayTimer = _Countdown(
+      counting: () => postPlay.value != null && postPlay.value!.next != null && _postPlayTimer.left != null,
+      changed: (left) => postPlayIn.value = (left / 1000).ceil(),
+      stopped: () => postPlayIn.value = null,
+      end: () {
+        if (postPlay.value == null) return false;
+        _postPlayTimer.set(null);
+        playPostPlayNext();
         return true;
       },
     );
@@ -202,7 +253,6 @@ class PlayerController extends ChangeNotifier {
 
   Playback? _current;
   Queue? _queue;
-  bool _nextCancelled = false;
 
   /// The server the playing item comes from.
   Provider? _source;
@@ -227,17 +277,25 @@ class PlayerController extends ChangeNotifier {
   // A stop during final credits counts as complete; long credits can start
   // before the server's watched threshold.
   bool _stopFinished = false;
+  // Set when skipping final credits should land on full-screen Post-Play.
+  bool _finishToPostPlay = false;
 
   PlayerState? _previousState;
   AppState _state = bridge.state;
   bool _attached = false;
 
-  final _dismissed = <Prompt>{};
-  // A credits countdown starts the next entry before this one ends.
-  bool _nextOnCredits = false;
-  bool _nextStarted = false;
+  bool _introDismissed = false;
+  final _dismissedCredits = <int>{};
+  bool _suppressAutoIntro = false;
+  final _suppressAutoCredits = <int>{};
+  bool _postPlayShownForFinal = false;
+  bool _postPlayCountdownCancelled = false;
+  int? _activeCreditsIndex;
+  Marker? _activeCredits;
+
   late final _Countdown _intro;
-  late final _Countdown _next;
+  late final _Countdown _credits;
+  late final _Countdown _postPlayTimer;
 
   Playback? get current => _current;
   Queue? get queue => _queue;
@@ -251,16 +309,19 @@ class PlayerController extends ChangeNotifier {
   /// Remaining intro countdown in seconds; null when inactive.
   final introIn = ValueNotifier<int?>(null);
 
-  /// Seconds until the next entry starts, and the share of the countdown left
-  /// (0–1) when counting Kodi's position; null while Up next isn't showing.
-  final nextIn = ValueNotifier<int?>(null);
-  final nextShare = ValueNotifier<double?>(null);
+  /// Remaining credits skip countdown in seconds; null when inactive.
+  final creditsIn = ValueNotifier<int?>(null);
 
-  /// True when the Up next countdown runs on the clock (credits) rather than
-  /// with Kodi's position.
-  final nextTimed = ValueNotifier(false);
+  /// Active Post-Play screen state (live PiP or post-EOF); null when closed.
+  final postPlay = ValueNotifier<PostPlayState?>(null);
 
-  /// The entry after the playing one, which Next, Up next and the end of the item start.
+  /// Remaining seconds before Post-Play starts the next entry; null when inactive.
+  final postPlayIn = ValueNotifier<int?>(null);
+
+  /// Total seconds of the active Post-Play countdown, for progress rendering.
+  final postPlayTotal = ValueNotifier<int>(10);
+
+  /// The entry after the playing one, which Next, Post-Play and the end of the item start.
   QueueEntry? get nextEntry => after(_queue, _current?.entry);
 
   /// Follow Kodi's player: report progress, start the next entry and run the
@@ -274,6 +335,9 @@ class PlayerController extends ChangeNotifier {
   /// Start a new request. It also cancels a stop waiting to start an earlier one.
   int _newRequest() {
     _playAfterStop = null;
+    _stopFinished = false;
+    _finishToPostPlay = false;
+    _clearPostPlay();
     return ++_requests;
   }
 
@@ -302,7 +366,7 @@ class PlayerController extends ChangeNotifier {
   /// Play [entry] of the current queue, resuming where it has a saved position.
   void playEntry(QueueEntry entry, [bool fromCredits = false]) {
     final request = _newRequest();
-    if (bridge.state.player.state == PlayerState.idle || _current == null) {
+    if (_state.player.state == PlayerState.idle || _current == null) {
       final server = _source ?? (session.hasProvider ? session.provider : null);
       if (server == null) return;
       _begin(server, entry.item.id, entry.entry, false, 0, _queue, request).catchError(_warn('entry'));
@@ -343,6 +407,19 @@ class PlayerController extends ChangeNotifier {
       final have = _queue;
       if (have?.id != w.id) return;
       _queue = merge(have!, w);
+      final pp = postPlay.value;
+      if (pp != null && pp.next == null) {
+        final next = after(_queue, pp.entry);
+        if (next != null) {
+          postPlay.value = pp.copyWith(next: next, queue: _queue);
+          if (prefs.autoPlay && prefs.autoPlayCountdown > 0 && !_postPlayCountdownCancelled && _postPlayTimer.left == null) {
+            postPlayTotal.value = prefs.autoPlayCountdown;
+            _postPlayTimer.set(prefs.autoPlayCountdown * 1000);
+            _postPlayTimer.restart();
+            _postPlayTimer.update(pp.live ? _state.player.state == PlayerState.playing : true);
+          }
+        }
+      }
       notifyListeners();
       _updatePrompts(_state);
     }).catchError(_warn('queue'));
@@ -408,8 +485,9 @@ class PlayerController extends ChangeNotifier {
     final markers = item.markers ?? const <Marker>[];
     final sameQueue = queue != null && identical(queue, _queue);
     lastPlayed.value = item;
-    final credits = markers.where((m) => m.kind == MarkerKind.credits).toList();
-    _nextCancelled = false;
+    final credits = markers.where((m) => m.kind == MarkerKind.credits && m.end > m.start).toList()
+      ..sort((a, b) => a.start.compareTo(b.start));
+    final finalCredits = credits.where((m) => m.isFinal && !credits.any((o) => !identical(o, m) && o.start >= m.end)).lastOrNull;
     _queue = queue;
     _current = Playback(
       id: id,
@@ -420,8 +498,8 @@ class PlayerController extends ChangeNotifier {
       subtitles: subtitles,
       audioId: a?.id ?? 0,
       subtitleId: s?.id ?? 0,
-      intro: markers.where((m) => m.kind == MarkerKind.intro).firstOrNull,
-      credits: credits.where((m) => m.isFinal).firstOrNull ?? credits.firstOrNull,
+      intro: markers.where((m) => m.kind == MarkerKind.intro && m.end > m.start).firstOrNull,
+      credits: finalCredits,
       allCredits: credits,
       entry: entry,
       chapters: chaptersFor(item, index),
@@ -562,9 +640,24 @@ class PlayerController extends ChangeNotifier {
   }
 
   /// A conversion needs a new stream for each seek; the add-on keeps a paused
-  /// session paused across the new stream.
-  void seekTo(double seconds) {
-    if (_current?.transcoded != true) return bridge.send('seek-to', {'seconds': seconds});
+  /// session paused across the new stream. Manual seeks into or just before a
+  /// marker suppress auto-skip for that entry into the marker.
+  void seekTo(double seconds, {bool manual = true}) {
+    final p = _current;
+    if (manual && p != null) {
+      final ms = (seconds * 1000).round();
+      final intro = p.intro;
+      if (intro != null && ms >= intro.start - _seekSuppressBeforeMs && ms <= intro.end) {
+        _suppressAutoIntro = true;
+      }
+      for (var i = 0; i < p.allCredits.length; i++) {
+        final m = p.allCredits[i];
+        if (ms >= m.start - _seekSuppressBeforeMs && ms <= m.end) {
+          _suppressAutoCredits.add(i);
+        }
+      }
+    }
+    if (p?.transcoded != true) return bridge.send('seek-to', {'seconds': seconds});
     _launch(seconds).catchError(_warn('seek'));
   }
 
@@ -721,8 +814,12 @@ class PlayerController extends ChangeNotifier {
   void _stopped(Player k, Playback p) {
     final ended = k.ended == EndReason.ended;
     if (k.ended == EndReason.error) notice(t('player.failed'));
+    final queued = _playAfterStop;
+    _playAfterStop = null;
     final finished = ended || _stopFinished;
+    final toPostPlay = _finishToPostPlay;
     _stopFinished = false;
+    _finishToPostPlay = false;
     final end = finished ? (k.duration ?? k.time) : k.time;
     // Reload watch state and progress once the server has the final position.
     final s = _source;
@@ -736,55 +833,229 @@ class PlayerController extends ChangeNotifier {
     final stopped = p.transcoded && s != null
         ? Future<void>.delayed(const Duration(seconds: 2)).then((_) => s.playback.stopStream(p.id)).catchError(_warn('stop stream'))
         : Future<void>.value();
-    final queued = _playAfterStop;
-    _playAfterStop = null;
-    final auto = queued == null && ended && !_nextCancelled ? nextEntry : null;
-    final next = queued ?? (auto != null ? (entry: auto, request: _newRequest()) : null);
-    // The queue lives with playback: it ends when nothing follows.
-    _current = null;
-    if (next == null) _queue = null;
-    notifyListeners();
-    if (next != null && s != null) {
-      stopped.then((_) => _begin(s, next.entry.item.id, next.entry.entry, false, 0, _queue, next.request)).catchError(_warn('next entry'));
+
+    if (queued != null) {
+      _clearPostPlay();
+      _current = null;
+      notifyListeners();
+      if (s != null) {
+        stopped.then((_) => _begin(s, queued.entry.item.id, queued.entry.entry, false, 0, _queue, queued.request)).catchError(_warn('next entry'));
+      }
+      return;
     }
+
+    // Video finished naturally while Post-Play PiP was already open: keep Post-Play
+    // visible seamlessly and switch the PiP card to Replay without interrupting focus.
+    final existingPostPlay = postPlay.value;
+    if (ended && existingPostPlay != null) {
+      _current = null;
+      postPlay.value = existingPostPlay.copyWith(live: false);
+      _postPlayTimer.update(true);
+      notifyListeners();
+      return;
+    }
+
+    // Natural EOF or skipped final credits for non-clips: immediate auto-play
+    // when countdown == 0, otherwise full-screen Post-Play.
+    if ((ended || toPostPlay) && p.item.kind != Kind.clip) {
+      final next = nextEntry;
+      if (next != null && prefs.autoPlay && prefs.autoPlayCountdown == 0) {
+        final request = _newRequest();
+        _current = null;
+        notifyListeners();
+        if (s != null) {
+          stopped.then((_) => _begin(s, next.item.id, next.entry, false, 0, _queue, request)).catchError(_warn('next entry'));
+        }
+        return;
+      }
+      final queue = _queue;
+      final entry = p.entry;
+      _current = null;
+      _openPostPlay(finished: p.item, version: p.version, next: next, queue: queue, entry: entry, live: false);
+      notifyListeners();
+      return;
+    }
+
+    // Manual stop, error, or clip completion: clear playback and return to browse.
+    _clearPostPlay();
+    _current = null;
+    _queue = null;
+    notifyListeners();
+  }
+
+  void _openPostPlay({
+    required Item finished,
+    required int version,
+    required QueueEntry? next,
+    required Queue? queue,
+    required String? entry,
+    required bool live,
+  }) {
+    _postPlayCountdownCancelled = false;
+    postPlay.value = PostPlayState(
+      finished: finished,
+      live: live,
+      next: next,
+      queue: queue,
+      entry: entry,
+      source: _source,
+      version: version,
+    );
+    if (next != null && prefs.autoPlay && prefs.autoPlayCountdown > 0) {
+      postPlayTotal.value = prefs.autoPlayCountdown;
+      _postPlayTimer.set(prefs.autoPlayCountdown * 1000);
+      _postPlayTimer.restart();
+    } else {
+      _postPlayTimer.set(null);
+      postPlayIn.value = null;
+    }
+    _postPlayTimer.update(live ? _state.player.state == PlayerState.playing : true);
+  }
+
+  void _clearPostPlay() {
+    _postPlayTimer.set(null);
+    _postPlayTimer.update(false);
+    postPlayIn.value = null;
+    postPlay.value = null;
+  }
+
+  /// Cancel any running Post-Play auto-play countdown (e.g. when the viewer navigates).
+  void cancelPostPlayCountdown() {
+    if (postPlay.value == null) return;
+    _postPlayCountdownCancelled = true;
+    _postPlayTimer.set(null);
+    _postPlayTimer.update(false);
+    postPlayIn.value = null;
+  }
+
+  /// Return from live Post-Play PiP back to full-screen video (watching credits).
+  void exitPostPlayToVideo() {
+    if (postPlay.value?.live != true) return;
+    _clearPostPlay();
+    bridge.send('pip-off');
+  }
+
+  /// Close Post-Play and return to browse; if final credits are still playing,
+  /// stop them cleanly and mark the item watched.
+  void closePostPlay() {
+    final pp = postPlay.value;
+    if (pp == null) return;
+    final live = pp.live;
+    _clearPostPlay();
+    if (live && _current != null) {
+      _playAfterStop = null;
+      _stopFinished = true;
+      _finishToPostPlay = false;
+      bridge.send('stop');
+    } else {
+      _queue = null;
+      notifyListeners();
+    }
+  }
+
+  /// Start the next entry from Post-Play immediately.
+  void playPostPlayNext() {
+    final pp = postPlay.value;
+    final next = pp?.next;
+    if (pp == null || next == null) return;
+    final live = pp.live;
+    final queue = pp.queue;
+    final source = pp.source;
+    _clearPostPlay();
+    if (live && _current != null) {
+      playEntry(next, true);
+      return;
+    }
+    _queue = queue;
+    if (source != null) _source = source;
+    playEntry(next, false);
+  }
+
+  /// Replay the finished item from the beginning.
+  void replayPostPlay() {
+    final pp = postPlay.value;
+    if (pp == null) return;
+    final item = pp.finished;
+    final version = pp.version;
+    _clearPostPlay();
+    start(item, true, version).catchError(_warn('replay'));
   }
 
   bool _duringIntro(Playback p, double t) => p.intro != null && t >= p.intro!.start && t < p.intro!.end - 3000;
 
   void _setPrompt(Prompt? value) {
     prompt.value = value;
+    if (value != Prompt.credits) {
+      _activeCreditsIndex = null;
+      _activeCredits = null;
+    }
     if (value == null) {
       _intro.update(false);
-      _next.update(false);
-      nextTimed.value = false;
+      _credits.update(false);
     }
   }
 
   /// Forget what the last item's prompts were doing, for a new item.
   void _resetPrompts() {
-    _dismissed.clear();
+    _introDismissed = false;
+    _dismissedCredits.clear();
+    _suppressAutoIntro = false;
+    _suppressAutoCredits.clear();
+    _postPlayShownForFinal = false;
+    _postPlayCountdownCancelled = false;
+    _stopFinished = false;
+    _finishToPostPlay = false;
+    _activeCreditsIndex = null;
+    _activeCredits = null;
     _setPrompt(null);
   }
 
   /// Remove the prompt without dismissing it.
   void _hidePrompt() => _setPrompt(null);
 
-  /// Accept the active prompt: skip the intro or start the next queue entry.
+  /// Accept the active prompt: skip the intro or skip the active credits segment.
   void acceptPrompt() {
     final p = _current;
     final which = prompt.value;
     if (p == null || which == null) return;
-    dismissPrompt();
-    if (which == Prompt.intro && p.intro != null) seekTo(p.intro!.end / 1000);
-    if (which == Prompt.next) playNextNow(true);
+    if (which == Prompt.intro) {
+      dismissPrompt();
+      if (p.intro != null) seekTo(p.intro!.end / 1000, manual: false);
+      return;
+    }
+    if (which == Prompt.credits) {
+      final marker = _activeCredits;
+      final isFinal = marker != null && p.isFinalCredits(marker);
+      dismissPrompt();
+      if (marker == null) return;
+      if (!isFinal) {
+        seekTo(marker.end / 1000, manual: false);
+      } else {
+        _finishFinalCredits(p);
+      }
+    }
   }
 
-  /// Dismiss the prompt and cancel its countdown; Up next also cancels autoplay.
+  void _finishFinalCredits(Playback p) {
+    final next = nextEntry;
+    if (p.item.kind != Kind.clip && next != null && prefs.autoPlay && prefs.autoPlayCountdown == 0) {
+      playNextNow(true);
+      return;
+    }
+    _playAfterStop = null;
+    _stopFinished = true;
+    _finishToPostPlay = p.item.kind != Kind.clip;
+    bridge.send('stop');
+  }
+
+  /// Dismiss the prompt and cancel its countdown for this marker entry.
   void dismissPrompt() {
     final which = prompt.value;
     if (which == null) return;
-    _dismissed.add(which);
-    if (which == Prompt.next) _nextCancelled = true;
+    if (which == Prompt.intro) _introDismissed = true;
+    if (which == Prompt.credits && _activeCreditsIndex != null) {
+      _dismissedCredits.add(_activeCreditsIndex!);
+    }
     _setPrompt(null);
   }
 
@@ -793,32 +1064,79 @@ class PlayerController extends ChangeNotifier {
     final p = _current;
     final t = k.time * 1000;
     if (p != null && k.session == p.id && k.state != PlayerState.idle && k.state != PlayerState.loading) {
-      final credits = p.credits;
       final inIntro = _duringIntro(p, t);
-      final duration = k.duration;
-      final creditsAt = credits?.start.toDouble() ?? (duration == null ? double.infinity : (duration - _nextBeforeEnd) * 1000);
-      final inCredits = duration != null && t >= creditsAt;
-      // Leaving the intro or the credits clears Back on its prompt, so seeking
-      // back shows it again; for Up next that brings the autoplay back too.
-      if (!inIntro) _dismissed.remove(Prompt.intro);
-      if (!inCredits && _dismissed.remove(Prompt.next)) _nextCancelled = false;
-      final want = inIntro && !_dismissed.contains(Prompt.intro)
-          ? Prompt.intro
-          : inCredits && nextEntry != null && !_dismissed.contains(Prompt.next) && prefs.skipCredits != CreditsMode.off
-              ? Prompt.next
-              : null;
-      if (want != prompt.value) {
+      // Leaving the intro or a credits marker clears Back on its prompt so
+      // seeking back shows it again.
+      if (!inIntro) _introDismissed = false;
+      if (p.intro == null || t < p.intro!.start - _seekSuppressBeforeMs || t >= p.intro!.end) {
+        _suppressAutoIntro = false;
+      }
+
+      int? activeIndex;
+      Marker? activeMarker;
+      var activeFinal = false;
+      var inAnyFinal = false;
+      for (var i = 0; i < p.allCredits.length; i++) {
+        final m = p.allCredits[i];
+        final isFinal = p.isFinalCredits(m);
+        final inside = t >= m.start && t < m.end;
+        if (!inside) _dismissedCredits.remove(i);
+        if (t < m.start - _seekSuppressBeforeMs || t >= m.end) {
+          _suppressAutoCredits.remove(i);
+        }
+        if (isFinal && inside) inAnyFinal = true;
+        final tail = isFinal ? 1000 : 3000;
+        final promptable = t >= m.start && t < m.end - tail;
+        if (activeMarker == null && (isFinal ? inside : promptable)) {
+          activeIndex = i;
+          activeMarker = m;
+          activeFinal = isFinal;
+        }
+      }
+      if (!inAnyFinal) _postPlayShownForFinal = false;
+
+      // Final credits with Show Up Next = During final credits: open Post-Play PiP
+      // immediately (suppressing Skip credits). Clips never open Post-Play.
+      final opensPostPlay = activeMarker != null && activeFinal && prefs.upNextWhen == UpNextWhen.finalCredits && p.item.kind != Kind.clip;
+      if (opensPostPlay) {
+        if (!_postPlayShownForFinal && postPlay.value == null) {
+          _postPlayShownForFinal = true;
+          _hidePrompt();
+          _openPostPlay(finished: p.item, version: p.version, next: nextEntry, queue: _queue, entry: p.entry, live: true);
+          if (state.mode != Mode.pip) {
+            bridge.send('pip-on', {
+              'x': postPlayVideoRect.x,
+              'y': postPlayVideoRect.y,
+              'width': postPlayVideoRect.width,
+              'height': postPlayVideoRect.height,
+            });
+          }
+        }
+      }
+
+      Prompt? want;
+      if (postPlay.value == null) {
+        if (inIntro && !_introDismissed) {
+          want = Prompt.intro;
+        } else if (activeMarker != null && !opensPostPlay && prefs.skipCredits != CreditsMode.off && !_dismissedCredits.contains(activeIndex)) {
+          final tail = activeFinal ? 1000 : 3000;
+          if (t < activeMarker.end - tail) want = Prompt.credits;
+        }
+      }
+
+      final markerChanged = want == Prompt.credits && _activeCreditsIndex != activeIndex;
+      if (want != prompt.value || markerChanged) {
+        _activeCreditsIndex = want == Prompt.credits ? activeIndex : null;
+        _activeCredits = want == Prompt.credits ? activeMarker : null;
         if (want == Prompt.intro) {
-          _intro.set(prefs.autoSkipIntro ? introAfter * 1000 : null);
+          final auto = prefs.autoSkipIntro && !_suppressAutoIntro;
+          _intro.set(auto ? introAfter * 1000 : null);
           _intro.restart();
         }
-        if (want == Prompt.next) {
-          _nextOnCredits = credits != null && prefs.skipCredits == CreditsMode.auto;
-          nextTimed.value = _nextOnCredits;
-          if (_nextOnCredits) nextShare.value = null;
-          _next.set(_nextOnCredits ? nextAfter * 1000 : null);
-          _next.restart();
-          _nextStarted = false;
+        if (want == Prompt.credits) {
+          final auto = prefs.skipCredits == CreditsMode.auto && !_suppressAutoCredits.contains(activeIndex);
+          _credits.set(auto ? creditsAfter * 1000 : null);
+          _credits.restart();
         }
         prompt.value = want;
         if (want != null && state.mode == Mode.video) bridge.send('osd-on');
@@ -827,17 +1145,9 @@ class PlayerController extends ChangeNotifier {
 
     final playing = k.state == PlayerState.playing;
     _intro.update(playing);
-
-    // Up next in the credits counts playback on the clock, as Skip intro does.
-    // Without a credits marker it counts Kodi's position to the end, where the
-    // next entry follows. Manually shows no countdown.
-    _next.update(playing);
-    final duration = k.duration;
-    if (prompt.value == Prompt.next && !_nextOnCredits) {
-      final left = prefs.skipCredits == CreditsMode.auto && duration != null ? (duration - k.time).clamp(0, double.infinity) : null;
-      nextIn.value = left?.ceil();
-      nextShare.value = left == null ? null : (left / _nextBeforeEnd).clamp(0, 1).toDouble();
-    }
+    _credits.update(playing);
+    final pp = postPlay.value;
+    _postPlayTimer.update(pp == null ? false : (pp.live ? playing : true));
   }
 
   /// Seed current playback & queue directly in tests without starting Kodi.
@@ -845,8 +1155,8 @@ class PlayerController extends ChangeNotifier {
     _current = current;
     _queue = queue;
     if (source != null) _source = source;
-    _nextCancelled = false;
     _previousState = null;
+    _clearPostPlay();
     _resetPrompts();
     notifyListeners();
   }
@@ -854,13 +1164,15 @@ class PlayerController extends ChangeNotifier {
   @override
   void dispose() {
     _intro.cancel();
-    _next.cancel();
+    _credits.cancel();
+    _postPlayTimer.cancel();
     lastPlayed.dispose();
     prompt.dispose();
     introIn.dispose();
-    nextIn.dispose();
-    nextShare.dispose();
-    nextTimed.dispose();
+    creditsIn.dispose();
+    postPlay.dispose();
+    postPlayIn.dispose();
+    postPlayTotal.dispose();
     super.dispose();
   }
 }

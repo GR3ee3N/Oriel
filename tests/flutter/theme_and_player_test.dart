@@ -114,22 +114,25 @@ void main() {
     controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 12, duration: 600));
     expect(controller.prompt.value, Prompt.intro);
 
-    // Enters credits -> switches to Prompt.next with timed countdown.
+    // Enters final credits (default Show Up Next: During final credits) -> opens Post-Play PiP.
     controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 545, duration: 600));
-    expect(controller.prompt.value, Prompt.next);
-    expect(controller.nextTimed.value, isTrue);
-    expect(controller.nextIn.value, nextAfter);
-
-    // Dismiss cancels countdown and clears prompt notifiers.
-    controller.dismissPrompt();
     expect(controller.prompt.value, isNull);
-    expect(controller.nextIn.value, isNull);
-    expect(controller.nextTimed.value, isFalse);
+    expect(controller.postPlay.value, isNotNull);
+    expect(controller.postPlay.value!.live, isTrue);
+    expect(controller.postPlay.value!.next?.item.id, 'ep2');
+    expect(controller.postPlayIn.value, prefs.autoPlayCountdown);
 
-    // Stop clears current, queue (since autoplay was dismissed), and notifies once.
+    // Exiting Post-Play back to video clears Post-Play and suppresses immediate re-entry.
+    controller.exitPostPlayToVideo();
+    expect(controller.postPlay.value, isNull);
+    expect(controller.postPlayIn.value, isNull);
+    controller.handleState(_state(PlayerState.playing, session: 'sess-1', time: 550, duration: 600));
+    expect(controller.postPlay.value, isNull);
+
+    // Stop clears current, queue, and notifies once.
     var notifications = 0;
     controller.addListener(() => notifications++);
-    controller.handleState(_state(PlayerState.idle, session: 'sess-1', time: 545, duration: 600, ended: EndReason.stopped));
+    controller.handleState(_state(PlayerState.idle, session: 'sess-1', time: 550, duration: 600, ended: EndReason.stopped));
     expect(controller.current, isNull);
     expect(controller.queue, isNull);
     expect(controller.prompt.value, isNull);

@@ -94,6 +94,13 @@ String _creditsLabel(CreditsMode m) => switch (m) {
       CreditsMode.auto => t('settings.automatically'),
     };
 
+String _upNextLabel(UpNextWhen w) => switch (w) {
+      UpNextWhen.finalCredits => t('settings.upNextFinalCredits'),
+      UpNextWhen.whenFinished => t('settings.upNextWhenFinished'),
+    };
+
+String _countdownLabel(int seconds) => seconds == 0 ? t('settings.immediate') : t('settings.seconds', {'n': seconds});
+
 _ChoiceSetting<int> _quality(String label, int Function() get, void Function(int) set) => _ChoiceSetting<int>(
       label: label,
       hint: t('settings.qualityHint'),
@@ -160,11 +167,49 @@ class _SettingsState extends State<Settings> {
           _onOff(t('settings.skipIntros'), '', () => prefs.autoSkipIntro, prefs.setAutoSkipIntro, [t('settings.manually'), t('settings.automatically')]),
           _ChoiceSetting<CreditsMode>(
             label: t('settings.skipCredits'),
+            hint: prefs.upNextWhen == UpNextWhen.finalCredits ? t('settings.skipCreditsHint') : null,
             value: () => _creditsLabel(prefs.skipCredits),
             options: () => [for (final m in CreditsMode.values) PanelOption(label: _creditsLabel(m), value: m)],
             selected: () => prefs.skipCredits,
             onChoose: prefs.setSkipCredits,
           ),
+          _ChoiceSetting<UpNextWhen>(
+            label: t('settings.upNextWhen'),
+            value: () => _upNextLabel(prefs.upNextWhen),
+            options: () => [
+              PanelOption(
+                label: _upNextLabel(UpNextWhen.finalCredits),
+                value: UpNextWhen.finalCredits,
+                detail: prefs.autoPlayCountdown == 0 ? t('settings.creditsDelay', {'delay': _countdownLabel(finalCreditsCountdown)}) : null,
+              ),
+              PanelOption(label: _upNextLabel(UpNextWhen.whenFinished), value: UpNextWhen.whenFinished),
+            ],
+            selected: () => prefs.upNextWhen,
+            onChoose: prefs.setUpNextWhen,
+          ),
+          _onOff(
+            t('settings.autoPlay'),
+            '',
+            () => prefs.autoPlay,
+            prefs.setAutoPlay,
+          ),
+          if (prefs.autoPlay)
+            _ChoiceSetting<int>(
+              label: t('settings.autoPlayCountdown'),
+              value: () => _countdownLabel(prefs.autoPlayCountdown),
+              options: () => [
+                for (final s in autoPlayCountdowns)
+                  PanelOption(
+                    label: _countdownLabel(s),
+                    value: s,
+                    detail: s == 0 && prefs.upNextWhen == UpNextWhen.finalCredits
+                        ? t('settings.immediateTiming', {'when': _upNextLabel(UpNextWhen.whenFinished)})
+                        : null,
+                  ),
+              ],
+              selected: () => prefs.autoPlayCountdown,
+              onChoose: prefs.setAutoPlayCountdown,
+            ),
         ],
       ),
       (

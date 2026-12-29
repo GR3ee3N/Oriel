@@ -460,6 +460,7 @@ class AppLogicTest(unittest.TestCase):
         a.osd_open = False
         a.osd_off_at = 0.0
         a.osd_off_by_back = False
+        a.pip_open = False
         a.browse_mode = None
         a.show_by = None
         a.away_since = None
@@ -472,6 +473,7 @@ class AppLogicTest(unittest.TestCase):
         a.close = mock.Mock()
         a.show_app = mock.Mock()
         a.close_osd = mock.Mock()
+        a.leave_pip = mock.Mock()
         a.debug_forced = False
         return a
 
@@ -739,6 +741,126 @@ class AppLogicTest(unittest.TestCase):
                     app_mod.system_info(),
                     "Kodi 22.0-ALPHA2 | display 0.1.5 | CoreELEC 22 | Ugoos AM9 Pro",
                 )
+
+    def test_pip_lifecycle_windows_keys_and_eof(self):
+        stubs = self._load_app()
+        builtins = []
+        stubs["xbmc"].executebuiltin = lambda cmd: builtins.append(cmd)
+        with mock.patch.dict(sys.modules, stubs):
+            import app as app_mod
+
+            a = self._bare_app(app_mod)
+            a.phase = "playing"
+            a.osd_open = True
+            a.hide_timer = None
+            a.close_osd = app_mod.App.close_osd.__get__(a, app_mod.App)
+            a.leave_pip = app_mod.App.leave_pip.__get__(a, app_mod.App)
+            a.open_osd = app_mod.App.open_osd.__get__(a, app_mod.App)
+            a.open_pip = app_mod.App.open_pip.__get__(a, app_mod.App)
+            a.display.closed = {"pip": threading.Event()}
+            a.display.closed["pip"].set()
+
+            # Invalid geometry and playbackKeys values are rejected before changing state.
+            for kwargs in (
+                {"x": 120, "y": 96, "width": 0, "height": 360},
+                {"x": 1500, "y": 96, "width": 640, "height": 360},
+                {"x": 120, "y": 96, "width": 640, "height": 360, "playbackKeys": "true"},
+            ):
+                with self.assertRaises(app_mod.CommandError) as ctx:
+                    a.cmd_pip_on(**kwargs)
+                self.assertEqual(ctx.exception.code, "invalid")
+            self.assertEqual(a.phase, "playing")
+            self.assertFalse(a.pip_open)
+
+            # Entering pip closes the player dialog first, then opens pip with the requested rect.
+            a.cmd_pip_on(120, 96, 640, 360)
+            self.assertEqual(a.phase, "pip")
+            self.assertEqual(a.mode(), "pip")
+            self.assertFalse(a.osd_open)
+            self.assertTrue(a.pip_open)
+            a.display.close.assert_called_once_with("player", wait=2)
+            a.display.open.assert_called_once_with(
+                "pip",
+                video={"x": 120, "y": 96, "width": 640, "height": 360},
+                playback_keys=False,
+            )
+            a.show_app.assert_called_once()
+
+            # Keys in pip are passed straight to Flutter (including back & playpause).
+            a.on_action(92, 10.5, False)
+            a.on_action(229, 10.75, False)
+            self.assertEqual([c.args[0]["key"] for c in a.link.send.call_args_list], ["back", "playpause"])
+
+            # Exiting pip back to fullscreen activates fullscreenvideo and reopens player dialog.
+            a.cmd_pip_off()
+            self.addCleanup(a._cancel_hide)
+            self.assertEqual(a.phase, "playing")
+            self.assertEqual(a.mode(), "video")
+            self.assertFalse(a.pip_open)
+            self.assertTrue(a.osd_open)
+            self.assertIn("ActivateWindow(fullscreenvideo)", builtins)
+            self.assertEqual(a.display.open.call_args_list[-1], mock.call("player"))
+
+            # Natural EOF while in pip activates browse directly and hides drawing while mode switches back.
+            builtins.clear()
+            a.display.close.reset_mock()
+            a.display.draw.reset_mock()
+            a.browse_mode = "1080p60hz"
+            a.cmd_pip_on(120, 96, 640, 360)
+            with mock.patch.object(app_mod, "output_mode", return_value="2160p60hz"), \
+                 mock.patch.object(app_mod, "kodi_setting", return_value=app_mod.REFRESH_ON_START_STOP):
+                a.on_ended("ended")
+            self.assertEqual(a.phase, "browse")
+            self.assertFalse(a.pip_open)
+            self.assertEqual(a.player_state["ended"], "ended")
+            self.assertIn("ActivateWindow(13000)", builtins)
+            self.assertIsNotNone(a.show_by)
+            a.display.draw.assert_called_once_with(False)
+
+            # Stopping playback from pip (Play now / Close Post-Play) leaves pip to browse
+            # before stopping Kodi, and waits for Kodi to confirm before returning to browse.
+            builtins.clear()
+            a.display.draw.reset_mock()
+            a.phase = "playing"
+            a.player.isPlaying.return_value = True
+            a.player.isPlayingVideo.return_value = True
+            a.player_state = app_mod.player_state("playing", 545, 600, "ep1")
+            a.cmd_pip_on(120, 96, 640, 360)
+            with mock.patch.object(app_mod, "output_mode", return_value="1080p60hz"):
+                a.cmd_stop()
+                self.addCleanup(a._cancel_hide)
+                self.assertEqual(a.phase, "stopping")
+                self.assertFalse(a.pip_open)
+                self.assertEqual(a.player_state["state"], "playing")
+                self.assertEqual(builtins, ["ActivateWindow(13000)", "PlayerControl(Stop)"])
+                a.display.draw.assert_called_once_with(False)
+                a.player.isPlayingVideo.return_value = False
+                a.on_ended("stopped")
+            self.assertEqual(a.phase, "browse")
+            self.assertEqual(a.player_state["state"], "idle")
+            self.assertEqual(a.player_state["ended"], "stopped")
+
+            # Replacing playback directly from pip switches to fullscreenvideo and ignores the replaced stop.
+            stubs["xbmcgui"].ListItem = lambda title="": mock.Mock()
+            builtins.clear()
+            a.proxy = mock.Mock()
+            a.phase = "playing"
+            a.player.isPlayingVideo.return_value = True
+            a.cmd_pip_on(120, 96, 640, 360)
+            with mock.patch.object(app_mod, "output_mode", return_value="2160p60hz"):
+                # The pip window closes before the new stream starts, and the outgoing one ends after.
+                a.player.play.side_effect = lambda *_: (self.assertFalse(a.pip_open), a.proxy.end_replaced.assert_not_called())
+                a.cmd_play("http://example/ep2.mkv")
+            a.player.stop.assert_not_called()
+            a.proxy.end_replaced.assert_called_once()
+            self.addCleanup(a._cancel_hide)
+            self.assertEqual(a.phase, "loading")
+            self.assertTrue(a.replacing)
+            self.assertFalse(a.pip_open)
+            self.assertIn("ActivateWindow(fullscreenvideo)", builtins)
+            a.player.isPlayingVideo.return_value = False
+            a.on_ended("stopped")
+            self.assertEqual(a.phase, "loading")
 
 
 if __name__ == "__main__":

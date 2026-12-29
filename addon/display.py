@@ -55,7 +55,11 @@ class Display:
         self.stopping = False
         # The reader thread updates Kodi window ids as windows open and close.
         self.ids = {}
-        self.closed = {"browse": threading.Event(), "player": threading.Event()}
+        self.closed = {
+            "browse": threading.Event(),
+            "player": threading.Event(),
+            "pip": threading.Event(),
+        }
         for closed in self.closed.values():
             closed.set()
         self.socket = connection
@@ -73,9 +77,16 @@ class Display:
         except OSError as e:
             log(f"{ADDON}: send failed:", e)
 
-    def open(self, which, mark=None):
+    def open(self, which, mark=None, video=None, playback_keys=None):
         self.closed[which].clear()
-        self.send(**{"open": which, **({"mark": mark} if which == "browse" else {})})
+        message = {"open": which}
+        if which == "browse":
+            message["mark"] = mark
+        elif which == "pip":
+            message["video"] = video
+            if playback_keys is not None:
+                message["playback_keys"] = playback_keys
+        self.send(**message)
 
     def close(self, which, wait=0):
         """Request window closure and optionally wait up to wait seconds for confirmation."""

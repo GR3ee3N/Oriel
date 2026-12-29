@@ -1,7 +1,7 @@
 // The add-on's playback state, from addon/app.py.
 
-/// browse shows the app; osd overlays Kodi video; video hides the app.
-enum Mode { browse, osd, video }
+/// browse shows the app; osd overlays Kodi video; pip shows scaled video in a window; video hides the app.
+enum Mode { browse, osd, pip, video }
 
 /// Audio tracks in the active file, identified by Kodi index.
 class AudioTrack {
