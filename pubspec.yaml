@@ -3,7 +3,7 @@
 name: oriel_workspace
 publish_to: none
 # The apps' version: every add-on carries it, and every release holds them all.
-version: 0.8.2
+version: 0.9.0
 environment:
   sdk: ^3.14.0
 workspace:
