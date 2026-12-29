@@ -122,6 +122,12 @@ class Bridge {
   /// Receives each remote key's name, as the add-on's KEYS table names it.
   void Function(String key)? onKey;
 
+  double? _keyTime;
+
+  /// Monotonic timestamp (seconds) of the remote key currently being
+  /// dispatched through [onKey], or null outside a key callback or when absent.
+  double? get keyTime => _keyTime;
+
   /// Whether the socket to the add-on is currently open.
   bool get connected => _socket.isCompleted;
 
@@ -236,10 +242,14 @@ class Bridge {
       case {'time': final num time}:
         _update(_state._at(time.toDouble()));
       case {'key': final String key}:
+        final t = m['t'];
+        _keyTime = t is num && t.isFinite ? t.toDouble() : null;
         try {
           onKey?.call(key);
         } catch (e) {
           log('bridge: key listener failed: $e');
+        } finally {
+          _keyTime = null;
         }
       case {'reply': final int id}:
         final p = _pending.remove(id);

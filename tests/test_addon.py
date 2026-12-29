@@ -631,7 +631,7 @@ class AppLogicTest(unittest.TestCase):
             with mock.patch.object(app_mod, "now", side_effect=lambda: t[0]):
                 # Back while OSD is open goes to the app rather than stopping playback.
                 a.on_action(92, t[0], False)
-                a.link.send.assert_called_once_with({"key": "back"})
+                a.link.send.assert_called_once_with({"key": "back", "t": t[0]})
                 a.stop_playback.assert_not_called()
 
                 # osd-off transitions to playing; display stays drawing until hidden confirms.

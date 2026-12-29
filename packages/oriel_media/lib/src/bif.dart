@@ -17,6 +17,8 @@ class Bif implements Thumbs {
   final Uint8List _data;
   final ByteData _index;
   final int _count, _interval;
+  int _lastIndex = -1;
+  BytesFrame? _lastFrame;
 
   /// The previews in [data]; null when it holds none.
   static Bif? parse(Uint8List? data) {
@@ -44,10 +46,12 @@ class Bif implements Thumbs {
         hi = mid - 1;
       }
     }
+    if (lo == _lastIndex && _lastFrame != null) return _lastFrame;
     final start = _index.getUint32(lo * 8 + 4, Endian.little);
     final end = _index.getUint32((lo + 1) * 8 + 4, Endian.little);
     if (start < 64 + _index.lengthInBytes || end <= start || end > _data.length) return null;
     // The image cache can keep this JPEG after playback releases the BIF file.
-    return BytesFrame(_data.sublist(start, end));
+    _lastIndex = lo;
+    return _lastFrame = BytesFrame(_data.sublist(start, end));
   }
 }

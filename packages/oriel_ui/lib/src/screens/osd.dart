@@ -18,6 +18,7 @@ import '../keys.dart';
 import '../nav.dart';
 import '../player/playback.dart';
 import '../player/queue.dart';
+import '../player/scrub.dart';
 import '../player/tracks.dart';
 import '../session.dart';
 import '../spoilers.dart';
@@ -38,8 +39,12 @@ enum _OsdMenu { audio, subtitles, quality }
 /// menu or showing a prompt.
 const _hideAfter = Duration(seconds: 5);
 
-// Scrub steps in seconds, growing while an arrow is held.
-const _steps = [10, 10, 10, 30, 30, 60, 60, 120];
+bool _sameFrame(Frame? a, Frame? b) => switch ((a, b)) {
+      (null, null) => true,
+      (BytesFrame a, BytesFrame b) => identical(a.bytes, b.bytes),
+      (TileFrame a, TileFrame b) => a.url == b.url && a.tile == b.tile,
+      _ => false,
+    };
 
 /// Hide the controls and dismiss any prompt, including Up next autoplay.
 void osdBack() {
@@ -66,8 +71,8 @@ class _OsdState extends State<Osd> {
   StripPage? strip;
   // The control Down opened the strip from, where focus returns.
   FocusEntry? _stripFrom;
-  int _held = 0;
-  DateTime _lastArrow = DateTime(0);
+  final _scrubber = Scrubber();
+  final _clock = Stopwatch()..start();
   Timer? _hideTimer;
   Object? _idleKey;
   bool _wasOsd = false;
@@ -107,12 +112,14 @@ class _OsdState extends State<Osd> {
       thumb = null;
       menu = null;
       strip = null;
+      _scrubber.reset();
     }
     final id = player.current?.id;
     if (id != _playbackId) {
       _playbackId = id;
       target = null;
       thumb = null;
+      _scrubber.reset();
     }
     final shown = osd || _wasOsd;
     _wasOsd = osd;
@@ -153,25 +160,39 @@ class _OsdState extends State<Osd> {
 
   bool _scrub(Direction d) {
     if (d != Direction.left && d != Direction.right) return false;
-    final now = DateTime.now();
-    _held = now.difference(_lastArrow).inMilliseconds < 400 ? _held + 1 : 0;
-    _lastArrow = now;
-    final step = _steps[_held.clamp(0, _steps.length - 1)] * (d == Direction.left ? -1 : 1);
-    final at = ((target ?? appState.value.player.time) + step).clamp(0, (_length - 1).clamp(0, double.infinity)).toDouble();
+    final now = bridge.keyTime ?? _clock.elapsedMicroseconds / 1e6;
+    final at = _scrubber.step(
+      d: d,
+      now: now,
+      from: target ?? appState.value.player.time,
+      duration: _length,
+    );
     _set(() => target = at);
     // Previews would show unwatched scenes.
     if (hidden(player.current?.item)) {
-      setState(() => thumb = null);
+      if (thumb != null) setState(() => thumb = null);
       return true;
     }
     final playbackId = player.current?.id;
     player.thumbs().then((b) {
-      if (mounted && target == at && player.current?.id == playbackId) setState(() => thumb = b?.frameAt(at));
+      if (!mounted || target != at || player.current?.id != playbackId) return;
+      final next = b?.frameAt(at);
+      if (!_sameFrame(thumb, next)) setState(() => thumb = next);
     });
     return true;
   }
 
+  void _cancelScrub() {
+    _scrubber.reset();
+    if (target == null && thumb == null) return;
+    _set(() {
+      target = null;
+      thumb = null;
+    });
+  }
+
   void _commitScrub() {
+    _scrubber.reset();
     final at = target;
     if (at == null) return;
     player.seekTo(at);
@@ -210,14 +231,7 @@ class _OsdState extends State<Osd> {
         autofocus: autofocus,
         label: label,
         onSelect: onSelect,
-        onFocus: () {
-          if (target != null || thumb != null) {
-            _set(() {
-              target = null;
-              thumb = null;
-            });
-          }
-        },
+        onFocus: _cancelScrub,
         onArrow: (d) {
           final from = nav.current.value;
           return d == Direction.down && from != null && _openStrip(from);
@@ -235,6 +249,7 @@ class _OsdState extends State<Osd> {
       child: Stack(children: [
         if (promptOnly) _prompt(p),
         if (!promptOnly && !_going) _panel(p),
+        if (!promptOnly && !_going && target != null) BackHandler(onBack: _cancelScrub),
         if (menu == _OsdMenu.audio)
           Panel<Track>(
             title: t('player.audio'),

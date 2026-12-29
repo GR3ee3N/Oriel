@@ -124,6 +124,38 @@ void main() {
     expect(errors, isEmpty);
   });
 
+  test('Bridge exposes keyTime during onKey dispatch and clears it afterward', () async {
+    final dir = await Directory.systemTemp.createTemp('oriel-bridge-key-');
+    final sockPath = '${dir.path}/app.sock';
+    final server = await ServerSocket.bind(InternetAddress(sockPath, type: InternetAddressType.unix), 0);
+    final b = Bridge(path: sockPath, reconnectDelay: const Duration(milliseconds: 50));
+    addTearDown(() async {
+      b.close();
+      await server.close();
+      await dir.delete(recursive: true);
+    });
+
+    final seen = <(String, double?)>[];
+    final done = Completer<void>();
+    b.onKey = (key) {
+      seen.add((key, b.keyTime));
+      if (key == 'throw') throw StateError('boom');
+      if (seen.length == 3 && !done.isCompleted) done.complete();
+    };
+
+    server.listen((client) async {
+      client.write('${jsonEncode({'key': 'right', 't': 42.25})}\n');
+      client.write('${jsonEncode({'key': 'throw', 't': 43.5})}\n');
+      client.write('${jsonEncode({'key': 'left'})}\n');
+      await client.flush();
+    });
+
+    b.connect();
+    await done.future.timeout(const Duration(seconds: 3));
+    expect(seen, [('right', 42.25), ('throw', 43.5), ('left', null)]);
+    expect(b.keyTime, isNull);
+  });
+
   test('parseHardwareDecoders returns null when no decoders are recognized and sorts recognized ones', () {
     expect(parseHardwareDecoders(const []), isNull);
     expect(parseHardwareDecoders(const ['future_vdec: 10bit', 'no_colon_line']), isNull);

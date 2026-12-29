@@ -439,7 +439,7 @@ class App:
         if action_id == ACTION_BUILT_IN_FUNCTION or self.intercept_key(key, sent, kodi):
             return
         if key is not None and self.phase != "starting" and self.app_shown():
-            self.link.send({"key": key})
+            self.link.send({"key": key, "t": sent})
 
     def intercept_key(self, key, sent, kodi):
         """Handle a key during playback instead of passing it to the app.

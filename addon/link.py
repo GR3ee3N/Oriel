@@ -5,7 +5,7 @@ The add-on sends:
 
     {"state": {…}}                     the whole state, on connecting and on each change
     {"time": 12}                       the playback position, when only that moved
-    {"key": "left"}                    a remote key
+    {"key": "left", "t": 12.34}        a remote key with its monotonic timestamp (seconds)
     {"reply": 3, "result": …}          a command's result
     {"reply": 3, "error": "…", "code": "invalid"}
                                        a refusal (invalid or unavailable) or a failure (failed)

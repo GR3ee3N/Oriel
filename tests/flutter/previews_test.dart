@@ -27,9 +27,14 @@ void main() {
     });
     final server = Server('Test', 'test', 'http://127.0.0.1:${http.port}', '', true);
     final bif = (await loadBif(server, '1'))!;
-    expect((bif.frameAt(3.99) as BytesFrame).bytes, [1, 2]);
-    expect((bif.frameAt(4) as BytesFrame).bytes, [3, 4, 5, 6]);
-    final jpeg = (bif.frameAt(5) as BytesFrame).bytes;
+    final first = bif.frameAt(3.99) as BytesFrame;
+    expect(first.bytes, [1, 2]);
+    // Consecutive lookups in the same BIF interval reuse the identical frame.
+    expect(identical(bif.frameAt(1.5), first), isTrue);
+    final second = bif.frameAt(4) as BytesFrame;
+    expect(second.bytes, [3, 4, 5, 6]);
+    expect(identical(bif.frameAt(5), second), isTrue);
+    final jpeg = second.bytes;
     expect(jpeg.buffer.lengthInBytes, jpeg.length);
     header.setUint32(84, 95, Endian.little);
     expect((await loadBif(server, '1'))?.frameAt(4), isNull);
